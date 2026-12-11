@@ -75,7 +75,17 @@ public class MainActivity : AndroidGameActivity
         _view = _game.Services.GetService(typeof(View)) as View;
         if (_view != null)
         {
-            SetContentView(_view);
+            if (mode == "runactivity")
+            {
+                var container = new global::Android.Widget.FrameLayout(this);
+                container.AddView(_view);
+                container.AddView(new TouchControlsOverlay(this));
+                SetContentView(container);
+            }
+            else
+            {
+                SetContentView(_view);
+            }
         }
 
         HideSystemUi();

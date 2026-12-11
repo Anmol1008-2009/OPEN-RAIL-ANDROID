@@ -55,6 +55,42 @@ namespace Orts.Viewer3D
 
         static InputSettings InputSettings;
 
+#if ANDROID
+        static readonly object TouchLock = new object();
+        static readonly HashSet<UserCommand> PendingTouchDown = new HashSet<UserCommand>();
+        static readonly HashSet<UserCommand> PendingTouchPulses = new HashSet<UserCommand>();
+        static HashSet<UserCommand> CurrentTouchDown = new HashSet<UserCommand>();
+        static HashSet<UserCommand> LastTouchDown = new HashSet<UserCommand>();
+
+        public static void SetTouchCommand(UserCommand command, bool isDown)
+        {
+            lock (TouchLock)
+            {
+                if (isDown)
+                    PendingTouchDown.Add(command);
+                else
+                    PendingTouchDown.Remove(command);
+            }
+        }
+
+        public static void PulseTouchCommand(UserCommand command)
+        {
+            lock (TouchLock)
+            {
+                PendingTouchPulses.Add(command);
+            }
+        }
+
+        public static void ClearTouchCommands()
+        {
+            lock (TouchLock)
+            {
+                PendingTouchDown.Clear();
+                PendingTouchPulses.Clear();
+            }
+        }
+#endif
+
 #if WINDOWS
         [DllImport("user32.dll")]
         static extern short GetAsyncKeyState(Keys key);
@@ -83,6 +119,17 @@ namespace Orts.Viewer3D
 
             MouseSpeedX = Math.Abs(MouseState.X - LastMouseState.X);
             MouseSpeedY = Math.Abs(MouseState.Y - LastMouseState.Y);
+
+#if ANDROID
+            lock (TouchLock)
+            {
+                LastTouchDown = CurrentTouchDown;
+                CurrentTouchDown = new HashSet<UserCommand>(PendingTouchDown);
+                foreach (var cmd in PendingTouchPulses)
+                    CurrentTouchDown.Add(cmd);
+                PendingTouchPulses.Clear();
+            }
+#endif
 
 #if DEBUG_RAW_INPUT
             for (Keys key = 0; key <= Keys.OemClear; key++)
@@ -158,6 +205,10 @@ namespace Orts.Viewer3D
         public static bool IsPressed(UserCommand command)
         {
             if (ComposingMessage == true) return false;
+#if ANDROID
+            if (CurrentTouchDown.Contains(command) && !LastTouchDown.Contains(command))
+                return true;
+#endif
             if (RDState != null && RDState.IsPressed(command))
                 return true;
             var setting = InputSettings.Commands[(int)command];
@@ -168,6 +219,10 @@ namespace Orts.Viewer3D
         public static bool IsReleased(UserCommand command)
         {
             if (ComposingMessage == true) return false;
+#if ANDROID
+            if (!CurrentTouchDown.Contains(command) && LastTouchDown.Contains(command))
+                return true;
+#endif
             if (RDState != null && RDState.IsReleased(command))
                 return true;
             var setting = InputSettings.Commands[(int)command];
@@ -178,6 +233,10 @@ namespace Orts.Viewer3D
         public static bool IsDown(UserCommand command)
         {
             if (ComposingMessage == true) return false;
+#if ANDROID
+            if (CurrentTouchDown.Contains(command))
+                return true;
+#endif
             if (RDState != null && RDState.IsDown(command))
                 return true;
             var setting = InputSettings.Commands[(int)command];
