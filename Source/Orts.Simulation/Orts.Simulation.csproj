@@ -1,8 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework Condition="'$(MacBuild)' == 'true'">net8.0</TargetFramework>
-    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true'">net6-windows</TargetFramework>
-    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true'">net472</TargetFramework>
+    <TargetFramework Condition="'$(AndroidBuild)' == 'true'">net10.0-android36.0</TargetFramework>
+    <SupportedOSPlatformVersion Condition="'$(AndroidBuild)' == 'true'">23</SupportedOSPlatformVersion>
+    <TargetFramework Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net6-windows</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net472</TargetFramework>
     <OutputType>Library</OutputType>
     <IsPublishable>False</IsPublishable>
     <AssemblyTitle>Open Rails Simulation Library</AssemblyTitle>
@@ -11,9 +13,10 @@
     <Product>Open Rails</Product>
     <Copyright>Copyright © 2009 - 2022</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <DefineConstants Condition="'$(MacBuild)' == 'true'">TRACE;ACTIVITY_EDITOR</DefineConstants>
-    <DefineConstants Condition="'$(MacBuild)' != 'true'">TRACE;ACTIVITY_EDITOR;WINDOWS</DefineConstants>
-    <NoWarn Condition="'$(MacBuild)' == 'true'">$(NoWarn);SYSLIB0011</NoWarn>
+    <DefineConstants Condition="'$(AndroidBuild)' == 'true'">TRACE;ACTIVITY_EDITOR;ANDROID</DefineConstants>
+    <DefineConstants Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'">TRACE;ACTIVITY_EDITOR</DefineConstants>
+    <DefineConstants Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">TRACE;ACTIVITY_EDITOR;WINDOWS</DefineConstants>
+    <NoWarn Condition="'$(MacBuild)' == 'true' OR '$(AndroidBuild)' == 'true'">$(NoWarn);SYSLIB0011</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|AnyCPU'">
     <DocumentationFile>..\..\Program\Orts.Simulation.xml</DocumentationFile>
@@ -38,8 +41,9 @@
     <PackageReference Include="Microsoft.DotNet.UpgradeAssistant.Extensions.Default.Analyzers" Version="0.4.355802">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true'" />
-    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.0.1641" Condition="'$(MacBuild)' == 'true'" />
+    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.0.1641" Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6" Condition="'$(AndroidBuild)' == 'true'" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
   </ItemGroup>
 </Project>

@@ -1,8 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework Condition="'$(MacBuild)' == 'true'">net8.0</TargetFramework>
-    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true'">net6-windows</TargetFramework>
-    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true'">net472</TargetFramework>
+    <TargetFramework Condition="'$(AndroidBuild)' == 'true'">net10.0-android36.0</TargetFramework>
+    <SupportedOSPlatformVersion Condition="'$(AndroidBuild)' == 'true'">23</SupportedOSPlatformVersion>
+    <TargetFramework Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net6-windows</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net472</TargetFramework>
     <OutputType>Library</OutputType>
     <IsPublishable>False</IsPublishable>
     <AssemblyTitle>Open Rails Content Library</AssemblyTitle>

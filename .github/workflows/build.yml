@@ -27,6 +27,7 @@ jobs:
             -c Release \
             -f net10.0-android36.0 \
             -r android-arm64 \
+            -p:AndroidBuild=true \
             -o artifacts
 
       - name: List generated APKs
