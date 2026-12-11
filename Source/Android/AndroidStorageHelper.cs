@@ -42,13 +42,13 @@ public static class AndroidStorageHelper
         try
         {
             var uri = Uri.Parse($"package:{activity.PackageName}");
-            var intent = new Intent(Settings.ActionManageAppAllFilesAccessPermission, uri);
+            var intent = new Intent(global::Android.Provider.Settings.ActionManageAppAllFilesAccessPermission, uri);
             activity.StartActivityForResult(intent, RequestManageAllFiles);
         }
         catch (Exception ex)
         {
             Log.Warn(LogTag, $"Failed to open app-specific all-files settings, falling back: {ex.Message}");
-            var intent = new Intent(Settings.ActionManageAllFilesAccessPermission);
+            var intent = new Intent(global::Android.Provider.Settings.ActionManageAllFilesAccessPermission);
             activity.StartActivityForResult(intent, RequestManageAllFiles);
         }
     }
