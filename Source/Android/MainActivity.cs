@@ -34,6 +34,7 @@ public class MainActivity : AndroidGameActivity
         base.OnCreate(bundle);
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        RedirectConsoleToLogcat();
         AndroidContentExtractor.EnsureContentExtracted(this);
 
         string mode = Intent?.GetStringExtra("mode") ?? "phase1";
@@ -147,6 +148,49 @@ public class MainActivity : AndroidGameActivity
             {
                 controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
                 controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+            }
+        }
+    }
+
+    private static bool _consoleRedirected;
+    private static void RedirectConsoleToLogcat()
+    {
+        if (_consoleRedirected) return;
+        _consoleRedirected = true;
+        var writer = new LogcatTextWriter("OpenRails");
+        Console.SetOut(writer);
+        Console.SetError(writer);
+    }
+
+    private sealed class LogcatTextWriter : System.IO.TextWriter
+    {
+        private readonly string _tag;
+        private readonly System.Text.StringBuilder _buffer = new();
+        public LogcatTextWriter(string tag) => _tag = tag;
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+        public override void Write(char value)
+        {
+            if (value == '\n') FlushLine();
+            else if (value != '\r') _buffer.Append(value);
+        }
+        public override void WriteLine(string? value)
+        {
+            if (_buffer.Length > 0)
+            {
+                _buffer.Append(value);
+                FlushLine();
+            }
+            else if (!string.IsNullOrEmpty(value))
+            {
+                Log.Info(_tag, value);
+            }
+        }
+        private void FlushLine()
+        {
+            if (_buffer.Length > 0)
+            {
+                Log.Info(_tag, _buffer.ToString());
+                _buffer.Clear();
             }
         }
     }

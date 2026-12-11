@@ -99,8 +99,8 @@ namespace Orts.Viewer3D
                         var depthPath = path;
                         for (var depth = 0; depth < SelectorDirectoryMaxDepth; depth++)
                         {
-                            var dds = Path.ChangeExtension(depthPath, ".dds");
-                            var ace = Path.ChangeExtension(depthPath, ".ace");
+                            var dds = FileSystemCompat.ResolvePath(Path.ChangeExtension(depthPath, ".dds"));
+                            var ace = FileSystemCompat.ResolvePath(Path.ChangeExtension(depthPath, ".ace"));
                             if (File.Exists(dds))
                             {
                                 DDSLib.DDSFromFile(dds, GraphicsDevice, true, out Texture2D texture);
