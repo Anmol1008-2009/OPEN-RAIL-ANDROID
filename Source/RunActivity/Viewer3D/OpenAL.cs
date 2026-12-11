@@ -39,7 +39,9 @@ namespace Orts.Viewer3D
             {
                 if (libraryName.Equals("OpenAL32.dll", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (NativeLibrary.TryLoad("libopenal32.so", assembly, searchPath, out var handle) ||
+                    if (NativeLibrary.TryLoad("libopenal.so", assembly, searchPath, out var handle) ||
+                        NativeLibrary.TryLoad("openal", assembly, searchPath, out handle) ||
+                        NativeLibrary.TryLoad("libopenal32.so", assembly, searchPath, out handle) ||
                         NativeLibrary.TryLoad("openal32", assembly, searchPath, out handle))
                     {
                         return handle;
