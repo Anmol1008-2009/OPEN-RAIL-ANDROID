@@ -248,6 +248,7 @@ namespace ORTS.Settings
 
         public void DumpToGraphic(string filePath)
         {
+#if !ANDROID
             var keyWidth = 50;
             var keyHeight = 4 * keyWidth;
             var keySpacing = 5;
@@ -284,6 +285,7 @@ namespace ORTS.Settings
                 });
             }
             keyboardLayoutBitmap.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+#endif
         }
 
         public static void Scale(ref Rectangle rectangle, int scaleX, int scaleY)
