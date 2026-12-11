@@ -109,10 +109,23 @@ namespace Orts.Viewer3D.Processes
             States = new Stack<GameState>();
         }
 
+#if ANDROID
+        bool _processesStarted;
+
         [ThreadName("Render")]
-        protected override void BeginRun()
+        protected override void LoadContent()
         {
-            // At this point, GraphicsDevice is initialized and set up.
+            base.LoadContent();
+            if (!_processesStarted && GraphicsDevice != null)
+            {
+                _processesStarted = true;
+                StartProcesses();
+            }
+        }
+#endif
+
+        void StartProcesses()
+        {
             HostProcess.Start();
             WebServerProcess.Start();
             SoundProcess.Start();
@@ -120,12 +133,28 @@ namespace Orts.Viewer3D.Processes
             UpdaterProcess.Start();
             RenderProcess.Start();
             WatchdogProcess.Start();
+        }
+
+        [ThreadName("Render")]
+        protected override void BeginRun()
+        {
+#if !ANDROID
+            // At this point, GraphicsDevice is initialized and set up.
+            StartProcesses();
+#endif
             base.BeginRun();
         }
 
         [ThreadName("Render")]
         protected override void Update(Microsoft.Xna.Framework.GameTime gameTime)
         {
+#if ANDROID
+            if (!_processesStarted)
+            {
+                base.Update(gameTime);
+                return;
+            }
+#endif
             // The first Update() is called before the window is displayed, with a gameTime == 0. The second is called
             // after the window is displayed.
             if (State == null)
@@ -138,6 +167,10 @@ namespace Orts.Viewer3D.Processes
         [ThreadName("Render")]
         protected override bool BeginDraw()
         {
+#if ANDROID
+            if (!_processesStarted)
+                return false;
+#endif
             if (!base.BeginDraw())
                 return false;
             RenderProcess.BeginDraw();
