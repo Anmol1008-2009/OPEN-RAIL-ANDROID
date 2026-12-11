@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework;
 namespace Orts.Android;
 
 [Activity(
+    Name = "org.openrails.android.MainActivity",
     Label = "@string/app_name",
     MainLauncher = true,
     AlwaysRetainTaskState = true,
@@ -24,7 +25,6 @@ public class MainActivity : AndroidGameActivity
         base.OnCreate(bundle);
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
-        HideSystemUi();
 
         _game = new Phase1Game();
         _view = _game.Services.GetService(typeof(View)) as View;
@@ -32,6 +32,8 @@ public class MainActivity : AndroidGameActivity
         {
             SetContentView(_view);
         }
+
+        HideSystemUi();
         _game.Run();
     }
 
@@ -46,10 +48,15 @@ public class MainActivity : AndroidGameActivity
 
     private void HideSystemUi()
     {
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.DecorView != null)
         {
-            Window?.SetDecorFitsSystemWindows(false);
-            var controller = Window?.InsetsController;
+            if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+            {
+#pragma warning disable CA1422
+                Window.SetDecorFitsSystemWindows(false);
+#pragma warning restore CA1422
+            }
+            var controller = Window.InsetsController;
             if (controller != null)
             {
                 controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
