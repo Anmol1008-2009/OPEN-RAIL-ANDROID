@@ -1,13 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework Condition="'$(MacBuild)' == 'true'">net8.0</TargetFramework>
-    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true'">net6-windows</TargetFramework>
-    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true'">net472</TargetFramework>
-    <OutputType>Exe</OutputType>
+    <TargetFramework Condition="'$(AndroidBuild)' == 'true'">net10.0-android36.0</TargetFramework>
+    <SupportedOSPlatformVersion Condition="'$(AndroidBuild)' == 'true'">23</SupportedOSPlatformVersion>
+    <TargetFramework Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(BuildDotNet)' == 'true' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net6-windows</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">net472</TargetFramework>
+    <OutputType Condition="'$(AndroidBuild)' == 'true'">Library</OutputType>
+    <OutputType Condition="'$(AndroidBuild)' != 'true'">Exe</OutputType>
     <RootNamespace>Orts</RootNamespace>
-    <ApplicationIcon Condition="'$(MacBuild)' != 'true'">..\ORTS.ico</ApplicationIcon>
-    <UseWindowsForms Condition="'$(MacBuild)' != 'true'">true</UseWindowsForms>
-    <ImportWindowsDesktopTargets Condition="'$(MacBuild)' != 'true'">true</ImportWindowsDesktopTargets>
+    <ApplicationIcon Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">..\ORTS.ico</ApplicationIcon>
+    <UseWindowsForms Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">true</UseWindowsForms>
+    <ImportWindowsDesktopTargets Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">true</ImportWindowsDesktopTargets>
     <IsPublishable>False</IsPublishable>
     <AssemblyTitle>Open Rails Activity Runner</AssemblyTitle>
     <Description>Open Rails Transport Simulator</Description>
@@ -15,10 +18,12 @@
     <Product>Open Rails</Product>
     <Copyright>Copyright © 2009 - 2022</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <!-- .NET 8 disables BinaryFormatter by default; the replay log (.replay) still uses it. -->
-    <EnableUnsafeBinaryFormatterSerialization Condition="'$(MacBuild)' == 'true'">true</EnableUnsafeBinaryFormatterSerialization>
-    <DefineConstants Condition="'$(MacBuild)' == 'true'">TRACE;NEW_ACTION;WITH_NEW_SAVE;ACTIVITY_EDITOR;MAC</DefineConstants>
-    <DefineConstants Condition="'$(MacBuild)' != 'true'">TRACE;WINDOWS;NEW_ACTION;WITH_NEW_SAVE;ACTIVITY_EDITOR</DefineConstants>
+    <!-- .NET 8+ disables BinaryFormatter by default; the replay log (.replay) still uses it. -->
+    <EnableUnsafeBinaryFormatterSerialization Condition="'$(MacBuild)' == 'true' OR '$(AndroidBuild)' == 'true'">true</EnableUnsafeBinaryFormatterSerialization>
+    <DefineConstants Condition="'$(AndroidBuild)' == 'true'">TRACE;NEW_ACTION;WITH_NEW_SAVE;ACTIVITY_EDITOR;ANDROID</DefineConstants>
+    <DefineConstants Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'">TRACE;NEW_ACTION;WITH_NEW_SAVE;ACTIVITY_EDITOR;MAC</DefineConstants>
+    <DefineConstants Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">TRACE;WINDOWS;NEW_ACTION;WITH_NEW_SAVE;ACTIVITY_EDITOR</DefineConstants>
+    <NoWarn Condition="'$(AndroidBuild)' == 'true'">$(NoWarn);SYSLIB0011</NoWarn>
   </PropertyGroup>
   <ItemGroup Condition="'$(MacBuild)' == 'true'">
     <!-- Allow System.Drawing.Common (used for font glyph rendering) to run on macOS/Linux via libgdiplus. -->
@@ -28,7 +33,7 @@
     <DocumentationFile>..\..\Program\RunActivity.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MacBuild)' != 'true'">
+  <PropertyGroup Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">
     <ApplicationManifest>..\Launcher\app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
@@ -36,12 +41,12 @@
       <SpecificVersion>False</SpecificVersion>
       <HintPath>..\3rdPartyLibs\GNU.Gettext.dll</HintPath>
     </Reference>
-    <Reference Include="GNU.Gettext.WinForms, Version=1.0.5151.39911, Culture=neutral, processorArchitecture=MSIL" Condition="'$(MacBuild)' != 'true'">
+    <Reference Include="GNU.Gettext.WinForms, Version=1.0.5151.39911, Culture=neutral, processorArchitecture=MSIL" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>..\3rdPartyLibs\GNU.Gettext.WinForms.dll</HintPath>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(MacBuild)' == 'true'">
+  <ItemGroup Condition="'$(MacBuild)' == 'true' OR '$(AndroidBuild)' == 'true'">
     <Compile Remove="Viewer3D\Map\MapForm.cs" />
     <Compile Remove="Viewer3D\Map\MapForm.Designer.cs" />
     <Compile Remove="Viewer3D\Map\MapDataProvider.cs" />
@@ -52,7 +57,7 @@
     <Compile Remove="Viewer3D\Debugging\SoundDebugForm.Designer.cs" />
     <Compile Remove="Viewer3D\UserInputRailDriver.cs" />
   </ItemGroup>
-  <ItemGroup Condition="'$(MacBuild)' != 'true'">
+  <ItemGroup Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">
     <Compile Remove="Viewer3D\UserInputRailDriverStub.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -673,18 +678,19 @@
     <PackageReference Include="Microsoft.DotNet.UpgradeAssistant.Extensions.Default.Analyzers" Version="0.4.355802">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="MonoGame.Framework.Content.Pipeline" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true'" />
-    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true'" />
-    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.0.1641" Condition="'$(MacBuild)' == 'true'" />
+    <PackageReference Include="MonoGame.Framework.Content.Pipeline" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.0.1641" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.0.1641" Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6" Condition="'$(AndroidBuild)' == 'true'" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-    <PackageReference Include="RailDriver" Version="0.7.10" Condition="'$(MacBuild)' != 'true'" />
-    <PackageReference Include="System.Management" Version="7.0.0" Condition="'$(MacBuild)' != 'true'" />
+    <PackageReference Include="RailDriver" Version="0.7.10" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="System.Management" Version="7.0.0" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'" />
     <PackageReference Include="System.ValueTuple" Version="4.5.0" />
     <PackageReference Include="Unosquare.Swan.Lite" Version="3.1.0" />
-    <PackageReference Include="System.Drawing.Common" Version="8.0.0" Condition="'$(MacBuild)' == 'true'" />
-    <PackageReference Include="System.Resources.Extensions" Version="8.0.0" Condition="'$(MacBuild)' == 'true'" />
-    <PackageReference Include="SkiaSharp" Version="2.88.8" Condition="'$(MacBuild)' == 'true'" />
-    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="2.88.8" Condition="'$(MacBuild)' == 'true'" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="System.Resources.Extensions" Version="8.0.0" Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'" />
+    <PackageReference Include="SkiaSharp" Version="2.88.8" Condition="'$(MacBuild)' == 'true' OR '$(AndroidBuild)' == 'true'" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="2.88.8" Condition="'$(MacBuild)' == 'true' AND '$(AndroidBuild)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Resources.Designer.cs">
@@ -699,7 +705,7 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(MacBuild)' != 'true'">
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(MacBuild)' != 'true' AND '$(AndroidBuild)' != 'true'">
     <Exec Command="PostBuildActions.bat" />
   </Target>
 </Project>

@@ -1,6 +1,9 @@
+using System;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Android.Util;
 using Android.Views;
 using Microsoft.Xna.Framework;
 
@@ -17,6 +20,9 @@ namespace Orts.Android;
 )]
 public class MainActivity : AndroidGameActivity
 {
+    public static event Action<string>? ContentFolderPicked;
+    public static event Action<bool>? AllFilesAccessResult;
+
     private Phase1Game? _game;
     private View? _view;
 
@@ -35,6 +41,29 @@ public class MainActivity : AndroidGameActivity
 
         HideSystemUi();
         _game.Run();
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == AndroidStorageHelper.RequestManageAllFiles)
+        {
+            bool granted = AndroidStorageHelper.HasAllFilesAccess();
+            Log.Info("OpenRailsStorage", $"MANAGE_EXTERNAL_STORAGE granted: {granted}");
+            AllFilesAccessResult?.Invoke(granted);
+        }
+        else if (requestCode == AndroidStorageHelper.RequestPickContentFolder && resultCode == Result.Ok)
+        {
+            var treeUri = data?.Data;
+            var path = AndroidStorageHelper.ResolveTreeUriToPath(treeUri);
+            if (!string.IsNullOrEmpty(path))
+            {
+                AndroidStorageHelper.AddContentFolder(this, path);
+                Log.Info("OpenRailsStorage", $"Added content folder: {path}");
+                ContentFolderPicked?.Invoke(path);
+            }
+        }
     }
 
     public override void OnWindowFocusChanged(bool hasFocus)

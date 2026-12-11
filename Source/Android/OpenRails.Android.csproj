@@ -33,5 +33,6 @@
     <ProjectReference Include="..\Orts.Parsers.OR\Orts.Parsers.OR.csproj" />
     <ProjectReference Include="..\Orts.Settings\Orts.Settings.csproj" />
     <ProjectReference Include="..\Orts.Simulation\Orts.Simulation.csproj" />
+    <ProjectReference Include="..\RunActivity\RunActivity.csproj" />
   </ItemGroup>
 </Project>
