@@ -36,40 +36,47 @@ public class MainActivity : AndroidGameActivity
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 
         string mode = Intent?.GetStringExtra("mode") ?? "phase1";
-        if (mode == "runactivity")
+        try
         {
-            string path = Intent?.GetStringExtra("path") ?? string.Empty;
-            string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
-            int viewingDistance = Intent?.GetIntExtra("viewingDistance", 2000) ?? 2000;
-            bool shadows = Intent?.GetBooleanExtra("shadows", false) ?? false;
-            bool particles = Intent?.GetBooleanExtra("particles", false) ?? false;
-
-            var args = new[]
+            if (mode == "runactivity")
             {
-                "-start",
-                "-explorer",
-                path,
-                consist,
-                "12:00",
-                "1", // Summer
-                "0"  // Clear
-            };
+                string path = Intent?.GetStringExtra("path") ?? string.Empty;
+                string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
+                int viewingDistance = Intent?.GetIntExtra("viewingDistance", 2000) ?? 2000;
+                bool shadows = Intent?.GetBooleanExtra("shadows", false) ?? false;
 
-            var settings = new UserSettings(Array.Empty<string>())
+                var args = new[]
+                {
+                    "-start",
+                    "-explorer",
+                    path,
+                    consist,
+                    "12:00",
+                    "1", // Summer
+                    "0"  // Clear
+                };
+
+                var settings = new UserSettings(Array.Empty<string>())
+                {
+                    ViewingDistance = viewingDistance,
+                    DynamicShadows = shadows,
+                    FullScreen = true
+                };
+
+                var orGame = new Orts.Viewer3D.Processes.Game(settings);
+                orGame.PushState(new GameStateRunActivity(args));
+                _game = orGame;
+                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");
+            }
+            else
             {
-                ViewingDistance = viewingDistance,
-                DynamicShadows = shadows,
-                FullScreen = true
-            };
-
-            var orGame = new Orts.Viewer3D.Processes.Game(settings);
-            orGame.PushState(new GameStateRunActivity(args));
-            _game = orGame;
-            Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");
+                _game = new Phase1Game();
+            }
         }
-        else
+        catch (Exception ex)
         {
-            _game = new Phase1Game();
+            Log.Error("OpenRails", $"Startup exception: {ex}");
+            throw;
         }
 
         _view = _game.Services.GetService(typeof(View)) as View;
