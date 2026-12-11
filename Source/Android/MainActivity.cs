@@ -59,7 +59,6 @@ public class MainActivity : AndroidGameActivity
             {
                 ViewingDistance = viewingDistance,
                 DynamicShadows = shadows,
-                PrecipitationBoxHeight = particles ? 100 : 0,
                 FullScreen = true
             };
 

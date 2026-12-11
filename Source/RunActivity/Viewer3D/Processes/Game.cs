@@ -179,7 +179,7 @@ namespace Orts.Viewer3D.Processes
         }
 
         [CallOnThread("Loader")]
-        internal void PushState(GameState state)
+        public void PushState(GameState state)
         {
             state.Game = this;
             States.Push(state);

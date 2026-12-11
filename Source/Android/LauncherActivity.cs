@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using IOPath = System.IO.Path;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -259,18 +260,18 @@ public class LauncherActivity : Activity
         {
             try
             {
-                var routesDir = FileSystemCompat.ResolvePath(Path.Combine(root, "ROUTES"));
+                var routesDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "ROUTES"));
                 if (Directory.Exists(routesDir))
                 {
                     foreach (var dir in Directory.EnumerateDirectories(routesDir))
                     {
                         var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly).FirstOrDefault();
                         if (trk != null)
-                            _routes.Add(new RouteEntry(Path.GetFileName(dir), dir));
+                            _routes.Add(new RouteEntry(IOPath.GetFileName(dir), dir));
                     }
                 }
 
-                var consistsDir = FileSystemCompat.ResolvePath(Path.Combine(root, "TRAINS", "CONSISTS"));
+                var consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "CONSISTS"));
                 if (Directory.Exists(consistsDir))
                 {
                     foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly))
@@ -291,7 +292,7 @@ public class LauncherActivity : Activity
 
         if (_consistSpinner != null)
         {
-            var names = _consists.Count > 0 ? _consists.Select(Path.GetFileNameWithoutExtension).ToList() : new List<string> { "(No consists found)" };
+            var names = _consists.Count > 0 ? _consists.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No consists found)" };
             _consistSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, names!);
         }
 
@@ -304,7 +305,7 @@ public class LauncherActivity : Activity
         int idx = _routeSpinner?.SelectedItemPosition ?? -1;
         if (idx >= 0 && idx < _routes.Count)
         {
-            var pathsDir = FileSystemCompat.ResolvePath(Path.Combine(_routes[idx].RouteDir, "PATHS"));
+            var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(_routes[idx].RouteDir, "PATHS"));
             if (Directory.Exists(pathsDir))
             {
                 foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly))
@@ -314,7 +315,7 @@ public class LauncherActivity : Activity
 
         if (_pathSpinner != null)
         {
-            var names = _paths.Count > 0 ? _paths.Select(Path.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
+            var names = _paths.Count > 0 ? _paths.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
             _pathSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, names!);
         }
     }
