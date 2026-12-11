@@ -33,7 +33,9 @@ using SharpDX.Direct3D9;
 #endif
 using Orts.Formats.OR;
 using static Orts.Simulation.RollingStocks.SubSystems.PowerTransmissions.Axle;
+#if !ANDROID
 using MonoGame.Framework.Utilities.Deflate;
+#endif
 
 namespace Orts.Simulation.RollingStocks.SubSystems.PowerTransmissions
 {
