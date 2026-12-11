@@ -36,6 +36,19 @@ namespace Orts.Viewer3D
 
         static byte[] GetEffectCode(string filename)
         {
+#if ANDROID
+            try
+            {
+                using var stream = TitleContainer.OpenStream("Content/" + filename + ".mgfx");
+                using var ms = new MemoryStream();
+                stream.CopyTo(ms);
+                return ms.ToArray();
+            }
+            catch
+            {
+                // Fall back to filesystem path if not in APK assets
+            }
+#endif
             string filePath = Path.Combine(ApplicationInfo.ProcessDirectory, "Content", filename + ".mgfx");
             return File.ReadAllBytes(filePath);
         }

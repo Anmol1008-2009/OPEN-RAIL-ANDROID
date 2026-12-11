@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -6,13 +7,15 @@ using Android.OS;
 using Android.Util;
 using Android.Views;
 using Microsoft.Xna.Framework;
+using Orts.Viewer3D.Processes;
+using ORTS.Settings;
 
 namespace Orts.Android;
 
 [Activity(
     Name = "org.openrails.android.MainActivity",
     Label = "@string/app_name",
-    MainLauncher = true,
+    MainLauncher = false,
     AlwaysRetainTaskState = true,
     LaunchMode = LaunchMode.SingleInstance,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
@@ -23,7 +26,7 @@ public class MainActivity : AndroidGameActivity
     public static event Action<string>? ContentFolderPicked;
     public static event Action<bool>? AllFilesAccessResult;
 
-    private Phase1Game? _game;
+    private Microsoft.Xna.Framework.Game? _game;
     private View? _view;
 
     protected override void OnCreate(Bundle? bundle)
@@ -32,7 +35,44 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 
-        _game = new Phase1Game();
+        string mode = Intent?.GetStringExtra("mode") ?? "phase1";
+        if (mode == "runactivity")
+        {
+            string path = Intent?.GetStringExtra("path") ?? string.Empty;
+            string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
+            int viewingDistance = Intent?.GetIntExtra("viewingDistance", 2000) ?? 2000;
+            bool shadows = Intent?.GetBooleanExtra("shadows", false) ?? false;
+            bool particles = Intent?.GetBooleanExtra("particles", false) ?? false;
+
+            var args = new[]
+            {
+                "-start",
+                "-explorer",
+                path,
+                consist,
+                "12:00",
+                "1", // Summer
+                "0"  // Clear
+            };
+
+            var settings = new UserSettings(Array.Empty<string>())
+            {
+                ViewingDistance = viewingDistance,
+                DynamicShadows = shadows,
+                PrecipitationBoxHeight = particles ? 100 : 0,
+                FullScreen = true
+            };
+
+            var orGame = new Orts.Viewer3D.Processes.Game(settings);
+            orGame.PushState(new GameStateRunActivity(args));
+            _game = orGame;
+            Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");
+        }
+        else
+        {
+            _game = new Phase1Game();
+        }
+
         _view = _game.Services.GetService(typeof(View)) as View;
         if (_view != null)
         {

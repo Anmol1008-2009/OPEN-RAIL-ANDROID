@@ -21,6 +21,18 @@ jobs:
       - name: Install .NET Android workload
         run: dotnet workload install android
 
+      - name: Compile OpenGL shaders (.fx -> .mgfx)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq wine64 p7zip-full
+          dotnet tool install -g dotnet-mgfxc --version 3.8.6 || dotnet tool install -g dotnet-mgfxc
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          mkdir -p Source/Android/Assets/Content
+          for fx in Source/RunActivity/Content/*.fx; do
+            name=$(basename "$fx" .fx)
+            echo "Compiling $fx -> Source/Android/Assets/Content/${name}.mgfx"
+            mgfxc "$fx" "Source/Android/Assets/Content/${name}.mgfx" /Profile:OpenGL
+          done
+
       - name: Restore & Publish Android APK (ARM64)
         run: |
           dotnet publish Source/Android/OpenRails.Android.csproj \

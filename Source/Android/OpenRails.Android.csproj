@@ -20,6 +20,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <AndroidAsset Include="Assets\**" />
+    <AndroidAsset Include="..\RunActivity\Content\**" Link="Assets\Content\%(RecursiveDir)%(Filename)%(Extension)" Exclude="..\RunActivity\Content\*.fx" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6" />
   </ItemGroup>
 

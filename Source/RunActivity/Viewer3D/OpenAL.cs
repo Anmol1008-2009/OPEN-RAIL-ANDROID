@@ -32,6 +32,23 @@ namespace Orts.Viewer3D
     /// </summary>
     public class OpenAL
     {
+#if ANDROID
+        static OpenAL()
+        {
+            NativeLibrary.SetDllImportResolver(typeof(OpenAL).Assembly, (libraryName, assembly, searchPath) =>
+            {
+                if (libraryName.Equals("OpenAL32.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (NativeLibrary.TryLoad("libopenal32.so", assembly, searchPath, out var handle) ||
+                        NativeLibrary.TryLoad("openal32", assembly, searchPath, out handle))
+                    {
+                        return handle;
+                    }
+                }
+                return IntPtr.Zero;
+            });
+        }
+#endif
         public const int AL_NONE = 0;
         public const int AL_FALSE = 0;
         public const int AL_TRUE = 1;

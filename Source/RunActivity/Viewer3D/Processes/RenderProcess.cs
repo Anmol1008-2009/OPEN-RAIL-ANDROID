@@ -88,8 +88,7 @@ namespace Orts.Viewer3D.Processes
             PrimitiveCount = new int[(int)RenderPrimitiveSequence.Sentinel];
             PrimitivePerFrame = new int[(int)RenderPrimitiveSequence.Sentinel];
 
-#if MAC
-            // On MonoGame DesktopGL, background-thread GPU resource creation (textures, vertex/index buffers)
+#if MAC || ANDROID
             // is marshalled onto the render thread via Threading.BlockOnUIThread and only serviced once per
             // frame by SdlGamePlatform's Threading.Run(). Throttling the render loop to 10FPS during loading
             // (as the Windows build does) therefore throttles world loading to ~10 GPU ops/sec, making it take
@@ -288,7 +287,7 @@ namespace Orts.Viewer3D.Processes
 
             if (gameTime.TotalGameTime.TotalSeconds > 0.001)
             {
-#if MAC
+#if MAC || ANDROID
                 // On DesktopGL the Updater thread creates GPU resources (materials, shadow map, etc.) via
                 // MonoGame's BlockOnUIThread, which blocks until the render (UI) thread services the queued
                 // GL work. If we simply blocked in WaitTillFinished the render thread would never service it,
