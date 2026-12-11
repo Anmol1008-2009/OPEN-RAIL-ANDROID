@@ -1905,7 +1905,7 @@ namespace Orts.Viewer3D
             for (var i = 0; i < data.Length; i++)
                 data[i] |= 0xFF000000;
 
-#if MAC
+#if MAC || ANDROID
             // MonoGame's Texture2D.SaveAsPng and creating a Texture2D on a background thread both require the
             // render thread under DesktopGL, so encode the back-buffer straight to PNG with SkiaSharp here
             // (this method already runs on the render thread via EndRender).

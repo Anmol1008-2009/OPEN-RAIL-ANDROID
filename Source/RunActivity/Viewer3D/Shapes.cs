@@ -69,20 +69,21 @@ namespace Orts.Viewer3D
             if (path == null || path == EmptyShape.FilePath)
                 return EmptyShape;
 
-            path = path.ToLowerInvariant();
-            if (!Shapes.ContainsKey(path))
+            var key = path.ToLowerInvariant();
+            if (!Shapes.ContainsKey(key))
             {
                 try
                 {
-                    Shapes.Add(path, new SharedShape(Viewer, path));
+                    var resolvedPath = FileSystemCompat.ResolvePath(path);
+                    Shapes.Add(key, new SharedShape(Viewer, resolvedPath));
                 }
                 catch (Exception error)
                 {
                     Trace.WriteLine(new FileLoadException(path, error));
-                    Shapes.Add(path, EmptyShape);
+                    Shapes.Add(key, EmptyShape);
                 }
             }
-            return Shapes[path];
+            return Shapes[key];
         }
 
         public void Mark()

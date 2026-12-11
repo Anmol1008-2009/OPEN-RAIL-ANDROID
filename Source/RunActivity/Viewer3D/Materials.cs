@@ -152,6 +152,7 @@ namespace Orts.Viewer3D
         /// <returns>The <see cref="Texture2D"/> created from the given <paramref name="path"/> or a missing placeholder.</returns>
         public static Texture2D LoadInternal(GraphicsDevice graphicsDevice, string path)
         {
+            path = FileSystemCompat.ResolvePath(path);
             if (!File.Exists(path))
             {
                 Trace.TraceError("Missing internal file: {0}", path);
@@ -161,7 +162,7 @@ namespace Orts.Viewer3D
             // DO NOT add additional formats here without explicit approval
             // - BMP is used for ETCS/DMI
             // - PNG is used for everything else
-            switch (Path.GetExtension(path))
+            switch (Path.GetExtension(path).ToLowerInvariant())
             {
                 case ".bmp":
                 case ".png":
@@ -180,8 +181,8 @@ namespace Orts.Viewer3D
         {
             if (string.IsNullOrEmpty(path)) return SharedMaterialManager.MissingTexture;
 
-            path = path.ToLowerInvariant();
-            var ext = Path.GetExtension(path);
+            path = FileSystemCompat.ResolvePath(path);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
 
             if (ext == ".bmp" || ext == ".png")
             {

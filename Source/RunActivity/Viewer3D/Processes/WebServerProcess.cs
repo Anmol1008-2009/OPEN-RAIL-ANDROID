@@ -75,6 +75,12 @@ namespace Orts.Viewer3D.Processes
             EndPointManager.UseIpv6 = true;
             try
             {
+                string webPath = myWebContentPath();
+                if (!Directory.Exists(webPath))
+                {
+                    Trace.TraceWarning($"Web content directory not found at '{webPath}'. Continuing without webserver.");
+                    return;
+                }
                 // The "*" wildcard host prefix only binds under Windows' HTTP.sys. On other platforms
                 // bind explicitly to localhost so the in-game web server (HUD/cab APIs) starts.
 #if WINDOWS
@@ -82,19 +88,12 @@ namespace Orts.Viewer3D.Processes
 #else
                 var urlPrefix = $"http://127.0.0.1:{Game.Settings.WebServerPort}";
 #endif
-                using (EmbedIO.WebServer server = WebServer.CreateWebServer(urlPrefix, myWebContentPath()))
+                using (EmbedIO.WebServer server = WebServer.CreateWebServer(urlPrefix, webPath))
                     server.RunAsync(StopServer.Token).Wait();
             }
-            catch(AggregateException ex)
+            catch (Exception ex)
             {
-                if (ex.InnerException is SocketException)
-                {
-                    Trace.TraceWarning($"Port {Game.Settings.WebServerPort} is already in use. Continuing without webserver");
-                }
-                else
-                {
-                    throw ex;
-                }
+                Trace.TraceWarning($"WebServer failed ({ex.Message}). Continuing without webserver.");
             }
         }
 

@@ -34,6 +34,7 @@ public class MainActivity : AndroidGameActivity
         base.OnCreate(bundle);
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        AndroidContentExtractor.EnsureContentExtracted(this);
 
         string mode = Intent?.GetStringExtra("mode") ?? "phase1";
         try
