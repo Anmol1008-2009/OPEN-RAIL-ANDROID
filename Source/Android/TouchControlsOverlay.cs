@@ -97,16 +97,8 @@ public sealed class TouchControlsOverlay : FrameLayout
         AddHoldButton(context, auxRow, "SAND", UserCommand.ControlSanderToggle, "#334155", 56, 36);
         AddHoldButton(context, auxRow, "BELL", UserCommand.ControlBellToggle, "#334155", 54, 36);
         AddHoldButton(context, auxRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 58, 36);
-        AddHoldButton(context, auxRow, "BAIL", UserCommand.ControlBailOff, "#334155", 54, 36);
+        AddHoldButton(context, auxRow, "FREE", UserCommand.CameraFree, "#1E293B", 54, 36);
         _systemsDrawer.AddView(auxRow);
-
-        var dynRow = CreateRow(context);
-        AddHoldButton(context, dynRow, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 62, 36);
-        AddHoldButton(context, dynRow, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 62, 36);
-        AddHoldButton(context, dynRow, "IND +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 62, 36);
-        AddHoldButton(context, dynRow, "IND -", UserCommand.ControlEngineBrakeDecrease, "#1E293B", 62, 36);
-        AddHoldButton(context, dynRow, "FREE", UserCommand.CameraFree, "#1E293B", 58, 36);
-        _systemsDrawer.AddView(dynRow);
 
         var drawerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
         drawerLp.SetMargins(m, Dp(52), m, m);
@@ -129,18 +121,29 @@ public sealed class TouchControlsOverlay : FrameLayout
         blLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(leftDesk, blLp);
 
-        // 5. Bottom-right: Horn, Emergency & Train Brake Desk
+        // 5. Bottom-right: Horn, Emergency & All Three Brake Stands (Dynamic, Engine/Indep, Train)
         var rightDesk = CreateGlassPanel(context, Orientation.Horizontal);
         var hornCol = CreateCol(context);
-        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 68, 60);
-        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#DC2626", 68, 52);
+        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 60, 60);
+        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#DC2626", 60, 52);
         rightDesk.AddView(hornCol);
 
-        var brkCol = CreateCol(context);
-        AddHoldButton(context, brkCol, "BRK +", UserCommand.ControlTrainBrakeIncrease, "#991B1B", 72, 42);
-        AddHoldButton(context, brkCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 72, 32);
-        AddHoldButton(context, brkCol, "BRK -", UserCommand.ControlTrainBrakeDecrease, "#334155", 72, 42);
-        rightDesk.AddView(brkCol);
+        var dynCol = CreateCol(context);
+        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 58, 56);
+        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 58, 56);
+        rightDesk.AddView(dynCol);
+
+        var engCol = CreateCol(context);
+        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 58, 42);
+        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 58, 32);
+        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 58, 42);
+        rightDesk.AddView(engCol);
+
+        var trnCol = CreateCol(context);
+        AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#B91C1C", 60, 42);
+        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 60, 32);
+        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 60, 42);
+        rightDesk.AddView(trnCol);
 
         var brLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Right);
         brLp.SetMargins(m, m, m, m);
