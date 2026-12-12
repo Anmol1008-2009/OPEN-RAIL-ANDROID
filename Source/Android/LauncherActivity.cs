@@ -275,7 +275,7 @@ public class LauncherActivity : Activity
         };
         logoTile.SetTextColor(Color.White);
         logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor(AccentRoseBright), Color.ParseColor("#9F1239") });
+        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor(AccentRoseBright).ToArgb(), Color.ParseColor("#9F1239").ToArgb() });
         logoBg.SetCornerRadius(Dp(10));
         logoTile.Background = logoBg;
         logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)) { RightMargin = Dp(10) };
@@ -351,7 +351,7 @@ public class LauncherActivity : Activity
 
         // Apple Music Hero "Featured Route" Card
         var heroCard = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#2E1322"), Color.ParseColor("#181822") });
+        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#2E1322").ToArgb(), Color.ParseColor("#181822").ToArgb() });
         heroBg.SetCornerRadius(Dp(20));
         heroBg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
         heroCard.Background = heroBg;
@@ -1016,9 +1016,7 @@ public class LauncherActivity : Activity
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
         btn.SetAllCaps(false);
         btn.SetPadding(Dp(11), Dp(4), Dp(11), Dp(4));
-        btn.MinHeight = 0;
         btn.SetMinHeight(Dp(30));
-        btn.MinWidth = 0;
         btn.SetMinWidth(Dp(48));
         btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(30))
         {
@@ -1049,7 +1047,7 @@ public class LauncherActivity : Activity
         };
         btn.SetTextColor(Color.White);
         btn.SetAllCaps(false);
-        var bg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.ParseColor(startHex), Color.ParseColor(endHex) });
+        var bg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.ParseColor(startHex).ToArgb(), Color.ParseColor(endHex).ToArgb() });
         bg.SetCornerRadius(Dp(heightDp / 2));
         bg.SetStroke(Dp(1), Color.Argb(55, 255, 255, 255));
         btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
@@ -1072,7 +1070,6 @@ public class LauncherActivity : Activity
         btn.SetTextColor(Color.White);
         btn.SetAllCaps(false);
         btn.SetPadding(Dp(12), 0, Dp(12), 0);
-        btn.MinHeight = 0;
         btn.SetMinHeight(Dp(heightDp));
         var bg = new GradientDrawable();
         bg.SetColor(filled ? Color.ParseColor(colorHex) : Color.ParseColor(BgControl));
