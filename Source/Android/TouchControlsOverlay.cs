@@ -120,30 +120,70 @@ public sealed class TouchControlsOverlay : FrameLayout
         toggleLp.SetMargins(m, m, m, m);
         AddView(topRightFixed, toggleLp);
 
-        // 4. Expandable Cab Systems / BLDJ / Aux Drawer (top-center)
+        // 4. Expandable Cab Systems / Steam / Diesel / Switches / Save Drawer (top-center)
         _systemsDrawer = CreateGlassPanel(context, Orientation.Vertical);
         _systemsDrawer.Visibility = ViewStates.Gone;
 
+        var drawerScroll = new HorizontalScrollView(context)
+        {
+            HorizontalScrollBarEnabled = false
+        };
+        var drawerStack = CreateCol(context);
+
         var elecRow = CreateRow(context);
-        AddHoldButton(context, elecRow, "BATT +", UserCommand.ControlBatterySwitchClose, "#1E3A5F", 62, 36);
-        AddHoldButton(context, elecRow, "BATT -", UserCommand.ControlBatterySwitchOpen, "#1E293B", 62, 36);
-        AddHoldButton(context, elecRow, "PANTO 1", UserCommand.ControlPantograph1, "#0F4C81", 68, 36);
-        AddHoldButton(context, elecRow, "PANTO 2", UserCommand.ControlPantograph2, "#0F4C81", 68, 36);
-        AddHoldButton(context, elecRow, "BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, "#6A1B9A", 56, 36);
-        AddHoldButton(context, elecRow, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, "#2E7D32", 62, 36);
-        AddHoldButton(context, elecRow, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, "#B71C1C", 62, 36);
-        _systemsDrawer.AddView(elecRow);
+        AddHoldButton(context, elecRow, "BATT +", UserCommand.ControlBatterySwitchClose, "#1E3A5F", 56, 32);
+        AddHoldButton(context, elecRow, "BATT -", UserCommand.ControlBatterySwitchOpen, "#1E293B", 56, 32);
+        AddHoldButton(context, elecRow, "PANTO 1", UserCommand.ControlPantograph1, "#0F4C81", 62, 32);
+        AddHoldButton(context, elecRow, "PANTO 2", UserCommand.ControlPantograph2, "#0F4C81", 62, 32);
+        AddHoldButton(context, elecRow, "BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, "#6A1B9A", 50, 32);
+        AddHoldButton(context, elecRow, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, "#2E7D32", 56, 32);
+        AddHoldButton(context, elecRow, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, "#B71C1C", 56, 32);
+        AddHoldButton(context, elecRow, "CAB SW", UserCommand.GameChangeCab, "#4338CA", 56, 32);
+        AddHoldButton(context, elecRow, "3D CAB", UserCommand.CameraToggleThreeDimensionalCab, "#1D4ED8", 56, 32);
+        drawerStack.AddView(elecRow);
+
+        var locoRow = CreateRow(context);
+        AddHoldButton(context, locoRow, "DIESEL", UserCommand.ControlDieselPlayer, "#0F766E", 56, 32);
+        AddHoldButton(context, locoRow, "GEAR +", UserCommand.ControlGearUp, "#1E3A5F", 52, 32);
+        AddHoldButton(context, locoRow, "GEAR -", UserCommand.ControlGearDown, "#1E293B", 52, 32);
+        AddHoldButton(context, locoRow, "INIT BRK", UserCommand.ControlInitializeBrakes, "#9A3412", 64, 32);
+        AddHoldButton(context, locoRow, "Q-REL", UserCommand.ControlBrakeQuickRelease, "#334155", 50, 32);
+        AddHoldButton(context, locoRow, "OVRCHG", UserCommand.ControlBrakeOvercharge, "#334155", 58, 32);
+        AddHoldButton(context, locoRow, "COCKS", UserCommand.ControlCylinderCocks, "#78350F", 52, 32);
+        AddHoldButton(context, locoRow, "BLOW +", UserCommand.ControlBlowerIncrease, "#78350F", 54, 32);
+        AddHoldButton(context, locoRow, "INJ 1", UserCommand.ControlInjector1, "#78350F", 48, 32);
+        AddHoldButton(context, locoRow, "FIRE", UserCommand.ControlFiring, "#9A3412", 46, 32);
+        drawerStack.AddView(locoRow);
 
         var auxRow = CreateRow(context);
-        AddHoldButton(context, auxRow, "HEAD +", UserCommand.ControlHeadlightIncrease, "#B45309", 56, 36);
-        AddHoldButton(context, auxRow, "HEAD -", UserCommand.ControlHeadlightDecrease, "#334155", 56, 36);
-        AddHoldButton(context, auxRow, "WIPER", UserCommand.ControlWiper, "#334155", 54, 36);
-        AddHoldButton(context, auxRow, "SAND", UserCommand.ControlSanderToggle, "#334155", 52, 36);
-        AddHoldButton(context, auxRow, "BELL", UserCommand.ControlBellToggle, "#334155", 50, 36);
-        AddHoldButton(context, auxRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 54, 36);
-        AddHoldButton(context, auxRow, "FREE", UserCommand.CameraFree, "#1E293B", 50, 36);
-        AddHoldButton(context, auxRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 62, 36);
-        _systemsDrawer.AddView(auxRow);
+        AddHoldButton(context, auxRow, "HEAD +", UserCommand.ControlHeadlightIncrease, "#B45309", 54, 32);
+        AddHoldButton(context, auxRow, "HEAD -", UserCommand.ControlHeadlightDecrease, "#334155", 54, 32);
+        AddHoldButton(context, auxRow, "WIPER", UserCommand.ControlWiper, "#334155", 50, 32);
+        AddHoldButton(context, auxRow, "SAND", UserCommand.ControlSanderToggle, "#334155", 48, 32);
+        AddHoldButton(context, auxRow, "BELL", UserCommand.ControlBellToggle, "#334155", 48, 32);
+        AddHoldButton(context, auxRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 52, 32);
+        AddHoldButton(context, auxRow, "DOOR L", UserCommand.ControlDoorLeft, "#1E3A5F", 54, 32);
+        AddHoldButton(context, auxRow, "DOOR R", UserCommand.ControlDoorRight, "#1E3A5F", 54, 32);
+        AddHoldButton(context, auxRow, "SW FWD", UserCommand.GameSwitchAhead, "#0F4C81", 56, 32);
+        AddHoldButton(context, auxRow, "SW REV", UserCommand.GameSwitchBehind, "#0F4C81", 56, 32);
+        drawerStack.AddView(auxRow);
+
+        var navExtraRow = CreateRow(context);
+        AddHoldButton(context, navExtraRow, "STN F6", UserCommand.DisplayStationLabels, "#272732", 52, 32);
+        AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#272732", 52, 32);
+        AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#272732", 62, 32);
+        AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#272732", 56, 32);
+        AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#6A1B9A", 58, 32);
+        AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#166534", 58, 32);
+        AddHoldButton(context, navExtraRow, "CAR -", UserCommand.CameraCarPrevious, "#1E293B", 48, 32);
+        AddHoldButton(context, navExtraRow, "CAR +", UserCommand.CameraCarNext, "#1E293B", 48, 32);
+        AddHoldButton(context, navExtraRow, "HEADOUT", UserCommand.CameraHeadOutForward, "#0F4C81", 62, 32);
+        AddHoldButton(context, navExtraRow, "FREE", UserCommand.CameraFree, "#1E293B", 46, 32);
+        AddHoldButton(context, navExtraRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 58, 32);
+        drawerStack.AddView(navExtraRow);
+
+        drawerScroll.AddView(drawerStack);
+        _systemsDrawer.AddView(drawerScroll);
 
         var drawerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
         drawerLp.SetMargins(m, Dp(48), m, m);

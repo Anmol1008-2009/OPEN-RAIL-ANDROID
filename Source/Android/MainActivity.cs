@@ -39,6 +39,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
+        UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
 
         string mode = Intent?.GetStringExtra("mode") ?? "phase1";
@@ -46,19 +47,50 @@ public class MainActivity : AndroidGameActivity
         {
             if (mode == "runactivity")
             {
+                string launchAction = Intent?.GetStringExtra("launchAction") ?? "explorer";
+                string activityPath = Intent?.GetStringExtra("activityPath") ?? string.Empty;
+                string savePath = Intent?.GetStringExtra("savePath") ?? string.Empty;
                 string path = Intent?.GetStringExtra("path") ?? string.Empty;
                 string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
                 string timeOfDay = Intent?.GetStringExtra("timeOfDay") ?? "12:00";
                 string season = Intent?.GetStringExtra("season") ?? "1";
                 string weather = Intent?.GetStringExtra("weather") ?? "0";
                 int viewingDistance = Intent?.GetIntExtra("viewingDistance", 2000) ?? 2000;
+                int viewingFov = Intent?.GetIntExtra("viewingFov", 45) ?? 45;
+                int dayAmbientLight = Intent?.GetIntExtra("dayAmbientLight", 20) ?? 20;
                 bool shadows = Intent?.GetBooleanExtra("shadows", false) ?? false;
                 bool shadowAllShapes = Intent?.GetBooleanExtra("shadowAllShapes", false) ?? false;
+                int shadowResolution = Intent?.GetIntExtra("shadowResolution", 1024) ?? 1024;
                 bool distantMountains = Intent?.GetBooleanExtra("distantMountains", false) ?? false;
+                bool particles = Intent?.GetBooleanExtra("particles", false) ?? false;
                 int worldObjectDensity = Intent?.GetIntExtra("worldObjectDensity", 100) ?? 100;
+                bool wireEnabled = Intent?.GetBooleanExtra("wireEnabled", true) ?? true;
+                bool doubleWire = Intent?.GetBooleanExtra("doubleWire", false) ?? false;
+                bool useMstsEnv = Intent?.GetBooleanExtra("useMstsEnv", false) ?? false;
+                bool signalLightGlow = Intent?.GetBooleanExtra("signalLightGlow", false) ?? false;
+                bool lodViewingExtension = Intent?.GetBooleanExtra("lodViewingExtension", true) ?? true;
                 int soundVolume = Intent?.GetIntExtra("soundVolume", 100) ?? 100;
+                int soundDetailLevel = Intent?.GetIntExtra("soundDetailLevel", 5) ?? 5;
+                int extSoundPassThru = Intent?.GetIntExtra("extSoundPassThru", 30) ?? 30;
                 bool advancedAdhesion = Intent?.GetBooleanExtra("advancedAdhesion", true) ?? true;
+                int adhesionFactor = Intent?.GetIntExtra("adhesionFactor", 100) ?? 100;
+                bool adhesionProportional = Intent?.GetBooleanExtra("adhesionProportional", false) ?? false;
                 bool alerter = Intent?.GetBooleanExtra("alerter", false) ?? false;
+                bool speedControl = Intent?.GetBooleanExtra("speedControl", true) ?? true;
+                bool graduatedRelease = Intent?.GetBooleanExtra("graduatedRelease", false) ?? false;
+                bool breakCouplers = Intent?.GetBooleanExtra("breakCouplers", false) ?? false;
+                bool curveSpeedDependent = Intent?.GetBooleanExtra("curveSpeedDependent", false) ?? false;
+                bool tunnelResistance = Intent?.GetBooleanExtra("tunnelResistance", false) ?? false;
+                bool windResistance = Intent?.GetBooleanExtra("windResistance", false) ?? false;
+                bool hotStart = Intent?.GetBooleanExtra("hotStart", true) ?? true;
+                bool electricHotStart = Intent?.GetBooleanExtra("electricHotStart", true) ?? true;
+                bool noDieselStart = Intent?.GetBooleanExtra("noDieselStart", false) ?? false;
+                int carVibratingLevel = Intent?.GetIntExtra("carVibratingLevel", 0) ?? 0;
+                int brakeChargingRate = Intent?.GetIntExtra("brakeChargingRate", 21) ?? 21;
+                string pressureUnit = Intent?.GetStringExtra("pressureUnit") ?? "Automatic";
+                bool autoSaveActive = Intent?.GetBooleanExtra("autoSaveActive", false) ?? false;
+                bool suppressShapeWarnings = Intent?.GetBooleanExtra("suppressShapeWarnings", true) ?? true;
+                bool dataLogger = Intent?.GetBooleanExtra("dataLogger", false) ?? false;
                 bool simpleControls = Intent?.GetBooleanExtra("simpleControls", false) ?? false;
                 int suppressConfirmations = Intent?.GetIntExtra("suppressConfirmations", 0) ?? 0;
                 bool windowGlass = Intent?.GetBooleanExtra("windowGlass", true) ?? true;
@@ -88,6 +120,7 @@ public class MainActivity : AndroidGameActivity
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
+                ParticleEmitterViewer.AndroidParticlesEnabled = particles;
                 SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;
 
                 MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode) && texMode != (int)MobileTextureMode.Etc2Hardware
@@ -99,30 +132,53 @@ public class MainActivity : AndroidGameActivity
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);
 
-                _perfManager = new AndroidPerformanceManager(this);
+                _perfManager = new AndroidPerformanceManager(this, RenderProcess.AndroidRenderScale);
                 RenderProcess.AndroidFrameHook = _perfManager.OnRenderFrame;
 
-                var args = new[]
+                string[] args = launchAction switch
                 {
-                    "-start",
-                    "-explorer",
-                    path,
-                    consist,
-                    timeOfDay,
-                    season,
-                    weather
+                    "activity" when !string.IsNullOrEmpty(activityPath) => new[] { "-start", "-activity", activityPath },
+                    "resume" when !string.IsNullOrEmpty(savePath) => new[] { "-resume", savePath },
+                    _ => new[] { "-start", "-explorer", path, consist, timeOfDay, season, weather }
                 };
 
                 var settings = new UserSettings(Array.Empty<string>())
                 {
                     ViewingDistance = viewingDistance,
+                    ViewingFOV = Math.Clamp(viewingFov, 20, 90),
+                    DayAmbientLight = Math.Clamp(dayAmbientLight, 0, 40),
                     DynamicShadows = shadows,
                     ShadowAllShapes = shadowAllShapes,
+                    ShadowMapResolution = shadowResolution,
                     DistantMountains = distantMountains,
                     WorldObjectDensity = worldObjectDensity,
+                    Wire = wireEnabled,
+                    DoubleWire = doubleWire,
+                    UseMSTSEnv = useMstsEnv,
+                    SignalLightGlow = signalLightGlow,
+                    LODViewingExtension = lodViewingExtension,
                     SoundVolumePercent = soundVolume,
+                    SoundDetailLevel = Math.Clamp(soundDetailLevel, 0, 5),
+                    ExternalSoundPassThruPercent = Math.Clamp(extSoundPassThru, 0, 100),
                     UseAdvancedAdhesion = advancedAdhesion,
+                    AdhesionFactor = Math.Clamp(adhesionFactor, 10, 200),
+                    AdhesionProportionalToWeather = adhesionProportional,
                     Alerter = alerter,
+                    SpeedControl = speedControl,
+                    GraduatedRelease = graduatedRelease,
+                    BreakCouplers = breakCouplers,
+                    CurveSpeedDependent = curveSpeedDependent,
+                    TunnelResistanceDependent = tunnelResistance,
+                    WindResistanceDependent = windResistance,
+                    HotStart = hotStart,
+                    ElectricHotStart = electricHotStart,
+                    NoDieselEngineStart = noDieselStart,
+                    CarVibratingLevel = Math.Clamp(carVibratingLevel, 0, 3),
+                    BrakePipeChargingRate = Math.Clamp(brakeChargingRate, 1, 1000),
+                    PressureUnit = pressureUnit,
+                    AutoSaveActive = autoSaveActive,
+                    SuppressShapeWarnings = suppressShapeWarnings,
+                    DataLogger = dataLogger,
                     SimpleControlPhysics = simpleControls,
                     SuppressConfirmations = suppressConfirmations,
                     WindowGlass = windowGlass,
@@ -138,7 +194,7 @@ public class MainActivity : AndroidGameActivity
                 orGame.AndroidGameExiting += () => RunOnUiThread(() => Finish());
                 orGame.PushState(new GameStateRunActivity(args));
                 _game = orGame;
-                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}, renderScale={renderScale}, aniso={maxAniso}, instancing={modelInstancing}");
+                Log.Info("OpenRails", $"Launching RunActivity ({launchAction}): dist={viewingDistance}, fov={viewingFov}, fsr={upscaleMode}@{renderScale}, aniso={maxAniso}");
             }
             else
             {
@@ -172,6 +228,21 @@ public class MainActivity : AndroidGameActivity
 
         HideSystemUi();
         _game.Run();
+    }
+
+    protected override void OnDestroy()
+    {
+        try
+        {
+            UserInput.ClearTouchCommands();
+            (_game as Orts.Viewer3D.Processes.Game)?.Exit();
+            _game?.Dispose();
+        }
+        catch { }
+        _game = null;
+        _perfManager?.Dispose();
+        _perfManager = null;
+        base.OnDestroy();
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

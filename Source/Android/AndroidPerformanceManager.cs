@@ -24,12 +24,15 @@ public sealed class AndroidPerformanceManager : IDisposable
     private readonly PerformanceHintManager? _perfHintManager;
     private PerformanceHintManager.Session? _hintSession;
     private int _renderTid = -1;
+    private readonly float _baseRenderScale;
+    private long _lastThermalCheckTick;
 
     public float LatestFps { get; private set; }
     public float LatestFrameMs { get; private set; }
 
-    public AndroidPerformanceManager(Context context)
+    public AndroidPerformanceManager(Context context, float baseRenderScale = 0.75f)
     {
+        _baseRenderScale = Math.Clamp(baseRenderScale, 0.4f, 1.0f);
         _powerManager = context.GetSystemService(Context.PowerService) as PowerManager;
         if (OperatingSystem.IsAndroidVersionAtLeast(31))
         {
@@ -76,6 +79,24 @@ public sealed class AndroidPerformanceManager : IDisposable
     {
         LatestFps = smoothedFps;
         LatestFrameMs = smoothedFrameMs;
+
+        // ADPF dynamic thermal render scaling (when FSR keeps native backbuffer decoupled from RenderSurface)
+        long nowTicks = Environment.TickCount64;
+        if (nowTicks - _lastThermalCheckTick >= 2000 && OperatingSystem.IsAndroidVersionAtLeast(29) && _powerManager != null && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
+        {
+            _lastThermalCheckTick = nowTicks;
+            try
+            {
+                float target = _powerManager.CurrentThermalStatus switch
+                {
+                    ThermalStatus.Moderate => Math.Min(_baseRenderScale, 0.65f),
+                    ThermalStatus.Severe or ThermalStatus.Critical or ThermalStatus.Emergency => Math.Min(_baseRenderScale, 0.50f),
+                    _ => _baseRenderScale
+                };
+                Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = target;
+            }
+            catch { }
+        }
 
         if (!OperatingSystem.IsAndroidVersionAtLeast(31) || _perfHintManager == null)
             return;

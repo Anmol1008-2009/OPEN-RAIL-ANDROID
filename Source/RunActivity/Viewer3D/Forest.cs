@@ -241,6 +241,7 @@ namespace Orts.Viewer3D
 
         //map sections to W tiles
         private static Dictionary<string, List<TrVectorSection>> SectionMap;
+        internal static void ResetSectionMap() => SectionMap = null;
         public List<TrVectorSection> FindTracksAndRoadsClose(int TileX, int TileZ)
         {
             if (SectionMap == null)

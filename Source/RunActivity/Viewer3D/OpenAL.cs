@@ -176,6 +176,10 @@ namespace Orts.Viewer3D
         [SuppressUnmanagedCodeSecurity, DllImport("OpenAL32.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern int alcMakeContextCurrent(IntPtr context);
         [SuppressUnmanagedCodeSecurity, DllImport("OpenAL32.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void alcDestroyContext(IntPtr context);
+        [SuppressUnmanagedCodeSecurity, DllImport("OpenAL32.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int alcCloseDevice(IntPtr device);
+        [SuppressUnmanagedCodeSecurity, DllImport("OpenAL32.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern string alcGetString(IntPtr device, int attribute);
         [SuppressUnmanagedCodeSecurity, DllImport("OpenAL32.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern int alcIsExtensionPresent(IntPtr device, string extensionName);
@@ -427,29 +431,50 @@ namespace Orts.Viewer3D
 
         public static int HornEffectSlotID;
         public static int HornEffectID;
+        static IntPtr _alDevice;
+        static IntPtr _alContext;
+
+        public static void Shutdown()
+        {
+            try
+            {
+                alcMakeContextCurrent(IntPtr.Zero);
+                if (_alContext != IntPtr.Zero)
+                {
+                    alcDestroyContext(_alContext);
+                    _alContext = IntPtr.Zero;
+                }
+                if (_alDevice != IntPtr.Zero)
+                {
+                    alcCloseDevice(_alDevice);
+                    _alDevice = IntPtr.Zero;
+                }
+                HornEffectSlotID = 0;
+                HornEffectID = 0;
+            }
+            catch { }
+        }
+
         public static void Initialize()
         {
+            Shutdown();
             CheckMaxSourcesConfig();
-            //if (alcIsExtensionPresent(IntPtr.Zero, "ALC_ENUMERATION_EXT") == AL_TRUE)
-            //{
-            //    string deviceList = alcGetString(IntPtr.Zero, ALC_DEVICE_SPECIFIER);
-            //    string[] split = deviceList.Split('\0');
-            //    Trace.TraceInformation("___devlist {0}",deviceList);
-            //}
             int[] attribs = new int[0];
-            IntPtr device = alcOpenDevice(null);
-            if (device == IntPtr.Zero)
+            _alDevice = alcOpenDevice(null);
+            if (_alDevice == IntPtr.Zero)
             {
                 Trace.TraceWarning("OpenAL: alcOpenDevice(null) returned IntPtr.Zero; continuing without audio.");
                 return;
             }
-            IntPtr context = alcCreateContext(device, attribs);
-            if (context == IntPtr.Zero)
+            _alContext = alcCreateContext(_alDevice, attribs);
+            if (_alContext == IntPtr.Zero)
             {
                 Trace.TraceWarning("OpenAL: alcCreateContext returned IntPtr.Zero; continuing without audio.");
+                alcCloseDevice(_alDevice);
+                _alDevice = IntPtr.Zero;
                 return;
             }
-            alcMakeContextCurrent(context);
+            alcMakeContextCurrent(_alContext);
 
             // Note: Must use custom marshalling here because the returned strings must NOT be automatically deallocated by runtime.
             Trace.TraceInformation("Initialized OpenAL {0}; device '{1}' by '{2}'",

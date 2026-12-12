@@ -81,6 +81,10 @@ namespace Orts.Viewer3D
         static float SmoothDragX;
         static float SmoothDragY;
         static float LastPinchDistance = -1f;
+        static int TouchMouseX;
+        static int TouchMouseY;
+        static bool TouchMouseDown;
+        static bool TouchCapturedByPopup;
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
         {
@@ -129,6 +133,12 @@ namespace Orts.Viewer3D
                 PendingVirtualKeysDown.Clear();
                 PendingVirtualKeyPulses.Clear();
             }
+            ActiveTouchId = -1;
+            SmoothDragX = 0f;
+            SmoothDragY = 0f;
+            LastPinchDistance = -1f;
+            TouchMouseDown = false;
+            TouchCapturedByPopup = false;
         }
 #endif
 
@@ -179,13 +189,24 @@ namespace Orts.Viewer3D
             TouchPinchDelta = 0f;
             TouchSwipeLeft = false;
             TouchSwipeRight = false;
+            bool usedTouchMouse = false;
             if (game.IsActive)
             {
                 var touches = TouchPanel.GetState();
+                int backW = game.GraphicsDevice?.PresentationParameters.BackBufferWidth ?? TouchPanel.DisplayWidth;
+                int backH = game.GraphicsDevice?.PresentationParameters.BackBufferHeight ?? TouchPanel.DisplayHeight;
+                var viewer = game.RenderProcess?.Viewer;
+                var wm = viewer?.WindowManager;
+
                 if (touches.Count == 1)
                 {
                     LastPinchDistance = -1f;
                     var t = touches[0];
+                    int mx = TouchPanel.DisplayWidth > 0 ? (int)Math.Round(t.Position.X * backW / (double)TouchPanel.DisplayWidth) : (int)Math.Round(t.Position.X);
+                    int my = TouchPanel.DisplayHeight > 0 ? (int)Math.Round(t.Position.Y * backH / (double)TouchPanel.DisplayHeight) : (int)Math.Round(t.Position.Y);
+                    TouchMouseX = mx;
+                    TouchMouseY = my;
+
                     if (t.State == TouchLocationState.Pressed)
                     {
                         ActiveTouchId = t.Id;
@@ -195,44 +216,59 @@ namespace Orts.Viewer3D
                         SwipeConsumed = false;
                         SmoothDragX = 0f;
                         SmoothDragY = 0f;
+                        TouchMouseDown = true;
+                        usedTouchMouse = true;
+                        var pt = new Microsoft.Xna.Framework.Point(mx, my);
+                        TouchCapturedByPopup = wm != null && (wm.MouseActiveWindow != null || wm.HasVisiblePopupWindows() && System.Linq.Enumerable.Any(wm.VisibleWindows, w => w.Interactive && w.Location.Contains(pt)));
                     }
                     else if (t.State == TouchLocationState.Moved)
                     {
-                        float rawDx = 0f;
-                        float rawDy = 0f;
-                        if (ActiveTouchId == t.Id)
+                        TouchMouseDown = true;
+                        usedTouchMouse = true;
+                        if (TouchCapturedByPopup || (wm != null && wm.MouseActiveWindow != null))
                         {
-                            rawDx = Math.Clamp(t.Position.X - LastTouchX, -60f, 60f);
-                            rawDy = Math.Clamp(t.Position.Y - LastTouchY, -60f, 60f);
-                            if (Math.Abs(rawDx) < 1.2f) rawDx = 0f;
-                            if (Math.Abs(rawDy) < 1.2f) rawDy = 0f;
-
-                            if (!SwipeConsumed)
+                            ActiveTouchId = t.Id;
+                            LastTouchX = t.Position.X;
+                            LastTouchY = t.Position.Y;
+                        }
+                        else
+                        {
+                            float rawDx = 0f;
+                            float rawDy = 0f;
+                            if (ActiveTouchId == t.Id)
                             {
-                                float totalDx = t.Position.X - TouchStartX;
-                                if (totalDx > 140f)
+                                rawDx = Math.Clamp(t.Position.X - LastTouchX, -60f, 60f);
+                                rawDy = Math.Clamp(t.Position.Y - LastTouchY, -60f, 60f);
+                                if (Math.Abs(rawDx) < 1.2f) rawDx = 0f;
+                                if (Math.Abs(rawDy) < 1.2f) rawDy = 0f;
+
+                                if (!SwipeConsumed)
                                 {
-                                    TouchSwipeRight = true;
-                                    SwipeConsumed = true;
-                                }
-                                else if (totalDx < -140f)
-                                {
-                                    TouchSwipeLeft = true;
-                                    SwipeConsumed = true;
+                                    float totalDx = t.Position.X - TouchStartX;
+                                    if (totalDx > 140f)
+                                    {
+                                        TouchSwipeRight = true;
+                                        SwipeConsumed = true;
+                                    }
+                                    else if (totalDx < -140f)
+                                    {
+                                        TouchSwipeLeft = true;
+                                        SwipeConsumed = true;
+                                    }
                                 }
                             }
-                        }
-                        ActiveTouchId = t.Id;
-                        LastTouchX = t.Position.X;
-                        LastTouchY = t.Position.Y;
+                            ActiveTouchId = t.Id;
+                            LastTouchX = t.Position.X;
+                            LastTouchY = t.Position.Y;
 
-                        SmoothDragX = SmoothDragX * 0.6f + rawDx * 0.4f;
-                        SmoothDragY = SmoothDragY * 0.6f + rawDy * 0.4f;
-                        if (Math.Abs(SmoothDragX) > 0.15f || Math.Abs(SmoothDragY) > 0.15f)
-                        {
-                            TouchDragX = SmoothDragX;
-                            TouchDragY = SmoothDragY;
-                            IsTouchDragging = true;
+                            SmoothDragX = SmoothDragX * 0.6f + rawDx * 0.4f;
+                            SmoothDragY = SmoothDragY * 0.6f + rawDy * 0.4f;
+                            if (Math.Abs(SmoothDragX) > 0.15f || Math.Abs(SmoothDragY) > 0.15f)
+                            {
+                                TouchDragX = SmoothDragX;
+                                TouchDragY = SmoothDragY;
+                                IsTouchDragging = true;
+                            }
                         }
                     }
                     else
@@ -240,6 +276,9 @@ namespace Orts.Viewer3D
                         ActiveTouchId = -1;
                         SmoothDragX = 0f;
                         SmoothDragY = 0f;
+                        TouchMouseDown = false;
+                        TouchCapturedByPopup = false;
+                        usedTouchMouse = true;
                     }
                 }
                 else if (touches.Count == 2)
@@ -247,6 +286,8 @@ namespace Orts.Viewer3D
                     ActiveTouchId = -1;
                     SmoothDragX = 0f;
                     SmoothDragY = 0f;
+                    TouchMouseDown = false;
+                    TouchCapturedByPopup = false;
                     var t0 = touches[0];
                     var t1 = touches[1];
                     float dx = t0.Position.X - t1.Position.X;
@@ -262,6 +303,12 @@ namespace Orts.Viewer3D
                     SmoothDragX = 0f;
                     SmoothDragY = 0f;
                     LastPinchDistance = -1f;
+                    if (TouchMouseDown)
+                    {
+                        TouchMouseDown = false;
+                        TouchCapturedByPopup = false;
+                        usedTouchMouse = true;
+                    }
                 }
             }
             else
@@ -270,10 +317,32 @@ namespace Orts.Viewer3D
                 SmoothDragX = 0f;
                 SmoothDragY = 0f;
                 LastPinchDistance = -1f;
+                TouchMouseDown = false;
+                TouchCapturedByPopup = false;
             }
 #endif
             KeyboardState = game.IsActive ? new KeyboardState(pressedKeys) : new KeyboardState();
+#if ANDROID
+            var rawMouse = game.IsActive ? Mouse.GetState() : new MouseState(0, 0, LastMouseState.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+            if (usedTouchMouse || TouchMouseDown)
+            {
+                MouseState = new MouseState(
+                    TouchMouseX,
+                    TouchMouseY,
+                    rawMouse.ScrollWheelValue,
+                    TouchMouseDown ? ButtonState.Pressed : ButtonState.Released,
+                    rawMouse.MiddleButton,
+                    rawMouse.RightButton,
+                    rawMouse.XButton1,
+                    rawMouse.XButton2);
+            }
+            else
+            {
+                MouseState = rawMouse;
+            }
+#else
             MouseState = game.IsActive ? Mouse.GetState() : new MouseState(0, 0, LastMouseState.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+#endif
 #if WINDOWS
             MouseButtonsSwapped = System.Windows.Forms.SystemInformation.MouseButtonsSwapped;
 #else

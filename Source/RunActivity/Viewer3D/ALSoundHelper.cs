@@ -359,6 +359,15 @@ namespace Orts.Viewer3D
             }
         }
 
+        public static void ResetAllPieces()
+        {
+            foreach (var piece in AllPieces.Values)
+            {
+                try { piece?.Dispose(); } catch { }
+            }
+            AllPieces.Clear();
+        }
+
         /// <summary>
         /// Generate unique key for storing wave data in cache
         /// </summary>

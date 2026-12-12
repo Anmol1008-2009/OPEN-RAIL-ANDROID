@@ -40,6 +40,7 @@ namespace Orts.Viewer3D
 
         public const float MaxParticlesPerSecond = 50f;
         public const float MaxParticleDuration = 50f;
+        public static bool AndroidParticlesEnabled { get; set; } = true;
 
         readonly Viewer Viewer;
         readonly float EmissionHoleM2 = 1;
@@ -124,6 +125,9 @@ namespace Orts.Viewer3D
 
         public void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
+            if (!AndroidParticlesEnabled)
+                return;
+
             var gameTime = (float)Viewer.Simulator.GameTime;
             Emitter.Update(gameTime, elapsedTime);
 

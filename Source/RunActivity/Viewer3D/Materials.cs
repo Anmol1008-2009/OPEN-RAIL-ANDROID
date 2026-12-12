@@ -395,6 +395,7 @@ namespace Orts.Viewer3D
 #if ANDROID
             RollingStock.CABTextureManager.Reset();
             SceneryMaterial.ClearSamplerStates();
+            ForestPrimitive.ResetSectionMap();
 #endif
             // TODO: Move to Loader process.
             LightConeShader = new LightConeShader(viewer.RenderProcess.GraphicsDevice);

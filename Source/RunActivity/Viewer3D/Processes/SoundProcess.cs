@@ -90,15 +90,24 @@ namespace Orts.Viewer3D.Processes
         {
             Profiler.SetThread();
 
+            SoundItem.ResetAllPieces();
             OpenAL.Initialize();
 
-            while (true)
+            try
             {
-                Thread.Sleep(SleepTime);
-                if (State.Terminated)
-                    break;
-                if (!DoSound())
-                    return;
+                while (true)
+                {
+                    Thread.Sleep(SleepTime);
+                    if (State.Terminated)
+                        break;
+                    if (!DoSound())
+                        return;
+                }
+            }
+            finally
+            {
+                SoundItem.ResetAllPieces();
+                OpenAL.Shutdown();
             }
         }
 
@@ -138,7 +147,7 @@ namespace Orts.Viewer3D.Processes
                 if (viewer == null)
                     return;
 
-                OpenAL.alListenerf(OpenAL.AL_GAIN, Program.Simulator.Paused ? 0 : (float)Game.Settings.SoundVolumePercent / 100f);
+                OpenAL.alListenerf(OpenAL.AL_GAIN, (!Game.IsActive || Program.Simulator.Paused) ? 0 : (float)Game.Settings.SoundVolumePercent / 100f);
 
                 // Update activity sounds
                 if (viewer.Simulator.SoundNotify != Event.None)

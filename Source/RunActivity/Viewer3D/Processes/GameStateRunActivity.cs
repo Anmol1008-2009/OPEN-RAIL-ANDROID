@@ -825,8 +825,22 @@ namespace Orts.Viewer3D.Processes
             InitLogging(settings, args, false);
         }
 
+        static TextWriter BaseConsoleOut;
+
         void InitLogging(UserSettings settings, string[] args, bool appendLog)
         {
+            if (BaseConsoleOut == null)
+                BaseConsoleOut = Console.Out;
+            else
+                Console.SetOut(BaseConsoleOut);
+
+            if (ORTraceListener != null)
+            {
+                Trace.Listeners.Remove(ORTraceListener);
+                ORTraceListener.Dispose();
+                ORTraceListener = null;
+            }
+
             if (settings.Logging && (settings.LoggingPath.Length > 0) && Directory.Exists(settings.LoggingPath))
             {
                 string fileName;
