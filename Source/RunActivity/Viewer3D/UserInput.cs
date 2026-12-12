@@ -61,6 +61,8 @@ namespace Orts.Viewer3D
         static readonly HashSet<UserCommand> PendingTouchPulses = new HashSet<UserCommand>();
         static HashSet<UserCommand> CurrentTouchDown = new HashSet<UserCommand>();
         static HashSet<UserCommand> LastTouchDown = new HashSet<UserCommand>();
+        static readonly HashSet<Keys> PendingVirtualKeysDown = new HashSet<Keys>();
+        static readonly HashSet<Keys> PendingVirtualKeyPulses = new HashSet<Keys>();
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
         {
@@ -81,12 +83,33 @@ namespace Orts.Viewer3D
             }
         }
 
+        public static void SetVirtualKey(Keys key, bool isDown)
+        {
+            lock (TouchLock)
+            {
+                if (isDown)
+                    PendingVirtualKeysDown.Add(key);
+                else
+                    PendingVirtualKeysDown.Remove(key);
+            }
+        }
+
+        public static void PulseVirtualKey(Keys key)
+        {
+            lock (TouchLock)
+            {
+                PendingVirtualKeyPulses.Add(key);
+            }
+        }
+
         public static void ClearTouchCommands()
         {
             lock (TouchLock)
             {
                 PendingTouchDown.Clear();
                 PendingTouchPulses.Clear();
+                PendingVirtualKeysDown.Clear();
+                PendingVirtualKeyPulses.Clear();
             }
         }
 #endif
@@ -109,7 +132,30 @@ namespace Orts.Viewer3D
             LastKeyboardState = KeyboardState;
             LastMouseState = MouseState;
             // Make sure we have an "idle" (everything released) keyboard and mouse state if the window isn't active.
-            KeyboardState = game.IsActive ? new KeyboardState(GetKeysWithPrintScreenFix(Keyboard.GetState())) : new KeyboardState();
+            var pressedKeys = GetKeysWithPrintScreenFix(Keyboard.GetState());
+#if ANDROID
+            lock (TouchLock)
+            {
+                LastTouchDown = CurrentTouchDown;
+                CurrentTouchDown = new HashSet<UserCommand>(PendingTouchDown);
+                foreach (var cmd in PendingTouchPulses)
+                    CurrentTouchDown.Add(cmd);
+                PendingTouchPulses.Clear();
+
+                if (PendingVirtualKeysDown.Count > 0 || PendingVirtualKeyPulses.Count > 0)
+                {
+                    var merged = new HashSet<Keys>(pressedKeys);
+                    foreach (var k in PendingVirtualKeysDown)
+                        merged.Add(k);
+                    foreach (var k in PendingVirtualKeyPulses)
+                        merged.Add(k);
+                    PendingVirtualKeyPulses.Clear();
+                    pressedKeys = new Keys[merged.Count];
+                    merged.CopyTo(pressedKeys);
+                }
+            }
+#endif
+            KeyboardState = game.IsActive ? new KeyboardState(pressedKeys) : new KeyboardState();
             MouseState = game.IsActive ? Mouse.GetState() : new MouseState(0, 0, LastMouseState.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
 #if WINDOWS
             MouseButtonsSwapped = System.Windows.Forms.SystemInformation.MouseButtonsSwapped;
@@ -119,17 +165,6 @@ namespace Orts.Viewer3D
 
             MouseSpeedX = Math.Abs(MouseState.X - LastMouseState.X);
             MouseSpeedY = Math.Abs(MouseState.Y - LastMouseState.Y);
-
-#if ANDROID
-            lock (TouchLock)
-            {
-                LastTouchDown = CurrentTouchDown;
-                CurrentTouchDown = new HashSet<UserCommand>(PendingTouchDown);
-                foreach (var cmd in PendingTouchPulses)
-                    CurrentTouchDown.Add(cmd);
-                PendingTouchPulses.Clear();
-            }
-#endif
 
 #if DEBUG_RAW_INPUT
             for (Keys key = 0; key <= Keys.OemClear; key++)

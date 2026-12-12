@@ -1,27 +1,41 @@
 using System;
+using System.Collections.Generic;
 using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
 using Android.Widget;
+using Microsoft.Xna.Framework.Input;
 using Orts.Viewer3D;
 using ORTS.Common.Input;
 
 namespace Orts.Android;
 
 /// <summary>
-/// Authentic Open Rails mobile cab console overlay (glassmorphic dark HUD):
-/// - Top-left: Open Rails Simulator HUDs (F4 Track Monitor, F5 Driving, F8 Switch, F9 Ops, F10 Station)
-/// - Top-right: Cameras (CAB, EXT, REAR, TRK, PASS), Cab Systems drawer (SYS: BLDJ/CB, Panto, Battery, Aux), HUD toggle
+/// Authentic Open Rails mobile cab console overlay (glassmorphic dark HUD) + translucent full PC keyboard:
+/// - Top-left: Open Rails Simulator HUDs (F1 Help, F4 Track Monitor, F5 Driving, F8 Switch, F9 Ops, F10 Station)
+/// - Top-center: Pause / Esc / Enter controls (exit pause, toggle pause menu, confirm dialogs)
+/// - Top-right: Cameras (CAB, EXT, REAR, TRK, PASS), Cab Systems drawer (SYS), Keyboard toggle (KB), HUD toggle
 /// - Bottom-left: Throttle (+ / IDLE / -) & Reverser (REV F / REV B)
 /// - Bottom-right: Horn, Emergency Brake, Train Brake (+ / REL / -)
+/// - Translucent Keyboard Overlay: Full PC QWERTY + F1-F12 + sticky Shift/Ctrl/Alt + Numpad + Arrows
 /// </summary>
 public sealed class TouchControlsOverlay : FrameLayout
 {
     private readonly FrameLayout _hudLayer;
     private readonly LinearLayout _systemsDrawer;
+    private readonly LinearLayout _keyboardOverlay;
+    private readonly Button _kbToggleBtn;
     private bool _hudVisible = true;
     private bool _systemsOpen = false;
+    private bool _keyboardVisible = false;
+
+    private bool _shiftLatched = false;
+    private bool _ctrlLatched = false;
+    private bool _altLatched = false;
+    private readonly List<Button> _shiftButtons = new();
+    private readonly List<Button> _ctrlButtons = new();
+    private readonly List<Button> _altButtons = new();
 
     public TouchControlsOverlay(Context context) : base(context)
     {
@@ -31,28 +45,38 @@ public sealed class TouchControlsOverlay : FrameLayout
         };
         AddView(_hudLayer);
 
-        int m = Dp(10);
+        int m = Dp(8);
 
         // 1. Top-left: Open Rails Simulator HUD popups
         var hudBar = CreateGlassPanel(context, Orientation.Horizontal);
-        AddHoldButton(context, hudBar, "F4 MON", UserCommand.DisplayTrackMonitorWindow, "#1E293B", 56, 34);
-        AddHoldButton(context, hudBar, "F5 DRV", UserCommand.DisplayTrainDrivingWindow, "#1E293B", 56, 34);
-        AddHoldButton(context, hudBar, "F8 SW", UserCommand.DisplaySwitchWindow, "#1E293B", 52, 34);
-        AddHoldButton(context, hudBar, "F9 OPS", UserCommand.DisplayTrainOperationsWindow, "#1E293B", 56, 34);
-        AddHoldButton(context, hudBar, "F10 STA", UserCommand.DisplayNextStationWindow, "#1E293B", 60, 34);
+        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#1E293B", 34, 32);
+        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#1E293B", 34, 32);
+        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#1E293B", 34, 32);
+        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#1E293B", 34, 32);
+        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#1E293B", 34, 32);
+        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#1E293B", 38, 32);
         var tlLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
         tlLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(hudBar, tlLp);
 
-        // 2. Top-right: Camera views + SYS drawer toggle
-        var camBar = CreateGlassPanel(context, Orientation.Horizontal);
-        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1E293B", 46, 34);
-        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1E293B", 46, 34);
-        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1E293B", 50, 34);
-        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1E293B", 46, 34);
-        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1E293B", 50, 34);
+        // 2. Top-center: Pause / Esc / Enter quick actions (exit pause, pause menu, confirm)
+        var navBar = CreateGlassPanel(context, Orientation.Horizontal);
+        AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#0F766E", 48, 32);
+        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#B45309", 40, 32);
+        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#1D4ED8", 48, 32, 205);
+        var tcLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
+        tcLp.SetMargins(m, m, Dp(90), m);
+        _hudLayer.AddView(navBar, tcLp);
 
-        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0F4C81", 58, 34);
+        // 3. Top-right: Camera views + SYS drawer toggle
+        var camBar = CreateGlassPanel(context, Orientation.Horizontal);
+        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1E293B", 38, 32);
+        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1E293B", 38, 32);
+        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1E293B", 42, 32);
+        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1E293B", 36, 32);
+        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1E293B", 42, 32);
+
+        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0F4C81", 48, 32);
         sysBtn.Click += (_, _) =>
         {
             _systemsOpen = !_systemsOpen;
@@ -62,21 +86,28 @@ public sealed class TouchControlsOverlay : FrameLayout
         camBar.AddView(sysBtn);
 
         var trLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
-        trLp.SetMargins(m, m, Dp(58), m);
+        trLp.SetMargins(m, m, Dp(96), m);
         _hudLayer.AddView(camBar, trLp);
 
-        // Always-visible top-rightmost HUD hide/show button
-        var hudToggle = CreateGlassButton(context, "HUD", "#111827", 44, 34);
+        // Always-visible top-rightmost KB (translucent keyboard) & HUD hide/show buttons
+        var topRightFixed = CreateGlassPanel(context, Orientation.Horizontal);
+        _kbToggleBtn = CreateGlassButton(context, "KB", "#0F4C81", 38, 32);
+        _kbToggleBtn.Click += (_, _) => ToggleKeyboard();
+        topRightFixed.AddView(_kbToggleBtn);
+
+        var hudToggle = CreateGlassButton(context, "HUD", "#111827", 40, 32);
         hudToggle.Click += (_, _) =>
         {
             _hudVisible = !_hudVisible;
             _hudLayer.Visibility = _hudVisible ? ViewStates.Visible : ViewStates.Gone;
         };
+        topRightFixed.AddView(hudToggle);
+
         var toggleLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
         toggleLp.SetMargins(m, m, m, m);
-        AddView(hudToggle, toggleLp);
+        AddView(topRightFixed, toggleLp);
 
-        // 3. Expandable Cab Systems / BLDJ / Aux Drawer (top-center)
+        // 4. Expandable Cab Systems / BLDJ / Aux Drawer (top-center)
         _systemsDrawer = CreateGlassPanel(context, Orientation.Vertical);
         _systemsDrawer.Visibility = ViewStates.Gone;
 
@@ -101,10 +132,10 @@ public sealed class TouchControlsOverlay : FrameLayout
         _systemsDrawer.AddView(auxRow);
 
         var drawerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
-        drawerLp.SetMargins(m, Dp(52), m, m);
+        drawerLp.SetMargins(m, Dp(48), m, m);
         _hudLayer.AddView(_systemsDrawer, drawerLp);
 
-        // 4. Bottom-left: Throttle & Reverser Desk
+        // 5. Bottom-left: Throttle & Reverser Desk
         var leftDesk = CreateGlassPanel(context, Orientation.Horizontal);
         var thrCol = CreateCol(context);
         AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#166534", 72, 42);
@@ -121,7 +152,7 @@ public sealed class TouchControlsOverlay : FrameLayout
         blLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(leftDesk, blLp);
 
-        // 5. Bottom-right: Horn, Emergency & All Three Brake Stands (Dynamic, Engine/Indep, Train)
+        // 6. Bottom-right: Horn, Emergency & All Three Brake Stands (Dynamic, Engine/Indep, Train)
         var rightDesk = CreateGlassPanel(context, Orientation.Horizontal);
         var hornCol = CreateCol(context);
         AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 60, 60);
@@ -148,12 +179,205 @@ public sealed class TouchControlsOverlay : FrameLayout
         var brLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Right);
         brLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(rightDesk, brLp);
+
+        // 7. Translucent Full PC Keyboard Overlay (toggled by KB button)
+        _keyboardOverlay = BuildTranslucentKeyboard(context);
+        _keyboardOverlay.Visibility = ViewStates.Gone;
+        var kbLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.CenterHorizontal);
+        kbLp.SetMargins(m, m, m, m);
+        AddView(_keyboardOverlay, kbLp);
+    }
+
+    private void ToggleKeyboard()
+    {
+        _keyboardVisible = !_keyboardVisible;
+        _keyboardOverlay.Visibility = _keyboardVisible ? ViewStates.Visible : ViewStates.Gone;
+        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#0EA5E9" : "#0F4C81", 205);
+        if (!_keyboardVisible)
+            ReleaseAllStickyModifiers();
+    }
+
+    private LinearLayout BuildTranslucentKeyboard(Context ctx)
+    {
+        var kb = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        int p = Dp(5);
+        kb.SetPadding(p, p, p, p);
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.Argb(120, 8, 12, 22));
+        bg.SetCornerRadius(Dp(12));
+        bg.SetStroke(Dp(1), Color.Argb(90, 148, 163, 184));
+        kb.Background = bg;
+
+        const int alpha = 150;
+        const int h = 32;
+
+        // Row 1: Function & System keys
+        var r1 = CreateRow(ctx);
+        AddKeyHoldButton(ctx, r1, "ESC", Keys.Escape, "#B45309", 36, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F1", Keys.F1, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F2", Keys.F2, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F3", Keys.F3, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F4", Keys.F4, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F5", Keys.F5, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F6", Keys.F6, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F7", Keys.F7, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F8", Keys.F8, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F9", Keys.F9, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F10", Keys.F10, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F11", Keys.F11, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F12", Keys.F12, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "PRT", Keys.PrintScreen, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "PAUSE", Keys.Pause, "#0F766E", 46, h, alpha);
+        AddKeyHoldButton(ctx, r1, "DEL", Keys.Delete, "#7F1D1D", 36, h, alpha);
+        kb.AddView(r1);
+
+        // Row 2: Numbers & Symbols
+        var r2 = CreateRow(ctx);
+        AddKeyHoldButton(ctx, r2, "`", Keys.OemTilde, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "1", Keys.D1, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "2", Keys.D2, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "3", Keys.D3, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "4", Keys.D4, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "5", Keys.D5, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "6", Keys.D6, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "7", Keys.D7, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "8", Keys.D8, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "9", Keys.D9, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "0", Keys.D0, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "-", Keys.OemMinus, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "=", Keys.OemPlus, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "BKSP", Keys.Back, "#334155", 48, h, alpha);
+        AddKeyHoldButton(ctx, r2, "HOME", Keys.Home, "#334155", 40, h, alpha);
+        AddKeyHoldButton(ctx, r2, "PGUP", Keys.PageUp, "#334155", 40, h, alpha);
+        kb.AddView(r2);
+
+        // Row 3: QWERTY
+        var r3 = CreateRow(ctx);
+        AddKeyHoldButton(ctx, r3, "TAB", Keys.Tab, "#334155", 42, h, alpha);
+        foreach (var (lbl, key) in new[] {
+            ("Q", Keys.Q), ("W", Keys.W), ("E", Keys.E), ("R", Keys.R), ("T", Keys.T),
+            ("Y", Keys.Y), ("U", Keys.U), ("I", Keys.I), ("O", Keys.O), ("P", Keys.P) })
+            AddKeyHoldButton(ctx, r3, lbl, key, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r3, "[", Keys.OemOpenBrackets, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r3, "]", Keys.OemCloseBrackets, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r3, "\\", Keys.OemBackslash, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r3, "END", Keys.End, "#334155", 40, h, alpha);
+        AddKeyHoldButton(ctx, r3, "PGDN", Keys.PageDown, "#334155", 40, h, alpha);
+        kb.AddView(r3);
+
+        // Row 4: ASDF
+        var r4 = CreateRow(ctx);
+        AddKeyHoldButton(ctx, r4, "CAPS", Keys.CapsLock, "#334155", 44, h, alpha);
+        foreach (var (lbl, key) in new[] {
+            ("A", Keys.A), ("S", Keys.S), ("D", Keys.D), ("F", Keys.F), ("G", Keys.G),
+            ("H", Keys.H), ("J", Keys.J), ("K", Keys.K), ("L", Keys.L) })
+            AddKeyHoldButton(ctx, r4, lbl, key, "#1E293B", 35, h, alpha);
+        AddKeyHoldButton(ctx, r4, ";", Keys.OemSemicolon, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r4, "'", Keys.OemQuotes, "#1E293B", 32, h, alpha);
+        AddKeyHoldButton(ctx, r4, "ENTER", Keys.Enter, "#1D4ED8", 54, h, alpha);
+        AddKeyHoldButton(ctx, r4, "INS", Keys.Insert, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r4, "↑", Keys.Up, "#0F4C81", 36, h, alpha);
+        kb.AddView(r4);
+
+        // Row 5: ZXCV + Sticky Shift + Arrows
+        var r5 = CreateRow(ctx);
+        AddModifierButton(ctx, r5, "SHIFT", ModifierKind.Shift, 54, h, alpha);
+        foreach (var (lbl, key) in new[] {
+            ("Z", Keys.Z), ("X", Keys.X), ("C", Keys.C), ("V", Keys.V),
+            ("B", Keys.B), ("N", Keys.N), ("M", Keys.M) })
+            AddKeyHoldButton(ctx, r5, lbl, key, "#1E293B", 35, h, alpha);
+        AddKeyHoldButton(ctx, r5, ",", Keys.OemComma, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r5, ".", Keys.OemPeriod, "#1E293B", 34, h, alpha);
+        AddKeyHoldButton(ctx, r5, "/", Keys.OemQuestion, "#1E293B", 34, h, alpha);
+        AddModifierButton(ctx, r5, "SHIFT", ModifierKind.Shift, 52, h, alpha);
+        AddKeyHoldButton(ctx, r5, "←", Keys.Left, "#0F4C81", 36, h, alpha);
+        AddKeyHoldButton(ctx, r5, "↓", Keys.Down, "#0F4C81", 36, h, alpha);
+        AddKeyHoldButton(ctx, r5, "→", Keys.Right, "#0F4C81", 36, h, alpha);
+        kb.AddView(r5);
+
+        // Row 6: Modifiers + Space + Numpad + Hide
+        var r6 = CreateRow(ctx);
+        AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
+        AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
+        AddKeyHoldButton(ctx, r6, "SPACE", Keys.Space, "#1E293B", 136, h, alpha);
+        AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
+        AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP0", Keys.NumPad0, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP2", Keys.NumPad2, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP4", Keys.NumPad4, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP6", Keys.NumPad6, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP8", Keys.NumPad8, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP+", Keys.Add, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP-", Keys.Subtract, "#334155", 34, h, alpha);
+        var hideBtn = CreateGlassButton(ctx, "HIDE", "#7F1D1D", 44, h, alpha);
+        hideBtn.Click += (_, _) => ToggleKeyboard();
+        r6.AddView(hideBtn);
+        kb.AddView(r6);
+
+        return kb;
+    }
+
+    private enum ModifierKind { Shift, Ctrl, Alt }
+
+    private void AddModifierButton(Context ctx, LinearLayout parent, string label, ModifierKind kind, int widthDp, int heightDp, int alpha)
+    {
+        var btn = CreateGlassButton(ctx, label, "#334155", widthDp, heightDp, alpha);
+        switch (kind)
+        {
+            case ModifierKind.Shift: _shiftButtons.Add(btn); break;
+            case ModifierKind.Ctrl: _ctrlButtons.Add(btn); break;
+            case ModifierKind.Alt: _altButtons.Add(btn); break;
+        }
+        btn.Click += (_, _) =>
+        {
+            switch (kind)
+            {
+                case ModifierKind.Shift:
+                    _shiftLatched = !_shiftLatched;
+                    UserInput.SetVirtualKey(Keys.LeftShift, _shiftLatched);
+                    foreach (var b in _shiftButtons) UpdateButtonBg(b, _shiftLatched ? "#0EA5E9" : "#334155", alpha);
+                    break;
+                case ModifierKind.Ctrl:
+                    _ctrlLatched = !_ctrlLatched;
+                    UserInput.SetVirtualKey(Keys.LeftControl, _ctrlLatched);
+                    foreach (var b in _ctrlButtons) UpdateButtonBg(b, _ctrlLatched ? "#0EA5E9" : "#334155", alpha);
+                    break;
+                case ModifierKind.Alt:
+                    _altLatched = !_altLatched;
+                    UserInput.SetVirtualKey(Keys.LeftAlt, _altLatched);
+                    foreach (var b in _altButtons) UpdateButtonBg(b, _altLatched ? "#0EA5E9" : "#334155", alpha);
+                    break;
+            }
+        };
+        parent.AddView(btn);
+    }
+
+    private void ReleaseAllStickyModifiers()
+    {
+        if (_shiftLatched)
+        {
+            _shiftLatched = false;
+            UserInput.SetVirtualKey(Keys.LeftShift, false);
+            foreach (var b in _shiftButtons) UpdateButtonBg(b, "#334155", 150);
+        }
+        if (_ctrlLatched)
+        {
+            _ctrlLatched = false;
+            UserInput.SetVirtualKey(Keys.LeftControl, false);
+            foreach (var b in _ctrlButtons) UpdateButtonBg(b, "#334155", 150);
+        }
+        if (_altLatched)
+        {
+            _altLatched = false;
+            UserInput.SetVirtualKey(Keys.LeftAlt, false);
+            foreach (var b in _altButtons) UpdateButtonBg(b, "#334155", 150);
+        }
     }
 
     private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation)
     {
         var panel = new LinearLayout(ctx) { Orientation = orientation };
-        int p = Dp(4);
+        int p = Dp(3);
         panel.SetPadding(p, p, p, p);
         var bg = new GradientDrawable();
         bg.SetColor(Color.Argb(175, 11, 16, 26));
@@ -166,30 +390,34 @@ public sealed class TouchControlsOverlay : FrameLayout
     private LinearLayout CreateRow(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
     private LinearLayout CreateCol(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Vertical };
 
-    private Button CreateGlassButton(Context ctx, string label, string hexColor, int widthDp, int heightDp)
+    private Button CreateGlassButton(Context ctx, string label, string hexColor, int widthDp, int heightDp, int alpha = 205)
     {
         var btn = new Button(ctx)
         {
             Text = label,
-            TextSize = 11f
+            TextSize = 10f
         };
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         btn.SetTextColor(Color.White);
         btn.SetAllCaps(false);
-        btn.SetPadding(Dp(2), Dp(2), Dp(2), Dp(2));
-
-        var baseColor = Color.ParseColor(hexColor);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(205, baseColor.R, baseColor.G, baseColor.B));
-        bg.SetCornerRadius(Dp(7));
-        bg.SetStroke(Dp(1), Color.Argb(90, 255, 255, 255));
-        btn.Background = bg;
+        btn.SetPadding(Dp(1), Dp(1), Dp(1), Dp(1));
+        UpdateButtonBg(btn, hexColor, alpha);
 
         var lp = new LinearLayout.LayoutParams(Dp(widthDp), Dp(heightDp));
-        int gap = Dp(3);
+        int gap = Dp(2);
         lp.SetMargins(gap, gap, gap, gap);
         btn.LayoutParameters = lp;
         return btn;
+    }
+
+    private void UpdateButtonBg(Button btn, string hexColor, int alpha)
+    {
+        var baseColor = Color.ParseColor(hexColor);
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.Argb(alpha, baseColor.R, baseColor.G, baseColor.B));
+        bg.SetCornerRadius(Dp(6));
+        bg.SetStroke(Dp(1), Color.Argb(85, 255, 255, 255));
+        btn.Background = bg;
     }
 
     private void AddHoldButton(Context ctx, LinearLayout parent, string label, UserCommand command, string hexColor, int widthDp, int heightDp)
@@ -207,6 +435,29 @@ public sealed class TouchControlsOverlay : FrameLayout
             {
                 UserInput.SetTouchCommand(command, false);
                 btn.Alpha = 1.0f;
+            }
+            e.Handled = true;
+        };
+
+        parent.AddView(btn);
+    }
+
+    private void AddKeyHoldButton(Context ctx, LinearLayout parent, string label, Keys key, string hexColor, int widthDp, int heightDp, int alpha)
+    {
+        var btn = CreateGlassButton(ctx, label, hexColor, widthDp, heightDp, alpha);
+        btn.Touch += (_, e) =>
+        {
+            var action = e.Event?.ActionMasked;
+            if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
+            {
+                UserInput.SetVirtualKey(key, true);
+                btn.Alpha = 0.55f;
+            }
+            else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
+            {
+                UserInput.SetVirtualKey(key, false);
+                btn.Alpha = 1.0f;
+                ReleaseAllStickyModifiers();
             }
             e.Handled = true;
         };
