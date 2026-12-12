@@ -307,6 +307,20 @@ namespace Orts.Viewer3D.Processes
                 while (!Game.UpdaterProcess.WaitTillFinished(4))
                     Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
                 Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
+
+                // While LoaderProcess is active (especially during initial route load or tile streaming),
+                // pump queued GL resource creations multiple times per frame so LoaderProcess isn't bottlenecked
+                // to 1 GPU object per 24ms frame.
+                if (!Game.LoaderProcess.Finished)
+                {
+                    int budgetMs = Game.State is GameStateViewer3D ? 3 : 12;
+                    long deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * budgetMs / 1000);
+                    while (!Game.LoaderProcess.Finished && Stopwatch.GetTimestamp() < deadline)
+                    {
+                        Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
+                        System.Threading.Thread.Sleep(0);
+                    }
+                }
 #else
                 Game.UpdaterProcess.WaitTillFinished();
 #endif
@@ -386,6 +400,7 @@ namespace Orts.Viewer3D.Processes
             Profiler.Stop();
 
 #if ANDROID
+            Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
             var hook = AndroidFrameHook;
             if (hook != null && _androidDrawStartTicks != 0)
             {

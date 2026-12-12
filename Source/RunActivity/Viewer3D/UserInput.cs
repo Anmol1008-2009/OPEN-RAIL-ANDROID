@@ -71,9 +71,13 @@ namespace Orts.Viewer3D
         public static float TouchDragX { get; private set; }
         public static float TouchDragY { get; private set; }
         public static float TouchPinchDelta { get; private set; }
+        public static bool TouchSwipeLeft { get; private set; }
+        public static bool TouchSwipeRight { get; private set; }
         static int ActiveTouchId = -1;
         static float LastTouchX;
         static float LastTouchY;
+        static float TouchStartX;
+        static bool SwipeConsumed;
         static float SmoothDragX;
         static float SmoothDragY;
         static float LastPinchDistance = -1f;
@@ -173,6 +177,8 @@ namespace Orts.Viewer3D
             TouchDragX = 0f;
             TouchDragY = 0f;
             TouchPinchDelta = 0f;
+            TouchSwipeLeft = false;
+            TouchSwipeRight = false;
             if (game.IsActive)
             {
                 var touches = TouchPanel.GetState();
@@ -185,6 +191,8 @@ namespace Orts.Viewer3D
                         ActiveTouchId = t.Id;
                         LastTouchX = t.Position.X;
                         LastTouchY = t.Position.Y;
+                        TouchStartX = t.Position.X;
+                        SwipeConsumed = false;
                         SmoothDragX = 0f;
                         SmoothDragY = 0f;
                     }
@@ -198,6 +206,21 @@ namespace Orts.Viewer3D
                             rawDy = Math.Clamp(t.Position.Y - LastTouchY, -60f, 60f);
                             if (Math.Abs(rawDx) < 1.2f) rawDx = 0f;
                             if (Math.Abs(rawDy) < 1.2f) rawDy = 0f;
+
+                            if (!SwipeConsumed)
+                            {
+                                float totalDx = t.Position.X - TouchStartX;
+                                if (totalDx > 140f)
+                                {
+                                    TouchSwipeRight = true;
+                                    SwipeConsumed = true;
+                                }
+                                else if (totalDx < -140f)
+                                {
+                                    TouchSwipeLeft = true;
+                                    SwipeConsumed = true;
+                                }
+                            }
                         }
                         ActiveTouchId = t.Id;
                         LastTouchX = t.Position.X;

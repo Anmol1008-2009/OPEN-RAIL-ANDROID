@@ -2402,6 +2402,19 @@ namespace Orts.Viewer3D
                 if (attachedCar != null)
                     Initialize();
             }
+#if ANDROID
+            if (UserInput.TouchSwipeLeft)
+                ShiftView(+1);
+            if (UserInput.TouchSwipeRight)
+                ShiftView(-1);
+            if (UserInput.IsTouchDragging)
+            {
+                if (Math.Abs(UserInput.TouchDragY) > 0.15f)
+                    PanUp(UserInput.TouchDragY < 0, Math.Abs(UserInput.TouchDragY) * 1.4f);
+                if (Math.Abs(UserInput.TouchDragX) > 0.15f && Viewer.CabExceedsDisplayHorizontally > 0)
+                    ScrollRight(UserInput.TouchDragX > 0, Math.Abs(UserInput.TouchDragX) * 1.4f);
+            }
+#endif
         }
     }
 

@@ -104,6 +104,7 @@ namespace Orts.Viewer3D
             {
                 TileX = VisibleTileX;
                 TileZ = VisibleTileZ;
+                Trace.TraceInformation("World.Load: tile=({0},{1}) terrain={2} world={3}", TileX, TileZ, Terrain.TerrainTiles.Count, Scenery.WorldFiles.Count);
                 try
                 {
                     Viewer.ShapeManager.Mark();
