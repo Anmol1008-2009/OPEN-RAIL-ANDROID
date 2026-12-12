@@ -6,7 +6,7 @@ using IOPath = System.IO.Path;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
-using Android.Content.Res;
+using ColorStateList = Android.Content.Res.ColorStateList;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;

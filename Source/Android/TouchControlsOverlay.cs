@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Android.Content;
-using Android.Content.Res;
+using ColorStateList = Android.Content.Res.ColorStateList;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
