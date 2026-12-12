@@ -34,11 +34,15 @@ namespace Orts.Formats.Msts
         public static Texture2D Texture2DFromFile(GraphicsDevice graphicsDevice, string fileName)
         {
             fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
+#if ANDROID
+            if (MobileTextureCache.TryLoadCachedTexture(graphicsDevice, fileName, out var cached))
+                return cached;
+#endif
             using (var stream = File.OpenRead(fileName))
-                return Texture2DFromStream(graphicsDevice, stream);
+                return Texture2DFromStream(graphicsDevice, stream, fileName);
         }
 
-        static Texture2D Texture2DFromStream(GraphicsDevice graphicsDevice, Stream stream)
+        static Texture2D Texture2DFromStream(GraphicsDevice graphicsDevice, Stream stream, string sourcePath = null)
         {
             using (var reader = new BinaryReader(stream, ByteEncoding.Encoding))
             {
@@ -56,7 +60,7 @@ namespace Orts.Formats.Msts
                     if ((zlib & 0x20FF) != 0x0078) throw new InvalidDataException(String.Format("Incorrect signature; expected 'xx78', got '{0:X4}'", zlib));
 
                     // The BufferedInMemoryStream is needed because DeflateStream only supports reading forwards - no seeking.
-                    return Texture2DFromReader(graphicsDevice, new BinaryReader(new BufferedInMemoryStream(new DeflateStream(stream, CompressionMode.Decompress))));
+                    return Texture2DFromReader(graphicsDevice, new BinaryReader(new BufferedInMemoryStream(new DeflateStream(stream, CompressionMode.Decompress))), sourcePath);
                 }
                 if (signature == "SIMISA@@")
                 {
@@ -65,13 +69,13 @@ namespace Orts.Formats.Msts
                     if (signature != "@@@@@@@@") throw new InvalidDataException(String.Format("Incorrect signature; expected '@@@@@@@@', got '{0}'", signature));
 
                     // Start reading the texture from the same reader.
-                    return Texture2DFromReader(graphicsDevice, reader);
+                    return Texture2DFromReader(graphicsDevice, reader, sourcePath);
                 }
                 throw new InvalidDataException(String.Format("Incorrect signature; expected 'SIMISA@F' or 'SIMISA@@', got '{0}'", signature));
             }
         }
 
-        static Texture2D Texture2DFromReader(GraphicsDevice graphicsDevice, BinaryReader reader)
+        static Texture2D Texture2DFromReader(GraphicsDevice graphicsDevice, BinaryReader reader, string sourcePath = null)
         {
             var signature = new String(reader.ReadChars(4));
             if (signature != "\x01\x00\x00\x00") throw new InvalidDataException(String.Format("Incorrect signature; expected '01 00 00 00', got '{0}'", StringToHex(signature)));
@@ -110,11 +114,6 @@ namespace Orts.Formats.Msts
 
             // Calculate how many images we're going to load; 1 for non-mipmapped, 1+log(width)/log(2) for mipmapped.
             var imageCount = 1 + (int)((options & SimisAceFormatOptions.MipMaps) != 0 ? Math.Log(width) / Math.Log(2) : 0);
-            Texture2D texture;
-            if ((options & SimisAceFormatOptions.MipMaps) == 0)
-                texture = new Texture2D(graphicsDevice, width, height, false, textureFormat);
-            else
-                texture = new Texture2D(graphicsDevice, width, height, true, textureFormat);
 
             // Read in the color channels; each one defines a size (in bits) and type (reg, green, blue, mask, alpha).
             var channels = new List<SimisAceChannel>();
@@ -129,11 +128,37 @@ namespace Orts.Formats.Msts
 
             // Construct some info about this texture for the game to use in optimisations.
             var aceInfo = new AceInfo();
-            texture.Tag = aceInfo;
             if (channels.Any(c => c.Type == SimisAceChannelId.Alpha))
                 aceInfo.AlphaBits = 8;
             else if (channels.Any(c => c.Type == SimisAceChannelId.Mask))
                 aceInfo.AlphaBits = 1;
+
+#if ANDROID
+            int skipMips = 0;
+            int effWidth = width;
+            int effHeight = height;
+            if ((options & SimisAceFormatOptions.MipMaps) != 0)
+            {
+                while ((effWidth > MobileTextureCache.MaxTextureSize || effHeight > MobileTextureCache.MaxTextureSize)
+                       && (skipMips + 1 < imageCount) && effWidth >= 8 && effHeight >= 8)
+                {
+                    skipMips++;
+                    effWidth /= 2;
+                    effHeight /= 2;
+                }
+            }
+            if (decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
+                textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
+#endif
+
+            Texture2D texture = null;
+#if !ANDROID
+            if ((options & SimisAceFormatOptions.MipMaps) == 0)
+                texture = new Texture2D(graphicsDevice, width, height, false, textureFormat);
+            else
+                texture = new Texture2D(graphicsDevice, width, height, true, textureFormat);
+            texture.Tag = aceInfo;
+#endif
 
             if ((options & SimisAceFormatOptions.RawData) != 0)
             {
@@ -141,6 +166,57 @@ namespace Orts.Formats.Msts
                 reader.ReadBytes(imageCount * 4);
 
                 var buffer = new byte[0];
+#if ANDROID
+                int keptCount = imageCount - skipMips;
+                var keptMips = new byte[keptCount][];
+                byte[][] fallbackRgba = decompressDxt && textureFormat != SurfaceFormat.Color ? new byte[keptCount][] : null;
+                for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
+                {
+                    var imageWidth = width / (int)Math.Pow(2, imageIndex);
+                    var imageHeight = height / (int)Math.Pow(2, imageIndex);
+
+                    if (imageWidth >= 4 && imageHeight >= 4)
+                        buffer = reader.ReadBytes(reader.ReadInt32());
+
+                    if (imageIndex < skipMips)
+                        continue;
+
+                    int dstIdx = imageIndex - skipMips;
+                    if (decompressDxt)
+                    {
+                        var w = Math.Max(1, imageWidth);
+                        var h = Math.Max(1, imageHeight);
+                        var rgba = DxtDecompress.Decode(buffer, w, h, surfaceFormat);
+                        if (fallbackRgba != null) fallbackRgba[dstIdx] = rgba;
+                        keptMips[dstIdx] = textureFormat == SurfaceFormat.Color
+                            ? rgba
+                            : MobileTextureCache.TranscodeRgbaLevel(rgba, w, h, textureFormat);
+                    }
+                    else
+                    {
+                        keptMips[dstIdx] = (byte[])buffer.Clone();
+                    }
+                }
+                var finalFormat = textureFormat;
+                try
+                {
+                    texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                    texture.Tag = aceInfo;
+                    for (int i = 0; i < keptCount; i++)
+                        texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
+                }
+                catch when (fallbackRgba != null)
+                {
+                    MobileTextureCache.TextureMode = MobileTextureMode.FullRgba;
+                    finalFormat = SurfaceFormat.Color;
+                    keptMips = fallbackRgba;
+                    texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                    texture.Tag = aceInfo;
+                    for (int i = 0; i < keptCount; i++)
+                        texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
+                }
+                MobileTextureCache.SaveCachedTexture(sourcePath, effWidth, effHeight, finalFormat, aceInfo.AlphaBits, keptMips);
+#else
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
                 {
                     var imageWidth = width / (int)Math.Pow(2, imageIndex);
@@ -167,9 +243,14 @@ namespace Orts.Formats.Msts
                         texture.SetData(imageIndex, null, buffer, 0, buffer.Length);
                     }
                 }
+#endif
             }
             else
             {
+#if ANDROID
+                texture = new Texture2D(graphicsDevice, width, height, (options & SimisAceFormatOptions.MipMaps) != 0, SurfaceFormat.Color);
+                texture.Tag = aceInfo;
+#endif
                 // Structured data is stored as a table of 32bit offsets to each scanline of each image.
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
                     reader.ReadBytes(4 * height / (int)Math.Pow(2, imageIndex));

@@ -7,6 +7,7 @@ using Android.OS;
 using Android.Util;
 using Android.Views;
 using Microsoft.Xna.Framework;
+using Orts.Formats.Msts;
 using Orts.Viewer3D;
 using Orts.Viewer3D.Popups;
 using Orts.Viewer3D.Processes;
@@ -71,6 +72,10 @@ public class MainActivity : AndroidGameActivity
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
                 int lodBias = Intent?.GetIntExtra("lodBias", -35) ?? -35;
                 bool cullTrainDetails = Intent?.GetBooleanExtra("cullTrainDetails", true) ?? true;
+                int texMode = Intent?.GetIntExtra("textureMode", (int)MobileTextureMode.Etc2Hardware) ?? (int)MobileTextureMode.Etc2Hardware;
+                int maxTexSize = Intent?.GetIntExtra("maxTextureSize", 1024) ?? 1024;
+                int texBudgetMb = Intent?.GetIntExtra("textureBudgetMb", 500) ?? 500;
+                float forestDensity = Intent?.GetFloatExtra("forestDensity", 0.75f) ?? 0.75f;
                 bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
@@ -78,6 +83,14 @@ public class MainActivity : AndroidGameActivity
                 SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
+                ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
+                SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;
+
+                MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode)
+                    ? (MobileTextureMode)texMode
+                    : MobileTextureMode.Etc2Hardware;
+                MobileTextureCache.MaxTextureSize = Math.Clamp(maxTexSize, 256, 4096);
+                MobileTextureCache.CacheDirectory = System.IO.Path.Combine(CacheDir?.AbsolutePath ?? ApplicationContext?.FilesDir?.AbsolutePath ?? "/data/local/tmp", "tex_cache");
 
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);

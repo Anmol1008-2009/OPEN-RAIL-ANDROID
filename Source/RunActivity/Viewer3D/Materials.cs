@@ -49,10 +49,15 @@ namespace Orts.Viewer3D
             "WinterSnow",
         };
 
+        public static long AndroidTextureBudgetBytes { get; set; } = 500L * 1024 * 1024;
         readonly Viewer Viewer;
         readonly GraphicsDevice GraphicsDevice;
         Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>();
         Dictionary<string, bool> TextureMarks = new Dictionary<string, bool>();
+        Dictionary<string, long> TextureBytes = new Dictionary<string, long>();
+        Dictionary<string, long> TextureLastUsed = new Dictionary<string, long>();
+        long TotalTextureBytes;
+        long LruClock;
 
         internal static bool HighlightMissingTextures = false;
 
@@ -85,7 +90,15 @@ namespace Orts.Viewer3D
             if (string.IsNullOrEmpty(path)) return defaultTexture;
 
             var textureKey = path.ToLowerInvariant();
-            if (Textures.ContainsKey(textureKey)) return Textures[textureKey];
+            if (Textures.TryGetValue(textureKey, out var cachedTex))
+            {
+                if (cachedTex != null && !cachedTex.IsDisposed)
+                {
+                    TextureLastUsed[textureKey] = ++LruClock;
+                    return cachedTex;
+                }
+                RemoveTrackedTexture(textureKey, dispose: false);
+            }
 
             // DO NOT add additional formats here without explicit approval
             // - DDS is used for newer, Open Rails-specific content
@@ -103,12 +116,17 @@ namespace Orts.Viewer3D
                             var ace = FileSystemCompat.ResolvePath(Path.ChangeExtension(depthPath, ".ace"));
                             if (File.Exists(dds))
                             {
+#if ANDROID
+                                if (!Formats.Msts.MobileTextureCache.TryLoadCachedTexture(GraphicsDevice, dds, out Texture2D texture))
+                                    DDSLib.DDSFromFile(dds, GraphicsDevice, true, out texture);
+#else
                                 DDSLib.DDSFromFile(dds, GraphicsDevice, true, out Texture2D texture);
-                                return Textures[textureKey] = texture;
+#endif
+                                return TrackTexture(textureKey, texture);
                             }
                             if (File.Exists(ace))
                             {
-                                return Textures[textureKey] = Formats.Msts.AceFile.Texture2DFromFile(GraphicsDevice, ace);
+                                return TrackTexture(textureKey, Formats.Msts.AceFile.Texture2DFromFile(GraphicsDevice, ace));
                             }
                             if (defaultTexture != SharedMaterialManager.MissingTexture)
                             {
@@ -247,6 +265,7 @@ namespace Orts.Viewer3D
                 if (Textures[key] == texture)
                 {
                     TextureMarks[key] = true;
+                    TextureLastUsed[key] = ++LruClock;
                     break;
                 }
             }
@@ -254,11 +273,97 @@ namespace Orts.Viewer3D
 
         public void Sweep()
         {
-            foreach (var path in TextureMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key))
+            foreach (var path in TextureMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key).ToList())
+                RemoveTrackedTexture(path, dispose: true);
+
+            if (TotalTextureBytes > AndroidTextureBudgetBytes)
+                EvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85));
+        }
+
+        Texture2D TrackTexture(string key, Texture2D texture)
+        {
+            if (texture == null)
+                return SharedMaterialManager.MissingTexture;
+
+            long bytes = EstimateTextureBytes(texture);
+            Textures[key] = texture;
+            TextureBytes[key] = bytes;
+            TextureLastUsed[key] = ++LruClock;
+            TotalTextureBytes += bytes;
+
+            if (TotalTextureBytes > AndroidTextureBudgetBytes)
+                EvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85));
+
+            return texture;
+        }
+
+        void RemoveTrackedTexture(string key, bool dispose)
+        {
+            if (Textures.TryGetValue(key, out var tex))
             {
-                Textures[path].Dispose();
-                Textures.Remove(path);
+                if (dispose && tex != null && !tex.IsDisposed
+                    && tex != SharedMaterialManager.MissingTexture
+                    && tex != SharedMaterialManager.DefaultSnowTexture
+                    && tex != SharedMaterialManager.DefaultDMSnowTexture)
+                {
+                    tex.Dispose();
+                }
+                Textures.Remove(key);
             }
+            if (TextureBytes.TryGetValue(key, out var bytes))
+            {
+                TotalTextureBytes = Math.Max(0, TotalTextureBytes - bytes);
+                TextureBytes.Remove(key);
+            }
+            TextureLastUsed.Remove(key);
+        }
+
+        void EvictLruTextures(long targetBytes)
+        {
+            var candidates = TextureLastUsed
+                .OrderBy(kvp => kvp.Value)
+                .Select(kvp => kvp.Key)
+                .ToList();
+
+            foreach (var key in candidates)
+            {
+                if (TotalTextureBytes <= targetBytes)
+                    break;
+                if (TextureMarks.TryGetValue(key, out var marked) && marked)
+                    continue;
+                RemoveTrackedTexture(key, dispose: true);
+            }
+            if (TotalTextureBytes > targetBytes)
+            {
+                foreach (var key in candidates)
+                {
+                    if (TotalTextureBytes <= targetBytes)
+                        break;
+                    if (!Textures.ContainsKey(key))
+                        continue;
+                    RemoveTrackedTexture(key, dispose: true);
+                }
+            }
+        }
+
+        static long EstimateTextureBytes(Texture2D tex)
+        {
+            float bpp = tex.Format switch
+            {
+                SurfaceFormat.Rgb8Etc2 => 0.5f,
+                SurfaceFormat.Dxt1 => 0.5f,
+                SurfaceFormat.Rgba8Etc2 => 1.0f,
+                SurfaceFormat.Dxt3 => 1.0f,
+                SurfaceFormat.Dxt5 => 1.0f,
+                SurfaceFormat.Bgr565 => 2.0f,
+                SurfaceFormat.Bgra4444 => 2.0f,
+                SurfaceFormat.Bgra5551 => 2.0f,
+                _ => 4.0f
+            };
+            double baseBytes = (double)tex.Width * tex.Height * bpp;
+            if (tex.LevelCount > 1)
+                baseBytes *= 1.334;
+            return Math.Max(4, (long)baseBytes);
         }
 
         [CallOnThread("Updater")]
@@ -335,7 +440,43 @@ namespace Orts.Viewer3D
             var defaultDMSnowTexturePath = viewer.Simulator.RoutePath + @"/TERRTEX/SNOW/ORTSDefaultDMSnow.ace";
             DefaultDMSnowTexture = Viewer.TextureManager.Get(defaultDMSnowTexturePath);
 
+#if ANDROID
+            PrewarmShaders();
+#endif
         }
+
+#if ANDROID
+        void PrewarmShaders()
+        {
+            Effect[] effects =
+            {
+                SceneryShader,
+                SkyShader,
+                PrecipitationShader,
+                ParticleEmitterShader,
+                PopupWindowShader,
+                LightConeShader,
+                LightGlowShader,
+                DebugShader
+            };
+            foreach (var fx in effects)
+            {
+                if (fx == null) continue;
+                try
+                {
+                    foreach (var tech in fx.Techniques)
+                    {
+                        fx.CurrentTechnique = tech;
+                        foreach (var pass in tech.Passes)
+                            pass.Apply();
+                    }
+                    if (fx.Techniques.Count > 0)
+                        fx.CurrentTechnique = fx.Techniques[0];
+                }
+                catch { }
+            }
+        }
+#endif
 
         public Material Load(string materialName, string textureName = null, int options = 0, float mipMapBias = 0f, Effect effect = null)
         {
@@ -938,7 +1079,7 @@ namespace Orts.Viewer3D
                     throw new InvalidDataException("Options has unexpected SceneryMaterialOptions.SpecularMask value.");
             }
 
-            if (NightTexture != null && NightTexture != SharedMaterialManager.MissingTexture && (((Options & SceneryMaterialOptions.UndergroundTexture) != 0 &&
+            if (NightTexture != null && !NightTexture.IsDisposed && NightTexture != SharedMaterialManager.MissingTexture && (((Options & SceneryMaterialOptions.UndergroundTexture) != 0 &&
                 (Viewer.MaterialManager.sunDirection.Y < -0.085f || Viewer.Camera.IsUnderground)) || Viewer.MaterialManager.sunDirection.Y < 0.0f - ((float)KeyLengthRemainder()) / 5000f))
             {
                 shader.ImageTexture = NightTexture;
@@ -946,7 +1087,7 @@ namespace Orts.Viewer3D
             }
             else
             {
-                shader.ImageTexture = Texture;
+                shader.ImageTexture = (Texture != null && !Texture.IsDisposed) ? Texture : SharedMaterialManager.MissingTexture;
                 shader.ImageTextureIsNight = false;
             }
         }

@@ -1,0 +1,420 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Orts.Formats.Msts
+{
+    public enum MobileTextureMode
+    {
+        FullRgba = 0,
+        Compact16Bit = 1,
+        Etc2Hardware = 2
+    }
+
+    /// <summary>
+    /// Mobile GPU texture optimizer & disk cache:
+    /// - Caps oversized textures cleanly via mip-level skipping (zero CPU resize cost)
+    /// - Transcodes decompressed RGBA textures to Mali/Adreno native ETC2 (4x-8x less VRAM) or 16-bit (2x less VRAM)
+    /// - Caches transcoded mipmaps to app cache directory so 2nd+ route loads skip DXT decoding & compression
+    /// </summary>
+    public static class MobileTextureCache
+    {
+        public static MobileTextureMode TextureMode { get; set; } = MobileTextureMode.Etc2Hardware;
+        public static int MaxTextureSize { get; set; } = 1024;
+        public static string CacheDirectory { get; set; } = string.Empty;
+
+        static readonly int[][] EtcModifierTable =
+        {
+            new[] {  2,   8,  -2,   -8 },
+            new[] {  5,  17,  -5,  -17 },
+            new[] {  9,  29,  -9,  -29 },
+            new[] { 13,  42, -13,  -42 },
+            new[] { 18,  60, -18,  -60 },
+            new[] { 24,  80, -24,  -80 },
+            new[] { 33, 106, -33, -106 },
+            new[] { 47, 183, -47, -183 }
+        };
+
+        // Khronos EAC alpha modifier table #14 (symmetric -11..+10 range)
+        static readonly int[] EacTable14 = { -2, -4, -6, -11, 1, 3, 5, 10 };
+
+        public static SurfaceFormat ChooseTargetFormat(bool hasAlpha)
+        {
+            return TextureMode switch
+            {
+                MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
+                MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Bgra4444 : SurfaceFormat.Bgr565,
+                _ => SurfaceFormat.Color
+            };
+        }
+
+        public static byte[] TranscodeRgbaLevel(byte[] rgba, int width, int height, SurfaceFormat targetFormat)
+        {
+            return targetFormat switch
+            {
+                SurfaceFormat.Rgb8Etc2 => EncodeEtc2Rgb(rgba, width, height),
+                SurfaceFormat.Rgba8Etc2 => EncodeEtc2Rgba(rgba, width, height),
+                SurfaceFormat.Bgr565 => EncodeBgr565(rgba, width, height),
+                SurfaceFormat.Bgra4444 => EncodeBgra4444(rgba, width, height),
+                _ => rgba
+            };
+        }
+
+        public static string BuildCacheKey(string sourcePath)
+        {
+            if (string.IsNullOrEmpty(CacheDirectory) || string.IsNullOrEmpty(sourcePath))
+                return null;
+            using var sha = SHA256.Create();
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v1");
+            var hash = sha.ComputeHash(raw);
+            return Path.Combine(CacheDirectory, BitConverter.ToString(hash, 0, 12).Replace("-", "") + ".otc");
+        }
+
+        public static bool TryLoadCachedTexture(GraphicsDevice device, string sourcePath, out Texture2D texture)
+        {
+            texture = null;
+            if (TextureMode == MobileTextureMode.FullRgba && MaxTextureSize >= 4096)
+                return false;
+            var cacheFile = BuildCacheKey(sourcePath);
+            if (string.IsNullOrEmpty(cacheFile) || !File.Exists(cacheFile))
+                return false;
+
+            try
+            {
+                using var fs = File.OpenRead(cacheFile);
+                using var br = new BinaryReader(fs);
+                if (br.ReadUInt32() != 0x3143544F) // "OTC1"
+                    return false;
+
+                int w = br.ReadInt32();
+                int h = br.ReadInt32();
+                var fmt = (SurfaceFormat)br.ReadInt32();
+                byte alphaBits = br.ReadByte();
+                int levels = br.ReadInt32();
+                if (w <= 0 || h <= 0 || levels <= 0 || levels > 16)
+                    return false;
+
+                var tex = new Texture2D(device, w, h, levels > 1, fmt);
+                tex.Tag = new AceInfo { AlphaBits = alphaBits };
+                for (int i = 0; i < levels; i++)
+                {
+                    int len = br.ReadInt32();
+                    var data = br.ReadBytes(len);
+                    tex.SetData(i, null, data, 0, len);
+                }
+                texture = tex;
+                return true;
+            }
+            catch
+            {
+                try { File.Delete(cacheFile); } catch { }
+                return false;
+            }
+        }
+
+        public static void SaveCachedTexture(string sourcePath, int width, int height, SurfaceFormat fmt, byte alphaBits, byte[][] mips)
+        {
+            var cacheFile = BuildCacheKey(sourcePath);
+            if (string.IsNullOrEmpty(cacheFile) || mips == null || mips.Length == 0)
+                return;
+
+            try
+            {
+                Directory.CreateDirectory(CacheDirectory);
+                string tmp = cacheFile + ".tmp";
+                using (var fs = File.Create(tmp))
+                using (var bw = new BinaryWriter(fs))
+                {
+                    bw.Write(0x3143544Fu); // "OTC1"
+                    bw.Write(width);
+                    bw.Write(height);
+                    bw.Write((int)fmt);
+                    bw.Write(alphaBits);
+                    bw.Write(mips.Length);
+                    for (int i = 0; i < mips.Length; i++)
+                    {
+                        bw.Write(mips[i].Length);
+                        bw.Write(mips[i]);
+                    }
+                }
+                File.Move(tmp, cacheFile, true);
+            }
+            catch
+            {
+                // Ignore disk cache write errors cleanly
+            }
+        }
+
+        static byte[] EncodeBgr565(byte[] rgba, int width, int height)
+        {
+            int count = width * height;
+            var dst = new byte[count * 2];
+            for (int i = 0; i < count; i++)
+            {
+                int s = i * 4;
+                int r = rgba[s] >> 3;
+                int g = rgba[s + 1] >> 2;
+                int b = rgba[s + 2] >> 3;
+                ushort val = (ushort)((r << 11) | (g << 5) | b);
+                dst[i * 2] = (byte)(val & 0xFF);
+                dst[i * 2 + 1] = (byte)(val >> 8);
+            }
+            return dst;
+        }
+
+        static byte[] EncodeBgra4444(byte[] rgba, int width, int height)
+        {
+            int count = width * height;
+            var dst = new byte[count * 2];
+            for (int i = 0; i < count; i++)
+            {
+                int s = i * 4;
+                int r = rgba[s] >> 4;
+                int g = rgba[s + 1] >> 4;
+                int b = rgba[s + 2] >> 4;
+                int a = rgba[s + 3] >> 4;
+                ushort val = (ushort)((a << 12) | (r << 8) | (g << 4) | b);
+                dst[i * 2] = (byte)(val & 0xFF);
+                dst[i * 2 + 1] = (byte)(val >> 8);
+            }
+            return dst;
+        }
+
+        static byte[] EncodeEtc2Rgb(byte[] rgba, int width, int height)
+        {
+            int bw = Math.Max(1, (width + 3) / 4);
+            int bh = Math.Max(1, (height + 3) / 4);
+            var dst = new byte[bw * bh * 8];
+            int outOffset = 0;
+            for (int by = 0; by < bh; by++)
+            {
+                for (int bx = 0; bx < bw; bx++)
+                {
+                    EncodeEtc1IndividualBlock(rgba, width, height, bx * 4, by * 4, dst, outOffset);
+                    outOffset += 8;
+                }
+            }
+            return dst;
+        }
+
+        static byte[] EncodeEtc2Rgba(byte[] rgba, int width, int height)
+        {
+            int bw = Math.Max(1, (width + 3) / 4);
+            int bh = Math.Max(1, (height + 3) / 4);
+            var dst = new byte[bw * bh * 16];
+            int outOffset = 0;
+            for (int by = 0; by < bh; by++)
+            {
+                for (int bx = 0; bx < bw; bx++)
+                {
+                    EncodeEacAlphaBlock(rgba, width, height, bx * 4, by * 4, dst, outOffset);
+                    EncodeEtc1IndividualBlock(rgba, width, height, bx * 4, by * 4, dst, outOffset + 8);
+                    outOffset += 16;
+                }
+            }
+            return dst;
+        }
+
+        // Encodes 4x4 block using Khronos ETC1/ETC2 Individual mode (diff=0, flip=1: top 4x2 + bottom 4x2)
+        static void EncodeEtc1IndividualBlock(byte[] rgba, int w, int h, int sx, int sy, byte[] dst, int off)
+        {
+            int r0Sum = 0, g0Sum = 0, b0Sum = 0;
+            int r1Sum = 0, g1Sum = 0, b1Sum = 0;
+
+            for (int y = 0; y < 4; y++)
+            {
+                int py = Math.Min(sy + y, h - 1);
+                for (int x = 0; x < 4; x++)
+                {
+                    int px = Math.Min(sx + x, w - 1);
+                    int idx = (py * w + px) * 4;
+                    if (y < 2)
+                    {
+                        r0Sum += rgba[idx];
+                        g0Sum += rgba[idx + 1];
+                        b0Sum += rgba[idx + 2];
+                    }
+                    else
+                    {
+                        r1Sum += rgba[idx];
+                        g1Sum += rgba[idx + 1];
+                        b1Sum += rgba[idx + 2];
+                    }
+                }
+            }
+
+            int r4_0 = Math.Clamp((r0Sum / 8 + 8) >> 4, 0, 15);
+            int g4_0 = Math.Clamp((g0Sum / 8 + 8) >> 4, 0, 15);
+            int b4_0 = Math.Clamp((b0Sum / 8 + 8) >> 4, 0, 15);
+
+            int r4_1 = Math.Clamp((r1Sum / 8 + 8) >> 4, 0, 15);
+            int g4_1 = Math.Clamp((g1Sum / 8 + 8) >> 4, 0, 15);
+            int b4_1 = Math.Clamp((b1Sum / 8 + 8) >> 4, 0, 15);
+
+            int baseR0 = (r4_0 << 4) | r4_0;
+            int baseG0 = (g4_0 << 4) | g4_0;
+            int baseB0 = (b4_0 << 4) | b4_0;
+
+            int baseR1 = (r4_1 << 4) | r4_1;
+            int baseG1 = (g4_1 << 4) | g4_1;
+            int baseB1 = (b4_1 << 4) | b4_1;
+
+            int bestT0 = 0, bestErr0 = int.MaxValue;
+            int bestT1 = 0, bestErr1 = int.MaxValue;
+            Span<int> idxPerPixel = stackalloc int[16];
+            Span<int> candIdx = stackalloc int[8];
+
+            // Subblock 0 (y = 0..1)
+            for (int t = 0; t < 8; t++)
+            {
+                var tab = EtcModifierTable[t];
+                int err = 0;
+                for (int i = 0; i < 8; i++)
+                {
+                    int x = i & 3;
+                    int y = i >> 2;
+                    int px = Math.Min(sx + x, w - 1);
+                    int py = Math.Min(sy + y, h - 1);
+                    int s = (py * w + px) * 4;
+                    int pr = rgba[s], pg = rgba[s + 1], pb = rgba[s + 2];
+
+                    int bestC = 0, bestPixErr = int.MaxValue;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int delta = tab[c];
+                        int dr = pr - Math.Clamp(baseR0 + delta, 0, 255);
+                        int dg = pg - Math.Clamp(baseG0 + delta, 0, 255);
+                        int db = pb - Math.Clamp(baseB0 + delta, 0, 255);
+                        int pe = dr * dr + dg * dg + db * db;
+                        if (pe < bestPixErr)
+                        {
+                            bestPixErr = pe;
+                            bestC = c;
+                        }
+                    }
+                    err += bestPixErr;
+                    candIdx[i] = bestC;
+                }
+                if (err < bestErr0)
+                {
+                    bestErr0 = err;
+                    bestT0 = t;
+                    for (int i = 0; i < 8; i++) idxPerPixel[i] = candIdx[i];
+                }
+            }
+
+            // Subblock 1 (y = 2..3)
+            for (int t = 0; t < 8; t++)
+            {
+                var tab = EtcModifierTable[t];
+                int err = 0;
+                for (int i = 0; i < 8; i++)
+                {
+                    int x = i & 3;
+                    int y = 2 + (i >> 2);
+                    int px = Math.Min(sx + x, w - 1);
+                    int py = Math.Min(sy + y, h - 1);
+                    int s = (py * w + px) * 4;
+                    int pr = rgba[s], pg = rgba[s + 1], pb = rgba[s + 2];
+
+                    int bestC = 0, bestPixErr = int.MaxValue;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int delta = tab[c];
+                        int dr = pr - Math.Clamp(baseR1 + delta, 0, 255);
+                        int dg = pg - Math.Clamp(baseG1 + delta, 0, 255);
+                        int db = pb - Math.Clamp(baseB1 + delta, 0, 255);
+                        int pe = dr * dr + dg * dg + db * db;
+                        if (pe < bestPixErr)
+                        {
+                            bestPixErr = pe;
+                            bestC = c;
+                        }
+                    }
+                    err += bestPixErr;
+                    candIdx[i] = bestC;
+                }
+                if (err < bestErr1)
+                {
+                    bestErr1 = err;
+                    bestT1 = t;
+                    for (int i = 0; i < 8; i++) idxPerPixel[8 + i] = candIdx[i];
+                }
+            }
+
+            dst[off] = (byte)((r4_0 << 4) | r4_1);
+            dst[off + 1] = (byte)((g4_0 << 4) | g4_1);
+            dst[off + 2] = (byte)((b4_0 << 4) | b4_1);
+            dst[off + 3] = (byte)((bestT0 << 5) | (bestT1 << 2) | 1); // diff=0, flip=1
+
+            int msb = 0, lsb = 0;
+            for (int y = 0; y < 4; y++)
+            {
+                for (int x = 0; x < 4; x++)
+                {
+                    int c = idxPerPixel[y * 4 + x];
+                    int p = x * 4 + y; // column-major bit position in ETC
+                    if ((c & 2) != 0) msb |= (1 << p);
+                    if ((c & 1) != 0) lsb |= (1 << p);
+                }
+            }
+            dst[off + 4] = (byte)(msb >> 8);
+            dst[off + 5] = (byte)(msb & 0xFF);
+            dst[off + 6] = (byte)(lsb >> 8);
+            dst[off + 7] = (byte)(lsb & 0xFF);
+        }
+
+        static void EncodeEacAlphaBlock(byte[] rgba, int w, int h, int sx, int sy, byte[] dst, int off)
+        {
+            int minA = 255, maxA = 0;
+            Span<byte> aGrid = stackalloc byte[16];
+            for (int x = 0; x < 4; x++)
+            {
+                int px = Math.Min(sx + x, w - 1);
+                for (int y = 0; y < 4; y++)
+                {
+                    int py = Math.Min(sy + y, h - 1);
+                    byte a = rgba[(py * w + px) * 4 + 3];
+                    aGrid[x * 4 + y] = a; // column-major p = x*4 + y
+                    if (a < minA) minA = a;
+                    if (a > maxA) maxA = a;
+                }
+            }
+
+            if (minA == maxA)
+            {
+                dst[off] = (byte)minA;
+                for (int i = 1; i < 8; i++) dst[off + i] = 0;
+                return;
+            }
+
+            int baseVal = Math.Clamp((minA + maxA) / 2, 0, 255);
+            int mult = Math.Clamp((maxA - minA + 10) / 21, 1, 15);
+            dst[off] = (byte)baseVal;
+            dst[off + 1] = (byte)((mult << 4) | 14);
+
+            ulong bits = 0;
+            for (int p = 0; p < 16; p++)
+            {
+                byte target = aGrid[p];
+                int bestIdx = 4, bestErr = int.MaxValue;
+                for (int k = 0; k < 8; k++)
+                {
+                    int decoded = Math.Clamp(baseVal + EacTable14[k] * mult, 0, 255);
+                    int err = Math.Abs(target - decoded);
+                    if (err < bestErr)
+                    {
+                        bestErr = err;
+                        bestIdx = k;
+                    }
+                }
+                bits = (bits << 3) | (uint)bestIdx;
+            }
+
+            for (int b = 0; b < 6; b++)
+                dst[off + 2 + b] = (byte)((bits >> (40 - b * 8)) & 0xFF);
+        }
+    }
+}

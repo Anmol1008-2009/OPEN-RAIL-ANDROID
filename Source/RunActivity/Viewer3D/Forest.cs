@@ -30,6 +30,8 @@ namespace Orts.Viewer3D
     [CallOnThread("Loader")]
     public class ForestViewer
     {
+        public static float AndroidForestDensity { get; set; } = 0.75f;
+
         readonly Viewer Viewer;
         readonly WorldPosition Position;
         readonly Material Material;
@@ -72,6 +74,8 @@ namespace Orts.Viewer3D
     [CallOnThread("Loader")]
     public class ForestPrimitive : RenderPrimitive
     {
+        public static float AndroidForestDensity { get; set; } = 0.75f;
+
         readonly Viewer Viewer;
         readonly VertexBuffer VertexBuffer;
         public readonly int PrimitiveCount;
@@ -179,8 +183,9 @@ namespace Orts.Viewer3D
             }
 
 
-            var trees = new List<VertexPositionNormalTexture>(forest.Population * 6);
-            for (var i = 0; i < forest.Population; i++)
+            int effectivePop = Math.Max(1, (int)Math.Round(forest.Population * Math.Clamp(AndroidForestDensity, 0.1f, 1.0f)));
+            var trees = new List<VertexPositionNormalTexture>(effectivePop * 6);
+            for (var i = 0; i < effectivePop; i++)
             {
                 var xnaTreePosition = new Vector3((0.5f - (float)random.NextDouble()) * forest.forestArea.X, 0, (0.5f - (float)random.NextDouble()) * forest.forestArea.Z);
                 Vector3.Transform(ref xnaTreePosition, ref position.XNAMatrix, out xnaTreePosition);

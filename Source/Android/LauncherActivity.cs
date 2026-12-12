@@ -74,6 +74,10 @@ public class LauncherActivity : Activity
     private bool _showTelemetry = true;
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
+    private int _textureMode = 2; // 2=ETC2 Hardware, 1=16-bit, 0=Full RGBA
+    private int _maxTextureSize = 1024;
+    private int _textureBudgetMb = 500;
+    private float _forestDensity = 0.75f;
     private string _graphicsProfile = "Medium";
     private bool _applyingProfile = false;
     private TextView? _profileBadge;
@@ -177,6 +181,10 @@ public class LauncherActivity : Activity
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
+        _textureMode = p.GetInt("textureMode", 2);
+        _maxTextureSize = p.GetInt("maxTextureSize", 1024);
+        _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
+        _forestDensity = p.GetFloat("forestDensity", 0.75f);
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
@@ -212,6 +220,10 @@ public class LauncherActivity : Activity
         e.PutBoolean("showTelemetry", _showTelemetry);
         e.PutInt("lodBias", _lodBias);
         e.PutBoolean("cullTrainDetails", _cullTrainDetails);
+        e.PutInt("textureMode", _textureMode);
+        e.PutInt("maxTextureSize", _maxTextureSize);
+        e.PutInt("textureBudgetMb", _textureBudgetMb);
+        e.PutFloat("forestDensity", _forestDensity);
         e.PutString("graphicsProfile", _graphicsProfile);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
@@ -498,6 +510,61 @@ public class LauncherActivity : Activity
         };
         renderCard.AddView(lodSeek);
 
+        string TexModeLabel(int m) => m == 2 ? "ETC2 Hardware (4x-8x Less RAM)" : (m == 1 ? "16-bit Compact (2x)" : "Full 32-bit RGBA");
+        var texModeLbl = AddLabel(renderCard, $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px", "#E2E8F0", 12f);
+        var texModeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        texModeRow.SetPadding(0, Dp(2), 0, Dp(6));
+        foreach (var (lbl, mVal) in new[] { ("ETC2 (Rec)", 2), ("16-bit", 1), ("Full RGBA", 0) })
+        {
+            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _textureMode = mVal;
+                texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+                MarkCustomProfile();
+            };
+            texModeRow.AddView(chip);
+        }
+        foreach (var (lbl, sz) in new[] { ("512px", 512), ("1024px", 1024), ("2048px", 2048) })
+        {
+            var chip = CreatePillButton(lbl, "#0F4C81", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _maxTextureSize = sz;
+                texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+                MarkCustomProfile();
+            };
+            texModeRow.AddView(chip);
+        }
+        renderCard.AddView(texModeRow);
+
+        var budgetLbl = AddLabel(renderCard, $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%", "#E2E8F0", 12f);
+        var budgetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        budgetRow.SetPadding(0, Dp(2), 0, Dp(8));
+        foreach (var mb in new[] { 256, 384, 500, 1024 })
+        {
+            var chip = CreatePillButton($"{mb}MB", "#1E293B", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _textureBudgetMb = mb;
+                budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
+                MarkCustomProfile();
+            };
+            budgetRow.AddView(chip);
+        }
+        foreach (var (lbl, fd) in new[] { ("Trees 45%", 0.45f), ("75%", 0.75f), ("100%", 1.0f) })
+        {
+            var chip = CreatePillButton(lbl, "#14532D", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _forestDensity = fd;
+                budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
+                MarkCustomProfile();
+            };
+            budgetRow.AddView(chip);
+        }
+        renderCard.AddView(budgetRow);
+
         var swShadows = AddSwitch(renderCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(); });
         var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(); });
         var swDistantMtn = AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(); });
@@ -508,7 +575,7 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Lock Display to 60 Hz (saves battery & heat)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Telemetry HUD (FPS / ms / RAM / Thermal)", _showTelemetry, v => _showTelemetry = v);
 
-        void ApplyProfile(string name, float rs, int aniso, float mb, int dist, int density, int lod, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
+        void ApplyProfile(string name, float rs, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -518,6 +585,10 @@ public class LauncherActivity : Activity
             _viewingDistance = dist;
             _worldObjectDensity = density;
             _lodBias = lod;
+            _textureMode = texMode;
+            _maxTextureSize = maxTex;
+            _textureBudgetMb = budgetMb;
+            _forestDensity = forestDens;
             _shadowsEnabled = shadows;
             _shadowAllShapes = shadowAll;
             _distantMountains = distMtn;
@@ -528,6 +599,8 @@ public class LauncherActivity : Activity
 
             resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
             anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
+            texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+            budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
             distSeek.Progress = Math.Clamp(dist - 200, 0, 4800);
             densitySeek.Progress = Math.Clamp(density, 0, 100);
             lodSeek.Progress = Math.Clamp(lod + 80, 0, 180);
@@ -543,9 +616,9 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, false, false, false, false, true, true, true);
-        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, true, false, true, true, true, false, false);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, 2, 512, 256, 0.45f, false, false, false, false, true, true, true);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, 2, 1024, 500, 0.75f, false, false, false, false, true, true, true);
+        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
         panelStack.AddView(gfxPanel);
 
         // TAB 2: SIMULATION & AUDIO
@@ -607,6 +680,24 @@ public class LauncherActivity : Activity
             catch { }
         };
         storRow.AddView(clearLogBtn);
+
+        var clearCacheBtn = CreatePillButton("Clear Tex Cache", "#4C1D95");
+        clearCacheBtn.Click += (_, _) =>
+        {
+            try
+            {
+                var cacheDir = IOPath.Combine(CacheDir?.AbsolutePath ?? string.Empty, "tex_cache");
+                if (!string.IsNullOrEmpty(cacheDir) && Directory.Exists(cacheDir))
+                    Directory.Delete(cacheDir, true);
+                if (_statusBanner != null)
+                {
+                    _statusBanner.Text = "Texture disk cache cleared.";
+                    _statusBanner.SetTextColor(Color.ParseColor("#94A3B8"));
+                }
+            }
+            catch { }
+        };
+        storRow.AddView(clearCacheBtn);
 
         storCard.AddView(storRow);
         panelStack.AddView(storagePanel);
@@ -985,6 +1076,10 @@ public class LauncherActivity : Activity
         intent.PutExtra("performanceTarget", 30);
         intent.PutExtra("lodBias", _lodBias);
         intent.PutExtra("cullTrainDetails", _cullTrainDetails);
+        intent.PutExtra("textureMode", _textureMode);
+        intent.PutExtra("maxTextureSize", _maxTextureSize);
+        intent.PutExtra("textureBudgetMb", _textureBudgetMb);
+        intent.PutExtra("forestDensity", _forestDensity);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
         StartActivity(intent);
