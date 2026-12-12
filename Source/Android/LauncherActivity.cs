@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -33,6 +34,7 @@ public class LauncherActivity : Activity
 {
     private const string LogTag = "OpenRailsLauncher";
     private const string PrefsName = "OpenRailsLauncherPrefs";
+    private const string BackupLauncherPrefsFile = "/storage/emulated/0/OpenRails/launcher_prefs.ini";
 
     // Apple Music dark palette
     private const string BgRoot = "#09090C";
@@ -54,7 +56,9 @@ public class LauncherActivity : Activity
     private LinearLayout? _foldersListContainer;
     private Button? _grantStorageBtn;
     private Spinner? _routeSpinner;
+    private TextView? _routeDescView;
     private Spinner? _consistSpinner;
+    private EditText? _consistSearchInput;
     private Spinner? _pathSpinner;
     private Spinner? _activitySpinner;
     private Spinner? _timetableSetSpinner;
@@ -88,7 +92,8 @@ public class LauncherActivity : Activity
     private readonly List<LinearLayout> _tabPanels = new();
 
     private readonly List<RouteEntry> _routes = new();
-    private readonly List<string> _consists = new();
+    private readonly List<ConsistEntry> _consists = new();
+    private readonly List<ConsistEntry> _filteredConsists = new();
     private readonly List<string> _paths = new();
     private readonly List<ActivityEntry> _activities = new();
     private readonly List<TimetableSetEntry> _timetableSets = new();
@@ -177,7 +182,8 @@ public class LauncherActivity : Activity
     private static readonly string[] UnitsValues = { "Player", "Metric", "US", "UK" };
     private static readonly string[] PressureUnitsValues = { "Automatic", "bar", "PSI", "inHg", "kgf/cm²" };
 
-    private record RouteEntry(string Name, string RouteDir);
+    private record RouteEntry(string Name, string RouteDir, string Description);
+    private record ConsistEntry(string DisplayName, string FilePath);
     private record ActivityEntry(string Name, string ActFile, string Briefing);
     private record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
     private record SaveEntry(string Label, string SaveFile);
@@ -247,6 +253,8 @@ public class LauncherActivity : Activity
     {
         var p = GetSharedPreferences(PrefsName, FileCreationMode.Private);
         if (p == null) return;
+        if (!p.Contains("graphicsProfile") && AndroidStorageHelper.HasAllFilesAccess() && File.Exists(BackupLauncherPrefsFile))
+            RestorePrefsFromBackup(p);
         _viewingDistance = p.GetInt("viewingDistance", 2000);
         _viewingFov = p.GetInt("viewingFov", 45);
         _dayAmbientLight = p.GetInt("dayAmbientLight", 20);
@@ -370,7 +378,7 @@ public class LauncherActivity : Activity
         int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
         if (pIdx >= 0 && pIdx < _paths.Count) e.PutString("lastPathFile", _paths[pIdx]);
         int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
-        if (cIdx >= 0 && cIdx < _consists.Count) e.PutString("lastConsistFile", _consists[cIdx]);
+        if (cIdx >= 0 && cIdx < _filteredConsists.Count) e.PutString("lastConsistFile", _filteredConsists[cIdx].FilePath);
         e.PutFloat("renderScale", _renderScale);
         e.PutInt("upscaleMode", _upscaleMode);
         e.PutFloat("fsrSharpness", _fsrSharpness);
@@ -392,6 +400,51 @@ public class LauncherActivity : Activity
         e.PutInt("weatherIdx", _weatherIdx);
         e.PutInt("unitsIdx", _unitsIdx);
         e.Apply();
+        BackupPrefsToExternal();
+    }
+
+    private void BackupPrefsToExternal()
+    {
+        if (!AndroidStorageHelper.HasAllFilesAccess()) return;
+        try
+        {
+            var all = GetSharedPreferences(PrefsName, FileCreationMode.Private)?.All;
+            if (all == null || all.Count == 0) return;
+            Directory.CreateDirectory("/storage/emulated/0/OpenRails");
+            var lines = new List<string>(all.Count);
+            foreach (var kv in all)
+            {
+                if (kv.Value is bool b) lines.Add($"b:{kv.Key}={(b ? "1" : "0")}");
+                else if (kv.Value is int i) lines.Add($"i:{kv.Key}={i.ToString(CultureInfo.InvariantCulture)}");
+                else if (kv.Value is float f) lines.Add($"f:{kv.Key}={f.ToString(CultureInfo.InvariantCulture)}");
+                else if (kv.Value is string s) lines.Add($"s:{kv.Key}={Uri.EscapeDataString(s)}");
+            }
+            File.WriteAllLines(BackupLauncherPrefsFile, lines);
+        }
+        catch { }
+    }
+
+    private static void RestorePrefsFromBackup(ISharedPreferences prefs)
+    {
+        try
+        {
+            var ed = prefs.Edit();
+            if (ed == null) return;
+            foreach (var raw in File.ReadAllLines(BackupLauncherPrefsFile))
+            {
+                int eq = raw.IndexOf('=');
+                if (raw.Length < 4 || raw[1] != ':' || eq <= 2) continue;
+                char kind = raw[0];
+                string key = raw.Substring(2, eq - 2);
+                string val = raw.Substring(eq + 1);
+                if (kind == 'b') ed.PutBoolean(key, val == "1");
+                else if (kind == 'i' && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv)) ed.PutInt(key, iv);
+                else if (kind == 'f' && float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv)) ed.PutFloat(key, fv);
+                else if (kind == 's') ed.PutString(key, Uri.UnescapeDataString(val));
+            }
+            ed.Commit();
+        }
+        catch { }
     }
 
     private void BuildUi()
@@ -578,6 +631,8 @@ public class LauncherActivity : Activity
         _routeSpinner = CreateFrostedSpinner();
         _routeSpinner.ItemSelected += (_, _) => { RefreshRoutePaths(); UpdateHeroBanner(); };
         _routeSelectCard.AddView(_routeSpinner);
+        _routeDescView = AddLabel(_routeSelectCard, string.Empty, TextMuted, 11f);
+        _routeDescView.Visibility = ViewStates.Gone;
         routeCard.AddView(_routeSelectCard);
 
         _explorerSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -594,6 +649,23 @@ public class LauncherActivity : Activity
         var conCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
         conCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
         AddLabel(conCol, "Consist (.con)", TextSecondary, 11.5f);
+        _consistSearchInput = new EditText(this)
+        {
+            Hint = "Filter consists (e.g. BNSF, Dash9)...",
+            TextSize = 12f,
+            SingleLine = true
+        };
+        _consistSearchInput.SetTextColor(Color.ParseColor(TextPrimary));
+        _consistSearchInput.SetHintTextColor(Color.ParseColor(TextMuted));
+        var searchBg = new GradientDrawable();
+        searchBg.SetColor(Color.ParseColor("#1D1D28"));
+        searchBg.SetCornerRadius(Dp(10));
+        searchBg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        _consistSearchInput.Background = searchBg;
+        _consistSearchInput.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
+        _consistSearchInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(4) };
+        _consistSearchInput.TextChanged += (_, _) => ApplyConsistFilter();
+        conCol.AddView(_consistSearchInput);
         _consistSpinner = CreateFrostedSpinner();
         _consistSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
         conCol.AddView(_consistSpinner);
@@ -1332,6 +1404,8 @@ public class LauncherActivity : Activity
                 GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.Clear()?.Apply();
                 if (!string.IsNullOrEmpty(SettingsBase.SettingsFilePath) && File.Exists(SettingsBase.SettingsFilePath))
                     File.Delete(SettingsBase.SettingsFilePath);
+                if (File.Exists(BackupLauncherPrefsFile))
+                    File.Delete(BackupLauncherPrefsFile);
                 LoadPrefs();
                 ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
                 if (_statusBanner != null)
@@ -1403,7 +1477,7 @@ public class LauncherActivity : Activity
         if (_heroKicker != null) _heroKicker.Text = _driveMode == 3 ? "EXPLORE+ IN ACTIVITY (AI & LOOSE CONSISTS)" : "READY TO DRIVE (EXPLORER)";
         _heroTitle.Text = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "No Route Selected";
         string pathName = (pIdx >= 0 && pIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[pIdx]) ?? "—" : "—";
-        string conName = (cIdx >= 0 && cIdx < _consists.Count) ? DescribeConsist(_consists[cIdx]) : "—";
+        string conName = (cIdx >= 0 && cIdx < _filteredConsists.Count) ? _filteredConsists[cIdx].DisplayName : "—";
         string timeStr = TimeLabels[Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1)];
         string seasonStr = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
         string weatherStr = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
@@ -1823,7 +1897,12 @@ public class LauncherActivity : Activity
                             var friendly = ExtractMstsQuotedValue(trkText, "Name");
                             if (string.IsNullOrWhiteSpace(friendly))
                                 friendly = IOPath.GetFileName(dir);
-                            _routes.Add(new RouteEntry(friendly, dir));
+                            var desc = ExtractMstsQuotedValue(trkText, "Description");
+                            bool electrified = Regex.IsMatch(trkText, @"\bElectrified\s*\(\s*0*1\s*\)", RegexOptions.IgnoreCase);
+                            string tag = electrified ? "[Electrified] " : "";
+                            string shortDesc = string.IsNullOrWhiteSpace(desc) ? "" : desc.Replace("\r", " ").Replace("\n", " ").Trim();
+                            if (shortDesc.Length > 180) shortDesc = shortDesc.Substring(0, 177) + "...";
+                            _routes.Add(new RouteEntry(friendly, dir, tag + shortDesc));
                         }
                     }
                 }
@@ -1831,8 +1910,8 @@ public class LauncherActivity : Activity
                 var consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "CONSISTS"));
                 if (Directory.Exists(consistsDir))
                 {
-                    foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly))
-                        _consists.Add(con);
+                    foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly).OrderBy(c => c))
+                        _consists.Add(new ConsistEntry(DescribeConsist(con), con));
                 }
             }
             catch (Exception ex)
@@ -1855,19 +1934,39 @@ public class LauncherActivity : Activity
             }
         }
 
-        if (_consistSpinner != null)
-        {
-            var names = _consists.Count > 0 ? _consists.Select(DescribeConsist).ToList() : new List<string> { "(No consists found)" };
-            _consistSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
-            if (!string.IsNullOrEmpty(_lastConsistFile))
-            {
-                int savedConIdx = _consists.FindIndex(c => string.Equals(c, _lastConsistFile, StringComparison.OrdinalIgnoreCase));
-                if (savedConIdx >= 0) _consistSpinner.SetSelection(savedConIdx);
-            }
-        }
+        ApplyConsistFilter();
 
         RefreshRoutePaths();
         ScanSaves();
+        UpdateHeroBanner();
+    }
+
+    private void ApplyConsistFilter()
+    {
+        string query = _consistSearchInput?.Text?.Trim() ?? string.Empty;
+        _filteredConsists.Clear();
+        foreach (var c in _consists)
+        {
+            if (string.IsNullOrEmpty(query) ||
+                c.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (IOPath.GetFileNameWithoutExtension(c.FilePath)?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+            {
+                _filteredConsists.Add(c);
+            }
+        }
+
+        if (_consistSpinner != null)
+        {
+            var names = _filteredConsists.Count > 0
+                ? _filteredConsists.Select(c => c.DisplayName).ToList()
+                : new List<string> { string.IsNullOrEmpty(query) ? "(No consists found)" : $"(No match for '{query}')" };
+            _consistSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+            if (!string.IsNullOrEmpty(_lastConsistFile))
+            {
+                int savedConIdx = _filteredConsists.FindIndex(c => string.Equals(c.FilePath, _lastConsistFile, StringComparison.OrdinalIgnoreCase));
+                if (savedConIdx >= 0) _consistSpinner.SetSelection(savedConIdx);
+            }
+        }
         UpdateHeroBanner();
     }
 
@@ -1881,6 +1980,12 @@ public class LauncherActivity : Activity
         _ttWeatherFiles.Clear();
 
         int idx = _routeSpinner?.SelectedItemPosition ?? -1;
+        if (_routeDescView != null)
+        {
+            string desc = (idx >= 0 && idx < _routes.Count) ? _routes[idx].Description : string.Empty;
+            _routeDescView.Text = desc;
+            _routeDescView.Visibility = string.IsNullOrWhiteSpace(desc) ? ViewStates.Gone : ViewStates.Visible;
+        }
         if (idx >= 0 && idx < _routes.Count)
         {
             var routeDir = _routes[idx].RouteDir;
@@ -2184,7 +2289,7 @@ public class LauncherActivity : Activity
             int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
             int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
 
-            if (rIdx < 0 || rIdx >= _routes.Count || pIdx < 0 || pIdx >= _paths.Count || cIdx < 0 || cIdx >= _consists.Count)
+            if (rIdx < 0 || rIdx >= _routes.Count || pIdx < 0 || pIdx >= _paths.Count || cIdx < 0 || cIdx >= _filteredConsists.Count)
             {
                 if (_statusBanner != null)
                 {
@@ -2197,7 +2302,7 @@ public class LauncherActivity : Activity
 
             intent.PutExtra("launchAction", _driveMode == 3 ? "exploreactivity" : "explorer");
             intent.PutExtra("path", _paths[pIdx]);
-            intent.PutExtra("consist", _consists[cIdx]);
+            intent.PutExtra("consist", _filteredConsists[cIdx].FilePath);
             intent.PutExtra("timeOfDay", TimeValues[Math.Clamp(_timeIdx, 0, TimeValues.Length - 1)]);
             intent.PutExtra("season", Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1).ToString());
             intent.PutExtra("weather", Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1).ToString());
