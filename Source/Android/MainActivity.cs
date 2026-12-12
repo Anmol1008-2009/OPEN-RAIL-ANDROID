@@ -17,7 +17,7 @@ namespace Orts.Android;
     Label = "@string/app_name",
     MainLauncher = false,
     AlwaysRetainTaskState = false,
-    LaunchMode = LaunchMode.Standard,
+    LaunchMode = LaunchMode.Multiple,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.ScreenSize | ConfigChanges.UiMode
 )]
