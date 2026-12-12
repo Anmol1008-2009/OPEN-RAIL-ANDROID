@@ -1224,6 +1224,10 @@ namespace Orts.Viewer3D
             if (UserInput.IsDown(UserCommand.CameraZoomOut)) ZoomIn(speed * ZoomFactor);
             if (UserInput.IsDown(UserCommand.CameraZoomIn)) ZoomIn(-speed * ZoomFactor);
             ZoomByMouseWheel(speed);
+#if ANDROID
+            if (Math.Abs(UserInput.TouchPinchDelta) > 0.5f)
+                ZoomIn(-UserInput.TouchPinchDelta * 0.002f);
+#endif
 
             if (UserInput.IsPressed(UserCommand.CameraZoomOut) || UserInput.IsPressed(UserCommand.CameraZoomIn))
             {
@@ -1449,6 +1453,33 @@ namespace Orts.Viewer3D
             PositionYRadians += speed;
             RotationYRadians += speed;
         }
+
+#if ANDROID
+        protected override void RotateByMouse()
+        {
+            if (UserInput.IsMouseRightButtonDown)
+            {
+                RotationXRadians += GetMouseDelta(UserInput.MouseMoveY);
+                RotationYRadians += GetMouseDelta(UserInput.MouseMoveX);
+            }
+            else if (UserInput.IsTouchDragging)
+            {
+                // Orbit around the locomotive in exterior view (Alt+Arrow behavior)
+                PanUp(GetMouseDelta(UserInput.TouchDragY) * 0.6f);
+                PanRight(-GetMouseDelta(UserInput.TouchDragX) * 0.6f);
+            }
+            if (UserInput.IsMouseRightButtonPressed)
+            {
+                Viewer.CheckReplaying();
+                CommandStartTime = Viewer.Simulator.ClockTime;
+            }
+            if (UserInput.IsMouseRightButtonReleased)
+            {
+                var commandEndTime = Viewer.Simulator.ClockTime;
+                new CameraMouseRotateCommand(Viewer.Log, CommandStartTime, commandEndTime, RotationXRadians, RotationYRadians);
+            }
+        }
+#endif
 
         protected override void ZoomIn(float speed)
         {

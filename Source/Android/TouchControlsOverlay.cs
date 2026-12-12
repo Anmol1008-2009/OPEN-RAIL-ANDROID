@@ -135,44 +135,44 @@ public sealed class TouchControlsOverlay : FrameLayout
         drawerLp.SetMargins(m, Dp(48), m, m);
         _hudLayer.AddView(_systemsDrawer, drawerLp);
 
-        // 5. Bottom-left: Throttle & Reverser Desk
+        // 5. Bottom-left: Reverser (outer-left) & Throttle Desk (inner-left)
         var leftDesk = CreateGlassPanel(context, Orientation.Horizontal);
+        var revCol = CreateCol(context);
+        AddHoldButton(context, revCol, "REV F", UserCommand.ControlForwards, "#1D4ED8", 60, 56);
+        AddHoldButton(context, revCol, "REV B", UserCommand.ControlBackwards, "#1E3A8A", 60, 56);
+        leftDesk.AddView(revCol);
+
         var thrCol = CreateCol(context);
         AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#166534", 72, 42);
-        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 72, 32);
+        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 72, 30);
         AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 72, 42);
         leftDesk.AddView(thrCol);
-
-        var revCol = CreateCol(context);
-        AddHoldButton(context, revCol, "REV F", UserCommand.ControlForwards, "#1D4ED8", 64, 56);
-        AddHoldButton(context, revCol, "REV B", UserCommand.ControlBackwards, "#1E3A8A", 64, 56);
-        leftDesk.AddView(revCol);
 
         var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
         blLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(leftDesk, blLp);
 
-        // 6. Bottom-right: Horn, Emergency & All Three Brake Stands (Dynamic, Engine/Indep, Train)
+        // 6. Bottom-right: Horn/Emergency (inner) & Dynamic / Engine / Train Brakes (outer-right)
         var rightDesk = CreateGlassPanel(context, Orientation.Horizontal);
         var hornCol = CreateCol(context);
-        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 60, 60);
-        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#DC2626", 60, 52);
+        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 56, 58);
+        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#DC2626", 56, 54);
         rightDesk.AddView(hornCol);
 
         var dynCol = CreateCol(context);
-        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 58, 56);
-        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 58, 56);
+        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 54, 56);
+        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 54, 56);
         rightDesk.AddView(dynCol);
 
         var engCol = CreateCol(context);
-        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 58, 42);
-        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 58, 32);
-        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 58, 42);
+        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 54, 42);
+        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 54, 30);
+        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 54, 42);
         rightDesk.AddView(engCol);
 
         var trnCol = CreateCol(context);
         AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#B91C1C", 60, 42);
-        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 60, 32);
+        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 60, 30);
         AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 60, 42);
         rightDesk.AddView(trnCol);
 

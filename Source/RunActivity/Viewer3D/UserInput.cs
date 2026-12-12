@@ -70,9 +70,11 @@ namespace Orts.Viewer3D
         public static bool IsTouchDragging { get; private set; }
         public static int TouchDragX { get; private set; }
         public static int TouchDragY { get; private set; }
+        public static float TouchPinchDelta { get; private set; }
         static int ActiveTouchId = -1;
         static float LastTouchX;
         static float LastTouchY;
+        static float LastPinchDistance = -1f;
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
         {
@@ -168,11 +170,13 @@ namespace Orts.Viewer3D
             IsTouchDragging = false;
             TouchDragX = 0;
             TouchDragY = 0;
+            TouchPinchDelta = 0f;
             if (game.IsActive)
             {
                 var touches = TouchPanel.GetState();
                 if (touches.Count == 1)
                 {
+                    LastPinchDistance = -1f;
                     var t = touches[0];
                     if (t.State == TouchLocationState.Pressed)
                     {
@@ -197,14 +201,28 @@ namespace Orts.Viewer3D
                         ActiveTouchId = -1;
                     }
                 }
+                else if (touches.Count == 2)
+                {
+                    ActiveTouchId = -1;
+                    var t0 = touches[0];
+                    var t1 = touches[1];
+                    float dx = t0.Position.X - t1.Position.X;
+                    float dy = t0.Position.Y - t1.Position.Y;
+                    float dist = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (LastPinchDistance > 0f && (t0.State == TouchLocationState.Moved || t1.State == TouchLocationState.Moved))
+                        TouchPinchDelta = dist - LastPinchDistance;
+                    LastPinchDistance = dist;
+                }
                 else
                 {
                     ActiveTouchId = -1;
+                    LastPinchDistance = -1f;
                 }
             }
             else
             {
                 ActiveTouchId = -1;
+                LastPinchDistance = -1f;
             }
 #endif
             KeyboardState = game.IsActive ? new KeyboardState(pressedKeys) : new KeyboardState();
