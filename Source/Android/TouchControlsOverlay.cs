@@ -338,8 +338,8 @@ public sealed class TouchControlsOverlay : FrameLayout
                             float lim = train != null && train.AllowedMaxSpeedMpS > 0 && train.AllowedMaxSpeedMpS < 200f
                                 ? train.AllowedMaxSpeedMpS * factor
                                 : 0f;
-                            string rev = loco.Direction == Orts.Common.Direction.Forward ? "FWD"
-                                : loco.Direction == Orts.Common.Direction.Reverse ? "REV" : "N";
+                            string rev = loco.Direction == ORTS.Common.Direction.Forward ? "FWD"
+                                : loco.Direction == ORTS.Common.Direction.Reverse ? "REV" : "N";
                             float thr = Math.Clamp(loco.ThrottlePercent, 0f, 100f);
                             float dyn = Math.Clamp(loco.DynamicBrakePercent, 0f, 100f);
                             string powerStr = dyn > 0.5f ? $"DYN {dyn:F0}%" : $"THR {thr:F0}%";
