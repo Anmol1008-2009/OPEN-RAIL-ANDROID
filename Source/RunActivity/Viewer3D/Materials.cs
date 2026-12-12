@@ -462,7 +462,9 @@ namespace Orts.Viewer3D
                 PopupWindowShader,
                 LightConeShader,
                 LightGlowShader,
-                DebugShader
+                ShadowMapShader,
+                DebugShader,
+                FsrShader
             };
             foreach (var fx in effects)
             {

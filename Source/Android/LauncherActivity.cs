@@ -1262,6 +1262,10 @@ public class LauncherActivity : Activity
         AddSwitch(diagCard, "Auto-Save Every 15 Minutes", _autoSaveActive, v => _autoSaveActive = v);
         AddSwitch(diagCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
         AddSwitch(diagCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
+
+        var ctrlCard = CreateGlassCard(simPanel, "TOUCH GESTURES & GAMEPAD BINDINGS");
+        AddLabel(ctrlCard, "Touchscreen: 1-finger drag orbits/pans camera • 2-finger pinch zooms • Horizontal 2D cab swipe changes cab view • Back swipe opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", TextSecondary, 11.5f);
+        AddLabel(ctrlCard, "Bluetooth / USB Controller: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn / Bell / Lights / Sand • R-Stick = Camera • Start = Pause.", TextMuted, 11.5f);
         panelStack.AddView(simPanel);
 
         // ---------------- TAB 3: STORAGE ----------------
@@ -1270,6 +1274,7 @@ public class LauncherActivity : Activity
         _foldersListContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         storCard.AddView(_foldersListContainer);
 
+        var storScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var storRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         storRow.SetPadding(0, Dp(10), 0, 0);
         _grantStorageBtn = CreateCapsuleChip("Grant All Files", true, AccentAmber, 0, 36);
@@ -1319,7 +1324,28 @@ public class LauncherActivity : Activity
         };
         storRow.AddView(clearLogBtn);
 
-        storCard.AddView(storRow);
+        var resetPrefsBtn = CreateCapsuleChip("Reset Settings", false, AccentAmber, 0, 36);
+        resetPrefsBtn.Click += (_, _) =>
+        {
+            try
+            {
+                GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.Clear()?.Apply();
+                if (!string.IsNullOrEmpty(SettingsBase.SettingsFilePath) && File.Exists(SettingsBase.SettingsFilePath))
+                    File.Delete(SettingsBase.SettingsFilePath);
+                LoadPrefs();
+                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
+                if (_statusBanner != null)
+                {
+                    _statusBanner.Text = "Settings & OpenRails.ini layout reset to recommended Android defaults.";
+                    _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
+                }
+            }
+            catch { }
+        };
+        storRow.AddView(resetPrefsBtn);
+
+        storScroll.AddView(storRow);
+        storCard.AddView(storScroll);
         panelStack.AddView(storagePanel);
 
         scroll.AddView(panelStack);

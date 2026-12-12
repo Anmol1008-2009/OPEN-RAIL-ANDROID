@@ -11,6 +11,7 @@ using Orts.Formats.Msts;
 using Orts.Viewer3D;
 using Orts.Viewer3D.Popups;
 using Orts.Viewer3D.Processes;
+using ORTS.Common.Input;
 using ORTS.Settings;
 
 namespace Orts.Android;
@@ -289,6 +290,19 @@ public class MainActivity : AndroidGameActivity
             HideSystemUi();
         }
     }
+
+#pragma warning disable CA1422
+    public override void OnBackPressed()
+    {
+        if (_game is Orts.Viewer3D.Processes.Game)
+        {
+            // Open/close the in-game Pause Menu on edge swipe instead of killing an unsaved session.
+            UserInput.PulseTouchCommand(UserCommand.GamePauseMenu);
+            return;
+        }
+        base.OnBackPressed();
+    }
+#pragma warning restore CA1422
 
     private void HideSystemUi()
     {
