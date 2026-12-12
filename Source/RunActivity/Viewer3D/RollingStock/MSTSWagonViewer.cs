@@ -928,7 +928,8 @@ namespace Orts.Viewer3D.RollingStock
                 TrainCarShape.XNAMatrices[p.iMatrix] = Car.VibrationInverseMatrix * m;
             }
 
-            if (carCamDist <= 75f && (MSTSWagon.Train?.IsPlayerDriven ?? false) && !Car.Simulator.Settings.SimpleControlPhysics)
+            if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) <= 75f
+                && (MSTSWagon.Train?.IsPlayerDriven ?? false) && !Car.Simulator.Settings.SimpleControlPhysics)
             {
                 UpdateCouplers(frame, elapsedTime);
             }
