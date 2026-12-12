@@ -699,7 +699,7 @@ namespace Orts.Viewer3D.RollingStock
         public override void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
             float carCamDist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation);
-            if (carCamDist <= 150f || Car == Viewer.PlayerLocomotive)
+            if (!TrainDrawer.AndroidCullDistantTrainDetails || carCamDist <= 150f || Car == Viewer.PlayerLocomotive)
             {
                 Pantograph1.UpdateState(MSTSWagon.Pantographs[1].CommandUp, elapsedTime);
                 Pantograph2.UpdateState(MSTSWagon.Pantographs[2].CommandUp, elapsedTime);
@@ -928,7 +928,7 @@ namespace Orts.Viewer3D.RollingStock
                 TrainCarShape.XNAMatrices[p.iMatrix] = Car.VibrationInverseMatrix * m;
             }
 
-            if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) <= 75f
+            if ((!TrainDrawer.AndroidCullDistantTrainDetails || WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) <= 75f)
                 && (MSTSWagon.Train?.IsPlayerDriven ?? false) && !Car.Simulator.Settings.SimpleControlPhysics)
             {
                 UpdateCouplers(frame, elapsedTime);

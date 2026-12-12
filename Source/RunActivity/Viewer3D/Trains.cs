@@ -31,6 +31,8 @@ namespace Orts.Viewer3D
 {
     public class TrainDrawer
     {
+        public static bool AndroidCullDistantTrainDetails { get; set; } = true;
+
         readonly Viewer Viewer;
 
         // THREAD SAFETY:
@@ -126,7 +128,7 @@ namespace Orts.Viewer3D
         public void LoadPrep()
         {
             var visibleCars = new List<TrainCar>();
-            var removeDistance = Viewer.Settings.ViewingDistance * 1.1f;
+            var removeDistance = Viewer.Settings.ViewingDistance * (AndroidCullDistantTrainDetails ? 1.1f : 1.5f);
             visibleCars.Add(Viewer.PlayerLocomotive);
             foreach (var train in Viewer.Simulator.Trains)
                 foreach (var car in train.Cars)
@@ -143,14 +145,14 @@ namespace Orts.Viewer3D
             float maxDist = Viewer.Settings.ViewingDistance;
             foreach (var car in cars.Values)
             {
-                if (car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
                     continue;
                 car.PrepareFrame(frame, elapsedTime);
             }
             // Do the lights separately for proper alpha sorting
             foreach (var car in cars.Values)
             {
-                if (car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
                     continue;
                 car.lightDrawer?.PrepareFrame(frame, elapsedTime);
             }

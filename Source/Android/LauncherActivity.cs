@@ -72,7 +72,11 @@ public class LauncherActivity : Activity
     private bool _performanceTuner = true;
     private bool _lock60Hz = true;
     private bool _showTelemetry = true;
-    private int _lodBias = -40;
+    private int _lodBias = -35;
+    private bool _cullTrainDetails = true;
+    private string _graphicsProfile = "Medium";
+    private bool _applyingProfile = false;
+    private TextView? _profileBadge;
     private int _timeIdx = 1;    // 12:00
     private int _seasonIdx = 1;  // Summer
     private int _weatherIdx = 0; // Clear
@@ -171,7 +175,9 @@ public class LauncherActivity : Activity
         _performanceTuner = p.GetBoolean("performanceTuner", true);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
         _showTelemetry = p.GetBoolean("showTelemetry", true);
-        _lodBias = p.GetInt("lodBias", -40);
+        _lodBias = p.GetInt("lodBias", -35);
+        _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
+        _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
         _weatherIdx = p.GetInt("weatherIdx", 0);
@@ -205,6 +211,8 @@ public class LauncherActivity : Activity
         e.PutBoolean("lock60Hz", _lock60Hz);
         e.PutBoolean("showTelemetry", _showTelemetry);
         e.PutInt("lodBias", _lodBias);
+        e.PutBoolean("cullTrainDetails", _cullTrainDetails);
+        e.PutString("graphicsProfile", _graphicsProfile);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
         e.PutInt("weatherIdx", _weatherIdx);
@@ -401,7 +409,18 @@ public class LauncherActivity : Activity
         AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
         AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
 
-        var renderCard = CreateCard(gfxPanel, "RENDERING & MALI/ADRENO PERFORMANCE");
+        var renderCard = CreateCard(gfxPanel, "GRAPHICS PROFILE & PERFORMANCE");
+        _profileBadge = AddLabel(renderCard, $"Active Profile: {_graphicsProfile} (tweak any control below for Custom)", "#38BDF8", 12f);
+        var profileRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        profileRow.SetPadding(0, Dp(2), 0, Dp(8));
+        var btnLow = CreatePillButton("Low-End", "#7C2D12", 11.5f, 5);
+        var btnMed = CreatePillButton("Medium (Rec)", "#0F4C81", 11.5f, 5);
+        var btnHigh = CreatePillButton("High-End", "#14532D", 11.5f, 5);
+        profileRow.AddView(btnLow);
+        profileRow.AddView(btnMed);
+        profileRow.AddView(btnHigh);
+        renderCard.AddView(profileRow);
+
         var resLbl = AddLabel(renderCard, $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%", "#E2E8F0", 12.5f);
         var resRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         resRow.SetPadding(0, Dp(2), 0, Dp(8));
@@ -412,6 +431,7 @@ public class LauncherActivity : Activity
             {
                 _renderScale = rs;
                 resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
+                MarkCustomProfile();
             };
             resRow.AddView(chip);
         }
@@ -428,17 +448,19 @@ public class LauncherActivity : Activity
                 _maxAnisotropy = aniso;
                 _mipBias = mb;
                 anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
+                MarkCustomProfile();
             };
             anisoRow.AddView(chip);
         }
         renderCard.AddView(anisoRow);
 
         var distLbl = AddLabel(renderCard, $"Viewing Distance: {_viewingDistance} m", "#E2E8F0", 12.5f);
-        var distSeek = new SeekBar(this) { Max = 4800, Progress = _viewingDistance - 200 };
+        var distSeek = CreateStyledSeekBar(4800, _viewingDistance - 200);
         distSeek.ProgressChanged += (_, e) =>
         {
             _viewingDistance = 200 + e.Progress;
             distLbl.Text = $"Viewing Distance: {_viewingDistance} m";
+            if (!_applyingProfile) MarkCustomProfile();
         };
         renderCard.AddView(distSeek);
 
@@ -462,6 +484,7 @@ public class LauncherActivity : Activity
         {
             _worldObjectDensity = e.Progress;
             densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
+            if (!_applyingProfile) MarkCustomProfile();
         };
         renderCard.AddView(densitySeek);
 
@@ -471,40 +494,58 @@ public class LauncherActivity : Activity
         {
             _lodBias = e.Progress - 80;
             lodLbl.Text = $"Distant Object Detail (LOD Bias): {_lodBias}% (negative = blurry/fast far, sharp near)";
+            if (!_applyingProfile) MarkCustomProfile();
         };
         renderCard.AddView(lodSeek);
 
-        var swShadows = AddSwitch(renderCard, "Dynamic Shadows (OFF recommended)", _shadowsEnabled, v => _shadowsEnabled = v);
-        var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => _shadowAllShapes = v);
-        AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => _distantMountains = v);
-        var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => _particlesEnabled = v);
-        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => _modelInstancing = v);
-        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-scale for 30+ FPS)", _performanceTuner, v => _performanceTuner = v);
+        var swShadows = AddSwitch(renderCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swDistantMtn = AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-scale for 30+ FPS)", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(); });
+        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (couplers/animations >75m)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(); });
         AddSwitch(renderCard, "Lock Display to 60 Hz (saves battery & heat)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Telemetry HUD (FPS / ms / RAM / Thermal)", _showTelemetry, v => _showTelemetry = v);
-        AddSwitch(renderCard, "Low-End Mode Preset (50% Res, 500m, Fast Filter)", false, v =>
+
+        void ApplyProfile(string name, float rs, int aniso, float mb, int dist, int density, int lod, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
         {
-            if (!v) return;
-            _renderScale = 0.50f;
-            _maxAnisotropy = 1;
-            _mipBias = 1.0f;
-            _viewingDistance = 500;
-            _shadowsEnabled = false;
-            _shadowAllShapes = false;
-            _particlesEnabled = false;
-            _worldObjectDensity = 50;
-            _modelInstancing = true;
-            _performanceTuner = true;
-            resLbl.Text = "Render Resolution Scale: 50%";
-            anisoLbl.Text = "Texture Filtering: Fast Linear • Mip Bias: 1.0";
-            distSeek.Progress = 300;
-            densitySeek.Progress = 50;
-            swShadows.Checked = false;
-            swShadowAll.Checked = false;
-            swParticles.Checked = false;
-            swInstancing.Checked = true;
-            swPerfTuner.Checked = true;
-        }, "#FCD34D");
+            _applyingProfile = true;
+            _graphicsProfile = name;
+            _renderScale = rs;
+            _maxAnisotropy = aniso;
+            _mipBias = mb;
+            _viewingDistance = dist;
+            _worldObjectDensity = density;
+            _lodBias = lod;
+            _shadowsEnabled = shadows;
+            _shadowAllShapes = shadowAll;
+            _distantMountains = distMtn;
+            _particlesEnabled = particles;
+            _modelInstancing = instancing;
+            _performanceTuner = tuner;
+            _cullTrainDetails = cullTrain;
+
+            resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
+            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
+            distSeek.Progress = Math.Clamp(dist - 200, 0, 4800);
+            densitySeek.Progress = Math.Clamp(density, 0, 100);
+            lodSeek.Progress = Math.Clamp(lod + 80, 0, 180);
+            swShadows.Checked = shadows;
+            swShadowAll.Checked = shadowAll;
+            swDistantMtn.Checked = distMtn;
+            swParticles.Checked = particles;
+            swInstancing.Checked = instancing;
+            swPerfTuner.Checked = tuner;
+            swCullTrain.Checked = cullTrain;
+            if (_profileBadge != null)
+                _profileBadge.Text = $"Active Profile: {_graphicsProfile} (tweak any control below for Custom)";
+            _applyingProfile = false;
+        }
+
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, false, false, false, false, true, true, true);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, false, false, false, false, true, true, true);
+        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, true, false, true, true, true, false, false);
         panelStack.AddView(gfxPanel);
 
         // TAB 2: SIMULATION & AUDIO
@@ -624,6 +665,16 @@ public class LauncherActivity : Activity
         };
         _tabPanels.Add(panel);
         return panel;
+    }
+
+    private void MarkCustomProfile()
+    {
+        if (_graphicsProfile != "Custom")
+        {
+            _graphicsProfile = "Custom";
+            if (_profileBadge != null)
+                _profileBadge.Text = "Active Profile: Custom (manual settings)";
+        }
     }
 
     private Switch AddSwitch(LinearLayout parent, string label, bool initial, Action<bool> onChanged, string textColor = "#E2E8F0")
@@ -933,6 +984,7 @@ public class LauncherActivity : Activity
         intent.PutExtra("performanceTuner", _performanceTuner);
         intent.PutExtra("performanceTarget", 30);
         intent.PutExtra("lodBias", _lodBias);
+        intent.PutExtra("cullTrainDetails", _cullTrainDetails);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
         StartActivity(intent);

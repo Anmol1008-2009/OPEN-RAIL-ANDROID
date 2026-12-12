@@ -69,13 +69,15 @@ public class MainActivity : AndroidGameActivity
                 bool modelInstancing = Intent?.GetBooleanExtra("modelInstancing", true) ?? true;
                 bool perfTuner = Intent?.GetBooleanExtra("performanceTuner", true) ?? true;
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
-                int lodBias = Intent?.GetIntExtra("lodBias", -40) ?? -40;
+                int lodBias = Intent?.GetIntExtra("lodBias", -35) ?? -35;
+                bool cullTrainDetails = Intent?.GetBooleanExtra("cullTrainDetails", true) ?? true;
                 bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
                 SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
+                TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
 
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);
