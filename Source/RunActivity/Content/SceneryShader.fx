@@ -459,12 +459,19 @@ void _PSSceneryFade(inout float4 Color, in VERTEX_OUTPUT In)
 	Color.a *= saturate((LightVector_ZFar.w - length(In.RelPosition.xyz)) / 50);
 }
 
+float4 _PSSampleImageBias(in VERTEX_OUTPUT In)
+{
+	float dist = length(In.RelPosition.xyz);
+	float mipBias = clamp((dist - 120.0) * 0.003, 0.0, 4.0);
+	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
+}
+
 float4 PSImage(uniform bool ShaderModel3, uniform bool ClampTexCoords, in VERTEX_OUTPUT In) : COLOR0
 {
 	const float FullBrightness = 1.0;
 	const float ShadowBrightness = 0.5;
 
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
 	if (ShaderModel3 && ClampTexCoords) {
 		// We need to clamp the rendering to within the [0..1] range only.
 		if (saturate(In.TexCoords.x) != In.TexCoords.x || saturate(In.TexCoords.y) != In.TexCoords.y) {
@@ -508,7 +515,7 @@ float4 PSImage9_1(in VERTEX_OUTPUT In) : COLOR0
 
 float4 PSVegetation(in VERTEX_OUTPUT In) : COLOR0
 {
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
     // Alpha testing:
     clip(Color.a - ReferenceAlpha);
 	// Ambient effect applies first; no shadow effect for vegetation; night-time textures cancel out all normal lighting.
@@ -531,7 +538,7 @@ float4 PSTerrain(uniform bool ShaderModel3, in VERTEX_OUTPUT In) : COLOR0
 	const float FullBrightness = 1.0;
 	const float ShadowBrightness = 0.5;
 
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
 	// Ambient and shadow effects apply first; night-time textures cancel out all normal lighting.
 	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) * _PSGetShadowEffect(ShaderModel3, true, In) + ImageTextureIsNight));
 	// No specular effect for terrain.
@@ -564,7 +571,7 @@ float4 PSDarkShade(in VERTEX_OUTPUT In) : COLOR0
 {
 	const float ShadowBrightness = 0.5;
 
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
     // Alpha testing:
     clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at darkest level.
@@ -586,7 +593,7 @@ float4 PSHalfBright(in VERTEX_OUTPUT In) : COLOR0
 {
 	const float HalfShadowBrightness = 0.75;
 
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
     // Alpha testing:
     clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at mid-dark level.
@@ -606,7 +613,7 @@ float4 PSHalfBright(in VERTEX_OUTPUT In) : COLOR0
 
 float4 PSFullBright(in VERTEX_OUTPUT In) : COLOR0
 {
-	float4 Color = tex2D(Image, In.TexCoords.xy);
+	float4 Color = _PSSampleImageBias(In);
     // Alpha testing:
     clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at brightest level.

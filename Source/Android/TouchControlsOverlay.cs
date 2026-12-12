@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Android.Content;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
@@ -474,9 +475,17 @@ public sealed class TouchControlsOverlay : FrameLayout
         var baseColor = Color.ParseColor(hexColor);
         var bg = new GradientDrawable();
         bg.SetColor(Color.Argb(alpha, baseColor.R, baseColor.G, baseColor.B));
-        bg.SetCornerRadius(Dp(6));
-        bg.SetStroke(Dp(1), Color.Argb(85, 255, 255, 255));
-        btn.Background = bg;
+        bg.SetCornerRadius(Dp(7));
+        bg.SetStroke(Dp(1), Color.Argb(95, 255, 255, 255));
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+        {
+            var ripple = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null);
+            btn.Background = ripple;
+        }
+        else
+        {
+            btn.Background = bg;
+        }
     }
 
     private void AddHoldButton(Context ctx, LinearLayout parent, string label, UserCommand command, string hexColor, int widthDp, int heightDp)

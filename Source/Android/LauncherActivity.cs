@@ -6,6 +6,7 @@ using IOPath = System.IO.Path;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
@@ -71,6 +72,7 @@ public class LauncherActivity : Activity
     private bool _performanceTuner = true;
     private bool _lock60Hz = true;
     private bool _showTelemetry = true;
+    private int _lodBias = -40;
     private int _timeIdx = 1;    // 12:00
     private int _seasonIdx = 1;  // Summer
     private int _weatherIdx = 0; // Clear
@@ -169,6 +171,7 @@ public class LauncherActivity : Activity
         _performanceTuner = p.GetBoolean("performanceTuner", true);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
         _showTelemetry = p.GetBoolean("showTelemetry", true);
+        _lodBias = p.GetInt("lodBias", -40);
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
         _weatherIdx = p.GetInt("weatherIdx", 0);
@@ -201,6 +204,7 @@ public class LauncherActivity : Activity
         e.PutBoolean("performanceTuner", _performanceTuner);
         e.PutBoolean("lock60Hz", _lock60Hz);
         e.PutBoolean("showTelemetry", _showTelemetry);
+        e.PutInt("lodBias", _lodBias);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
         e.PutInt("weatherIdx", _weatherIdx);
@@ -307,7 +311,7 @@ public class LauncherActivity : Activity
         tCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(4) };
         AddLabel(tCol, "Time of Day", "#93C5FD", 11.5f);
         _timeSpinner = CreateDarkSpinner();
-        _timeSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, TimeLabels);
+        _timeSpinner.Adapter = CreateDarkAdapter(TimeLabels);
         _timeSpinner.SetSelection(Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1));
         _timeSpinner.ItemSelected += (_, e) => _timeIdx = e.Position;
         tCol.AddView(_timeSpinner);
@@ -317,7 +321,7 @@ public class LauncherActivity : Activity
         sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(4), RightMargin = Dp(4) };
         AddLabel(sCol, "Season", "#93C5FD", 11.5f);
         _seasonSpinner = CreateDarkSpinner();
-        _seasonSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, SeasonLabels);
+        _seasonSpinner.Adapter = CreateDarkAdapter(SeasonLabels);
         _seasonSpinner.SetSelection(Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1));
         _seasonSpinner.ItemSelected += (_, e) => _seasonIdx = e.Position;
         sCol.AddView(_seasonSpinner);
@@ -327,7 +331,7 @@ public class LauncherActivity : Activity
         wCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(4) };
         AddLabel(wCol, "Weather", "#93C5FD", 11.5f);
         _weatherSpinner = CreateDarkSpinner();
-        _weatherSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, WeatherLabels);
+        _weatherSpinner.Adapter = CreateDarkAdapter(WeatherLabels);
         _weatherSpinner.SetSelection(Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1));
         _weatherSpinner.ItemSelected += (_, e) => _weatherIdx = e.Position;
         wCol.AddView(_weatherSpinner);
@@ -453,13 +457,22 @@ public class LauncherActivity : Activity
         renderCard.AddView(presetRow);
 
         var densityLbl = AddLabel(renderCard, $"World Object Density: {_worldObjectDensity}%", "#E2E8F0", 12.5f);
-        var densitySeek = new SeekBar(this) { Max = 100, Progress = _worldObjectDensity };
+        var densitySeek = CreateStyledSeekBar(100, _worldObjectDensity);
         densitySeek.ProgressChanged += (_, e) =>
         {
             _worldObjectDensity = e.Progress;
             densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
         };
         renderCard.AddView(densitySeek);
+
+        var lodLbl = AddLabel(renderCard, $"Distant Object Detail (LOD Bias): {_lodBias}% (negative = blurry/fast far, sharp near)", "#E2E8F0", 12f);
+        var lodSeek = CreateStyledSeekBar(180, Math.Clamp(_lodBias + 80, 0, 180));
+        lodSeek.ProgressChanged += (_, e) =>
+        {
+            _lodBias = e.Progress - 80;
+            lodLbl.Text = $"Distant Object Detail (LOD Bias): {_lodBias}% (negative = blurry/fast far, sharp near)";
+        };
+        renderCard.AddView(lodSeek);
 
         var swShadows = AddSwitch(renderCard, "Dynamic Shadows (OFF recommended)", _shadowsEnabled, v => _shadowsEnabled = v);
         var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => _shadowAllShapes = v);
@@ -512,7 +525,7 @@ public class LauncherActivity : Activity
         AddSwitch(physCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
         AddLabel(physCard, "Speed & Distance Units", "#93C5FD", 12f);
         _unitsSpinner = CreateDarkSpinner();
-        _unitsSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, UnitsValues);
+        _unitsSpinner.Adapter = CreateDarkAdapter(UnitsValues);
         _unitsSpinner.SetSelection(Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1));
         _unitsSpinner.ItemSelected += (_, e) => _unitsIdx = e.Position;
         physCard.AddView(_unitsSpinner);
@@ -618,9 +631,55 @@ public class LauncherActivity : Activity
         var sw = new Switch(this) { Text = label, Checked = initial };
         sw.SetTextColor(Color.ParseColor(textColor));
         sw.SetPadding(0, Dp(4), 0, Dp(4));
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+        {
+            sw.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#38BDF8"));
+            sw.TrackTintList = ColorStateList.ValueOf(Color.ParseColor("#334155"));
+        }
         sw.CheckedChange += (_, e) => onChanged(e.IsChecked);
         parent.AddView(sw);
         return sw;
+    }
+
+    private SeekBar CreateStyledSeekBar(int max, int progress)
+    {
+        var sb = new SeekBar(this) { Max = max, Progress = progress };
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+        {
+            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor("#38BDF8"));
+            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#7DD3FC"));
+        }
+        return sb;
+    }
+
+    private ArrayAdapter<string> CreateDarkAdapter(IList<string> items)
+    {
+        return new DarkSpinnerAdapter(this, items);
+    }
+
+    private sealed class DarkSpinnerAdapter : ArrayAdapter<string>
+    {
+        public DarkSpinnerAdapter(Context ctx, IList<string> items)
+            : base(ctx, global::Android.Resource.Layout.SimpleSpinnerItem, items) { }
+
+        public override View GetView(int position, View? convertView, ViewGroup parent)
+        {
+            var v = (TextView)base.GetView(position, convertView, parent);
+            v.SetTextColor(Color.ParseColor("#F8FAFC"));
+            v.TextSize = 13f;
+            return v;
+        }
+
+        public override View GetDropDownView(int position, View? convertView, ViewGroup parent)
+        {
+            var v = (TextView)base.GetDropDownView(position, convertView, parent);
+            v.SetBackgroundColor(Color.ParseColor("#1E293B"));
+            v.SetTextColor(Color.ParseColor("#F8FAFC"));
+            v.TextSize = 13f;
+            int p = (int)(10 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
+            v.SetPadding(p, p, p, p);
+            return v;
+        }
     }
 
     private TextView CreateBadge(string text, string bgHex, string fgHex)
@@ -665,9 +724,12 @@ public class LauncherActivity : Activity
         btn.SetPadding(Dp(10), Dp(padV), Dp(10), Dp(padV));
         var bg = new GradientDrawable();
         bg.SetColor(Color.ParseColor(hexColor));
-        bg.SetCornerRadius(Dp(8));
-        bg.SetStroke(Dp(1), Color.Argb(60, 255, 255, 255));
-        btn.Background = bg;
+        bg.SetCornerRadius(Dp(9));
+        bg.SetStroke(Dp(1), Color.Argb(75, 255, 255, 255));
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+            btn.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(85, 255, 255, 255)), bg, null);
+        else
+            btn.Background = bg;
         var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         lp.SetMargins(0, 0, Dp(6), 0);
         btn.LayoutParameters = lp;
@@ -782,13 +844,13 @@ public class LauncherActivity : Activity
         if (_routeSpinner != null)
         {
             var names = _routes.Count > 0 ? _routes.Select(r => r.Name).ToList() : new List<string> { "(No routes found)" };
-            _routeSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, names);
+            _routeSpinner.Adapter = CreateDarkAdapter(names);
         }
 
         if (_consistSpinner != null)
         {
             var names = _consists.Count > 0 ? _consists.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No consists found)" };
-            _consistSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, names!);
+            _consistSpinner.Adapter = CreateDarkAdapter(names!);
         }
 
         RefreshRoutePaths();
@@ -811,7 +873,7 @@ public class LauncherActivity : Activity
         if (_pathSpinner != null)
         {
             var names = _paths.Count > 0 ? _paths.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
-            _pathSpinner.Adapter = new ArrayAdapter<string>(this, global::Android.Resource.Layout.SimpleSpinnerDropDownItem, names!);
+            _pathSpinner.Adapter = CreateDarkAdapter(names!);
         }
     }
 
@@ -870,6 +932,7 @@ public class LauncherActivity : Activity
         intent.PutExtra("modelInstancing", _modelInstancing);
         intent.PutExtra("performanceTuner", _performanceTuner);
         intent.PutExtra("performanceTarget", 30);
+        intent.PutExtra("lodBias", _lodBias);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
         StartActivity(intent);

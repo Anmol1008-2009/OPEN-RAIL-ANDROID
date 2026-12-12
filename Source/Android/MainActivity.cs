@@ -69,6 +69,7 @@ public class MainActivity : AndroidGameActivity
                 bool modelInstancing = Intent?.GetBooleanExtra("modelInstancing", true) ?? true;
                 bool perfTuner = Intent?.GetBooleanExtra("performanceTuner", true) ?? true;
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
+                int lodBias = Intent?.GetIntExtra("lodBias", -40) ?? -40;
                 bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
@@ -110,6 +111,7 @@ public class MainActivity : AndroidGameActivity
                     ModelInstancing = modelInstancing,
                     PerformanceTuner = perfTuner,
                     PerformanceTunerTarget = perfTarget,
+                    LODBias = lodBias,
                     FullScreen = true
                 };
 
