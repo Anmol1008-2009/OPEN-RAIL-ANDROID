@@ -821,8 +821,8 @@ namespace Orts.Simulation.RollingStocks
             var extendedCVF = new ExtendedCVF();
             bool noseAhead = false;
 
-            var cvfBasePath = Path.Combine(Path.GetDirectoryName(wagFilePath), "CABVIEW");
-            var cvfFilePath = Path.Combine(cvfBasePath, cvfFileName);
+            var cvfBasePath = FileSystemCompat.ResolvePath(Path.Combine(Path.GetDirectoryName(wagFilePath), "CABVIEW"));
+            var cvfFilePath = FileSystemCompat.ResolvePath(Path.Combine(cvfBasePath, cvfFileName));
             if (!File.Exists(cvfFilePath))
                 return null;
 
@@ -853,19 +853,21 @@ namespace Orts.Simulation.RollingStocks
             ShapeDescriptorFile shapeFile = new ShapeDescriptorFile();
             if (wag.FreightShapeFileName != null)
             {
-                shapeFilePath = wagFolderSlash + wag.FreightShapeFileName;
-                if (shapeFilePath != null && File.Exists(shapeFilePath + "d"))
+                shapeFilePath = FileSystemCompat.ResolvePath(wagFolderSlash + wag.FreightShapeFileName);
+                var sdPath = FileSystemCompat.ResolvePath(shapeFilePath + "d");
+                if (shapeFilePath != null && File.Exists(sdPath))
                 {
-                    shapeFile = new ShapeDescriptorFile(shapeFilePath + "d");
+                    shapeFile = new ShapeDescriptorFile(sdPath);
                     if (shapeFile.shape.ESD_Bounding_Box != null) boundingLimitsFound = true;
                 }
             }
             if (!boundingLimitsFound)
             {
-                shapeFilePath = wagFolderSlash + wag.MainShapeFileName;
-                if (shapeFilePath != null && File.Exists(shapeFilePath + "d"))
+                shapeFilePath = FileSystemCompat.ResolvePath(wagFolderSlash + wag.MainShapeFileName);
+                var sdPath = FileSystemCompat.ResolvePath(shapeFilePath + "d");
+                if (shapeFilePath != null && File.Exists(sdPath))
                 {
-                    shapeFile = new ShapeDescriptorFile(shapeFilePath + "d");
+                    shapeFile = new ShapeDescriptorFile(sdPath);
                     if (shapeFile.shape.ESD_Bounding_Box != null) boundingLimitsFound = true;
                 }
             }
@@ -891,20 +893,20 @@ namespace Orts.Simulation.RollingStocks
             var extendedCVF = new ExtendedCVF();
             bool noseAhead = false;
 
-            var cab3dBasePath = Path.Combine(Path.GetDirectoryName(WagFilePath), "CABVIEW3D");
-            var shapeFilePath = Path.Combine(cab3dBasePath, Cab3DShapeFileName);
+            var cab3dBasePath = FileSystemCompat.ResolvePath(Path.Combine(Path.GetDirectoryName(WagFilePath), "CABVIEW3D"));
+            var shapeFilePath = FileSystemCompat.ResolvePath(Path.Combine(cab3dBasePath, Cab3DShapeFileName));
             if (!File.Exists(shapeFilePath))
                 return null;
 
             var cvfBasePath = cab3dBasePath;
-            var cvfFilePath = Path.Combine(cvfBasePath, Path.ChangeExtension(Cab3DShapeFileName, "cvf"));
+            var cvfFilePath = FileSystemCompat.ResolvePath(Path.Combine(cvfBasePath, Path.ChangeExtension(Cab3DShapeFileName, "cvf")));
             if (!File.Exists(cvfFilePath))
             {
-                cvfFilePath = Path.Combine(cvfBasePath, CVFFileName);
+                cvfFilePath = FileSystemCompat.ResolvePath(Path.Combine(cvfBasePath, CVFFileName));
                 if (!File.Exists(cvfFilePath))
                 {
-                    cvfBasePath = Path.Combine(Path.GetDirectoryName(WagFilePath), "CABVIEW");
-                    cvfFilePath = Path.Combine(cvfBasePath, CVFFileName);
+                    cvfBasePath = FileSystemCompat.ResolvePath(Path.Combine(Path.GetDirectoryName(WagFilePath), "CABVIEW"));
+                    cvfFilePath = FileSystemCompat.ResolvePath(Path.Combine(cvfBasePath, CVFFileName));
                     if (!File.Exists(cvfFilePath))
                         return null;
                 }

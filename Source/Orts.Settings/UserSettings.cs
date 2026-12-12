@@ -495,8 +495,17 @@ namespace ORTS.Settings
         public UserSettings(IEnumerable<string> options)
             : base(SettingsStore.GetSettingStore(SettingsBase.SettingsFilePath, SettingsBase.RegistryKey, null))
         {
+#if ANDROID
+            var logsDir = Path.Combine(UserDataFolder, "Logs");
+            var shotsDir = Path.Combine(UserDataFolder, "Screenshots");
+            Directory.CreateDirectory(logsDir);
+            Directory.CreateDirectory(shotsDir);
+            CustomDefaultValues["LoggingPath"] = logsDir;
+            CustomDefaultValues["ScreenshotPath"] = shotsDir;
+#else
             CustomDefaultValues["LoggingPath"] = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             CustomDefaultValues["ScreenshotPath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), ApplicationInfo.ProductName);
+#endif
             CustomDefaultValues["Multiplayer_User"] = Environment.UserName;
             Load(options);
             Folders = new FolderSettings(options);

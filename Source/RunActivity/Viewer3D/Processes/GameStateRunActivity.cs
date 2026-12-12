@@ -902,6 +902,9 @@ namespace Orts.Viewer3D.Processes
         void InitEvaluation(UserSettings settings)
         {
             EvaluationFilename = GetFilePath(settings, settings.EvaluationFilename);
+            var evalDir = Path.GetDirectoryName(EvaluationFilename);
+            if (!string.IsNullOrEmpty(evalDir) && !Directory.Exists(evalDir))
+                Directory.CreateDirectory(evalDir);
 
             // Ensure we start with an empty file.
             File.Delete(EvaluationFilename);

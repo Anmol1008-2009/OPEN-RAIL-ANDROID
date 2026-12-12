@@ -410,41 +410,41 @@ namespace Orts.Simulation.RollingStocks
             }
 
             var wagonFolderSlash = Path.GetDirectoryName(WagFilePath) + @"/";
-            if (MainShapeFileName != null && !File.Exists(wagonFolderSlash + MainShapeFileName))
+            if (MainShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + MainShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + MainShapeFileName);
                 MainShapeFileName = string.Empty;
             }
-            if (FreightShapeFileName != null && !File.Exists(wagonFolderSlash + FreightShapeFileName))
+            if (FreightShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + FreightShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + FreightShapeFileName);
                 FreightShapeFileName = null;
             }
-            if (InteriorShapeFileName != null && !File.Exists(wagonFolderSlash + InteriorShapeFileName))
+            if (InteriorShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + InteriorShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + InteriorShapeFileName);
                 InteriorShapeFileName = null;
             }
 
-            if (FrontCoupler.Closed.ShapeFileName != null && !File.Exists(wagonFolderSlash + FrontCoupler.Closed.ShapeFileName))
+            if (FrontCoupler.Closed.ShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + FrontCoupler.Closed.ShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + FrontCoupler.Closed.ShapeFileName);
                 FrontCoupler.Closed.ShapeFileName = null;
             }
 
-            if (RearCoupler.Closed.ShapeFileName != null && !File.Exists(wagonFolderSlash + RearCoupler.Closed.ShapeFileName))
+            if (RearCoupler.Closed.ShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + RearCoupler.Closed.ShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + RearCoupler.Closed.ShapeFileName);
                 RearCoupler.Closed.ShapeFileName = null;
             }
 
-            if (FrontAirHose.Connected.ShapeFileName != null && !File.Exists(wagonFolderSlash + FrontAirHose.Connected.ShapeFileName))
+            if (FrontAirHose.Connected.ShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + FrontAirHose.Connected.ShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + FrontAirHose.Connected.ShapeFileName);
                 FrontAirHose.Connected.ShapeFileName = null;
             }
 
-            if (RearAirHose.Connected.ShapeFileName != null && !File.Exists(wagonFolderSlash + RearAirHose.Connected.ShapeFileName))
+            if (RearAirHose.Connected.ShapeFileName != null && !File.Exists(FileSystemCompat.ResolvePath(wagonFolderSlash + RearAirHose.Connected.ShapeFileName)))
             {
                 Trace.TraceWarning("{0} references non-existent shape {1}", shortPath, wagonFolderSlash + RearAirHose.Connected.ShapeFileName);
                 RearAirHose.Connected.ShapeFileName = null;

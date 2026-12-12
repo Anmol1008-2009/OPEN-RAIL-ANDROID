@@ -62,6 +62,17 @@ public class LauncherActivity : Activity
     {
         base.OnResume();
         RefreshStorageStatus();
+        try
+        {
+            const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
+            if (File.Exists(logPath) && _statusBanner != null)
+            {
+                var errLine = File.ReadLines(logPath).LastOrDefault(l => l.StartsWith("Error:", StringComparison.Ordinal));
+                if (!string.IsNullOrEmpty(errLine))
+                    _statusBanner.Text = "Last run error: " + errLine;
+            }
+        }
+        catch { }
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
