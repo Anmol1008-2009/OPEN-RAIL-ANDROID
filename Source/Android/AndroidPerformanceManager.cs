@@ -81,7 +81,7 @@ public sealed class AndroidPerformanceManager : IDisposable
         LatestFrameMs = smoothedFrameMs;
 
         // ADPF dynamic thermal render scaling (when FSR keeps native backbuffer decoupled from RenderSurface)
-        long nowTicks = Environment.TickCount64;
+        long nowTicks = global::System.Environment.TickCount64;
         if (nowTicks - _lastThermalCheckTick >= 2000 && OperatingSystem.IsAndroidVersionAtLeast(29) && _powerManager != null && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
         {
             _lastThermalCheckTick = nowTicks;
