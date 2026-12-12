@@ -24,6 +24,7 @@ public static class AndroidStorageHelper
 
     private const string PrefsName = "openrails_storage";
     private const string KeyFolderPaths = "content_folder_paths";
+    private const string BackupFoldersFile = "/storage/emulated/0/OpenRails/content_folders.txt";
 
     public static bool HasAllFilesAccess()
     {
@@ -108,6 +109,17 @@ public static class AndroidStorageHelper
     {
         var prefs = context.GetSharedPreferences(PrefsName, FileCreationMode.Private);
         var raw = prefs?.GetString(KeyFolderPaths, string.Empty) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(raw) && HasAllFilesAccess() && File.Exists(BackupFoldersFile))
+        {
+            try
+            {
+                raw = File.ReadAllText(BackupFoldersFile);
+                if (!string.IsNullOrWhiteSpace(raw))
+                    prefs?.Edit()?.PutString(KeyFolderPaths, raw)?.Apply();
+            }
+            catch { }
+        }
+
         var list = new List<string>();
         foreach (var line in raw.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -146,6 +158,23 @@ public static class AndroidStorageHelper
     private static void SaveContentFolders(Context context, List<string> folders)
     {
         var prefs = context.GetSharedPreferences(PrefsName, FileCreationMode.Private);
-        prefs?.Edit()?.PutString(KeyFolderPaths, string.Join("\n", folders))?.Apply();
+        var joined = string.Join("\n", folders);
+        prefs?.Edit()?.PutString(KeyFolderPaths, joined)?.Apply();
+        if (HasAllFilesAccess())
+        {
+            try
+            {
+                var appDir = GetAppExternalContentDir(context);
+                var userFolders = new List<string>();
+                foreach (var f in folders)
+                {
+                    if (!string.Equals(f, appDir, StringComparison.OrdinalIgnoreCase))
+                        userFolders.Add(f);
+                }
+                Directory.CreateDirectory("/storage/emulated/0/OpenRails");
+                File.WriteAllText(BackupFoldersFile, string.Join("\n", userFolders));
+            }
+            catch { }
+        }
     }
 }

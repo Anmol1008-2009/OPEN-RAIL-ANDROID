@@ -33,7 +33,11 @@ namespace ORTS.Settings
 
         static UserSettings()
         {
+#if ANDROID
+            UserDataFolder = SettingsBase.GetAndroidWritableDataDir();
+#else
             UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ApplicationInfo.ProductName);
+#endif
             // TODO: If using INI file, move these to application directory as well.
             if (!Directory.Exists(UserDataFolder)) Directory.CreateDirectory(UserDataFolder);
             DeletedSaveFolder = Path.Combine(UserDataFolder, "Deleted Saves");

@@ -45,10 +45,9 @@ namespace ORTS.Common
             else
                 SettingsFilePath = null;
 #elif ANDROID
-            // Store OpenRails.ini inside the writable app data directory rather than AppContext.BaseDirectory.
+            // Store OpenRails.ini in /storage/emulated/0/OpenRails when writable so config survives APK reinstalls; fall back to app data otherwise.
             RegistryKey = null;
-            var userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ApplicationInfo.ProductName);
-            SettingsFilePath = Path.Combine(userDataDir, DefaultSettingsFileName);
+            SettingsFilePath = Path.Combine(GetAndroidWritableDataDir(), DefaultSettingsFileName);
 #else
             // No registry available; always use the INI file (created on first write if it doesn't exist yet).
             RegistryKey = null;
@@ -185,6 +184,26 @@ namespace ORTS.Common
             var fullPath = String.IsNullOrEmpty(filePath) ? null : (Path.IsPathRooted(filePath) ? filePath : Path.Combine(ApplicationInfo.ProcessDirectory, filePath));
             SettingStore = SettingsStore.GetSettingStore(fullPath, registryKey, section);
         }
+
+#if ANDROID
+        public static string GetAndroidWritableDataDir()
+        {
+            const string sharedDir = "/storage/emulated/0/OpenRails";
+            try
+            {
+                if (Directory.Exists("/storage/emulated/0"))
+                {
+                    Directory.CreateDirectory(sharedDir);
+                    string probe = Path.Combine(sharedDir, ".write_test");
+                    using (var fs = File.Create(probe)) { }
+                    File.Delete(probe);
+                    return sharedDir;
+                }
+            }
+            catch { }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ApplicationInfo.ProductName);
+        }
+#endif
 
         /// <summary>
         /// Load settings from the options
