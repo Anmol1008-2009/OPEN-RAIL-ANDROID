@@ -42,6 +42,8 @@ namespace Orts.Viewer3D.Popups
         // THREAD SAFETY:
         //   All accesses must be done in local variables. No modifications to the objects are allowed except by
         //   assignment of a new instance (possibly cloned and then modified).
+        public static float AndroidGuiScale { get; set; } = 1.6f;
+
         Dictionary<string, WindowTextFont> Fonts = new Dictionary<string, WindowTextFont>();
 
         /// <summary>
@@ -61,6 +63,8 @@ namespace Orts.Viewer3D.Popups
         {
 #if WINDOWS
             return GetExact(fontFamily, sizeInPt * System.Drawing.Graphics.FromHwnd(IntPtr.Zero).DpiY / 96, style);
+#elif ANDROID
+            return GetExact(fontFamily, sizeInPt * AndroidGuiScale, style);
 #else
             return GetExact(fontFamily, sizeInPt, style);
 #endif
@@ -102,6 +106,8 @@ namespace Orts.Viewer3D.Popups
         {
 #if WINDOWS
             return GetExact(fontFamily, sizeInPt * System.Drawing.Graphics.FromHwnd(IntPtr.Zero).DpiY / 96, style, outlineSize);
+#elif ANDROID
+            return GetExact(fontFamily, sizeInPt * AndroidGuiScale, style, outlineSize);
 #else
             return GetExact(fontFamily, sizeInPt, style, outlineSize);
 #endif

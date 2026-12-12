@@ -7,6 +7,7 @@ using Android.OS;
 using Android.Util;
 using Android.Views;
 using Microsoft.Xna.Framework;
+using Orts.Viewer3D.Popups;
 using Orts.Viewer3D.Processes;
 using ORTS.Settings;
 
@@ -44,8 +45,24 @@ public class MainActivity : AndroidGameActivity
             {
                 string path = Intent?.GetStringExtra("path") ?? string.Empty;
                 string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
+                string timeOfDay = Intent?.GetStringExtra("timeOfDay") ?? "12:00";
+                string season = Intent?.GetStringExtra("season") ?? "1";
+                string weather = Intent?.GetStringExtra("weather") ?? "0";
                 int viewingDistance = Intent?.GetIntExtra("viewingDistance", 2000) ?? 2000;
                 bool shadows = Intent?.GetBooleanExtra("shadows", false) ?? false;
+                bool shadowAllShapes = Intent?.GetBooleanExtra("shadowAllShapes", false) ?? false;
+                bool distantMountains = Intent?.GetBooleanExtra("distantMountains", false) ?? false;
+                int worldObjectDensity = Intent?.GetIntExtra("worldObjectDensity", 100) ?? 100;
+                int soundVolume = Intent?.GetIntExtra("soundVolume", 100) ?? 100;
+                bool advancedAdhesion = Intent?.GetBooleanExtra("advancedAdhesion", true) ?? true;
+                bool alerter = Intent?.GetBooleanExtra("alerter", false) ?? false;
+                bool simpleControls = Intent?.GetBooleanExtra("simpleControls", false) ?? false;
+                int suppressConfirmations = Intent?.GetIntExtra("suppressConfirmations", 0) ?? 0;
+                bool windowGlass = Intent?.GetBooleanExtra("windowGlass", true) ?? true;
+                string units = Intent?.GetStringExtra("units") ?? "Player";
+                float guiScale = Intent?.GetFloatExtra("guiScale", 1.6f) ?? 1.6f;
+
+                WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
 
                 var args = new[]
                 {
@@ -53,15 +70,25 @@ public class MainActivity : AndroidGameActivity
                     "-explorer",
                     path,
                     consist,
-                    "12:00",
-                    "1", // Summer
-                    "0"  // Clear
+                    timeOfDay,
+                    season,
+                    weather
                 };
 
                 var settings = new UserSettings(Array.Empty<string>())
                 {
                     ViewingDistance = viewingDistance,
                     DynamicShadows = shadows,
+                    ShadowAllShapes = shadowAllShapes,
+                    DistantMountains = distantMountains,
+                    WorldObjectDensity = worldObjectDensity,
+                    SoundVolumePercent = soundVolume,
+                    UseAdvancedAdhesion = advancedAdhesion,
+                    Alerter = alerter,
+                    SimpleControlPhysics = simpleControls,
+                    SuppressConfirmations = suppressConfirmations,
+                    WindowGlass = windowGlass,
+                    Units = units,
                     FullScreen = true
                 };
 
@@ -69,7 +96,7 @@ public class MainActivity : AndroidGameActivity
                 orGame.AndroidGameExiting += () => RunOnUiThread(() => Finish());
                 orGame.PushState(new GameStateRunActivity(args));
                 _game = orGame;
-                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");
+                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}, guiScale={guiScale}");
             }
             else
             {
@@ -87,9 +114,11 @@ public class MainActivity : AndroidGameActivity
         {
             if (mode == "runactivity")
             {
+                float overlayScale = Intent?.GetFloatExtra("overlayScale", 1.0f) ?? 1.0f;
+                int overlayOpacity = Intent?.GetIntExtra("overlayOpacity", 80) ?? 80;
                 var container = new global::Android.Widget.FrameLayout(this);
                 container.AddView(_view);
-                container.AddView(new TouchControlsOverlay(this));
+                container.AddView(new TouchControlsOverlay(this, overlayScale, overlayOpacity));
                 SetContentView(container);
             }
             else

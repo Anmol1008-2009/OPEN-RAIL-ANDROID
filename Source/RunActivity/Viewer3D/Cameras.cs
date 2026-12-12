@@ -1466,7 +1466,7 @@ namespace Orts.Viewer3D
             {
                 // Orbit around the locomotive in exterior view (Alt+Arrow behavior)
                 PanUp(GetMouseDelta(UserInput.TouchDragY) * 0.6f);
-                PanRight(-GetMouseDelta(UserInput.TouchDragX) * 0.6f);
+                PanRight(GetMouseDelta(UserInput.TouchDragX) * 0.6f);
             }
             if (UserInput.IsMouseRightButtonPressed)
             {

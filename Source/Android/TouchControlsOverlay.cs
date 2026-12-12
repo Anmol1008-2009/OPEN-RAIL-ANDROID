@@ -36,9 +36,16 @@ public sealed class TouchControlsOverlay : FrameLayout
     private readonly List<Button> _shiftButtons = new();
     private readonly List<Button> _ctrlButtons = new();
     private readonly List<Button> _altButtons = new();
+    private readonly float _uiScale;
+    private readonly int _btnAlpha;
+    private readonly int _panelAlpha;
 
-    public TouchControlsOverlay(Context context) : base(context)
+    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80) : base(context)
     {
+        _uiScale = Math.Clamp(uiScale, 0.7f, 1.45f);
+        int op = Math.Clamp(opacityPercent, 35, 100);
+        _btnAlpha = (int)Math.Round(op * 2.35);
+        _panelAlpha = (int)Math.Round(op * 2.0);
         _hudLayer = new FrameLayout(context)
         {
             LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
@@ -122,13 +129,14 @@ public sealed class TouchControlsOverlay : FrameLayout
         _systemsDrawer.AddView(elecRow);
 
         var auxRow = CreateRow(context);
-        AddHoldButton(context, auxRow, "HEAD +", UserCommand.ControlHeadlightIncrease, "#B45309", 62, 36);
-        AddHoldButton(context, auxRow, "HEAD -", UserCommand.ControlHeadlightDecrease, "#334155", 62, 36);
-        AddHoldButton(context, auxRow, "WIPER", UserCommand.ControlWiper, "#334155", 58, 36);
-        AddHoldButton(context, auxRow, "SAND", UserCommand.ControlSanderToggle, "#334155", 56, 36);
-        AddHoldButton(context, auxRow, "BELL", UserCommand.ControlBellToggle, "#334155", 54, 36);
-        AddHoldButton(context, auxRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 58, 36);
-        AddHoldButton(context, auxRow, "FREE", UserCommand.CameraFree, "#1E293B", 54, 36);
+        AddHoldButton(context, auxRow, "HEAD +", UserCommand.ControlHeadlightIncrease, "#B45309", 56, 36);
+        AddHoldButton(context, auxRow, "HEAD -", UserCommand.ControlHeadlightDecrease, "#334155", 56, 36);
+        AddHoldButton(context, auxRow, "WIPER", UserCommand.ControlWiper, "#334155", 54, 36);
+        AddHoldButton(context, auxRow, "SAND", UserCommand.ControlSanderToggle, "#334155", 52, 36);
+        AddHoldButton(context, auxRow, "BELL", UserCommand.ControlBellToggle, "#334155", 50, 36);
+        AddHoldButton(context, auxRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 54, 36);
+        AddHoldButton(context, auxRow, "FREE", UserCommand.CameraFree, "#1E293B", 50, 36);
+        AddHoldButton(context, auxRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 62, 36);
         _systemsDrawer.AddView(auxRow);
 
         var drawerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
@@ -380,9 +388,9 @@ public sealed class TouchControlsOverlay : FrameLayout
         int p = Dp(3);
         panel.SetPadding(p, p, p, p);
         var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(175, 11, 16, 26));
+        bg.SetColor(Color.Argb(_panelAlpha, 11, 16, 26));
         bg.SetCornerRadius(Dp(10));
-        bg.SetStroke(Dp(1), Color.Argb(70, 148, 163, 184));
+        bg.SetStroke(Dp(1), Color.Argb(75, 148, 163, 184));
         panel.Background = bg;
         return panel;
     }
@@ -390,20 +398,21 @@ public sealed class TouchControlsOverlay : FrameLayout
     private LinearLayout CreateRow(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
     private LinearLayout CreateCol(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Vertical };
 
-    private Button CreateGlassButton(Context ctx, string label, string hexColor, int widthDp, int heightDp, int alpha = 205)
+    private Button CreateGlassButton(Context ctx, string label, string hexColor, int widthDp, int heightDp, int alpha = -1)
     {
+        int effectiveAlpha = alpha >= 0 ? alpha : _btnAlpha;
         var btn = new Button(ctx)
         {
             Text = label,
-            TextSize = 10f
+            TextSize = 10f * _uiScale
         };
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         btn.SetTextColor(Color.White);
         btn.SetAllCaps(false);
         btn.SetPadding(Dp(1), Dp(1), Dp(1), Dp(1));
-        UpdateButtonBg(btn, hexColor, alpha);
+        UpdateButtonBg(btn, hexColor, effectiveAlpha);
 
-        var lp = new LinearLayout.LayoutParams(Dp(widthDp), Dp(heightDp));
+        var lp = new LinearLayout.LayoutParams(Dp((int)Math.Round(widthDp * _uiScale)), Dp((int)Math.Round(heightDp * _uiScale)));
         int gap = Dp(2);
         lp.SetMargins(gap, gap, gap, gap);
         btn.LayoutParameters = lp;
