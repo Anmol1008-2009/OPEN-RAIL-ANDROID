@@ -429,6 +429,7 @@ public sealed class TouchControlsOverlay : FrameLayout
             if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
             {
                 UserInput.SetTouchCommand(command, true);
+                UserInput.PulseTouchCommand(command);
                 btn.Alpha = 0.6f;
             }
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
@@ -451,6 +452,7 @@ public sealed class TouchControlsOverlay : FrameLayout
             if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
             {
                 UserInput.SetVirtualKey(key, true);
+                UserInput.PulseVirtualKey(key);
                 btn.Alpha = 0.55f;
             }
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)

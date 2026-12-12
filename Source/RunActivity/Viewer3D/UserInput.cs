@@ -33,6 +33,9 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework.Input;
+#if ANDROID
+using Microsoft.Xna.Framework.Input.Touch;
+#endif
 using Orts.Viewer3D.WebServices.SwitchPanel;
 using ORTS.Common.Input;
 using ORTS.Settings;
@@ -63,6 +66,13 @@ namespace Orts.Viewer3D
         static HashSet<UserCommand> LastTouchDown = new HashSet<UserCommand>();
         static readonly HashSet<Keys> PendingVirtualKeysDown = new HashSet<Keys>();
         static readonly HashSet<Keys> PendingVirtualKeyPulses = new HashSet<Keys>();
+
+        public static bool IsTouchDragging { get; private set; }
+        public static int TouchDragX { get; private set; }
+        public static int TouchDragY { get; private set; }
+        static int ActiveTouchId = -1;
+        static float LastTouchX;
+        static float LastTouchY;
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
         {
@@ -153,6 +163,48 @@ namespace Orts.Viewer3D
                     pressedKeys = new Keys[merged.Count];
                     merged.CopyTo(pressedKeys);
                 }
+            }
+
+            IsTouchDragging = false;
+            TouchDragX = 0;
+            TouchDragY = 0;
+            if (game.IsActive)
+            {
+                var touches = TouchPanel.GetState();
+                if (touches.Count == 1)
+                {
+                    var t = touches[0];
+                    if (t.State == TouchLocationState.Pressed)
+                    {
+                        ActiveTouchId = t.Id;
+                        LastTouchX = t.Position.X;
+                        LastTouchY = t.Position.Y;
+                    }
+                    else if (t.State == TouchLocationState.Moved)
+                    {
+                        if (ActiveTouchId == t.Id)
+                        {
+                            TouchDragX = (int)Math.Round(t.Position.X - LastTouchX);
+                            TouchDragY = (int)Math.Round(t.Position.Y - LastTouchY);
+                            IsTouchDragging = TouchDragX != 0 || TouchDragY != 0;
+                        }
+                        ActiveTouchId = t.Id;
+                        LastTouchX = t.Position.X;
+                        LastTouchY = t.Position.Y;
+                    }
+                    else
+                    {
+                        ActiveTouchId = -1;
+                    }
+                }
+                else
+                {
+                    ActiveTouchId = -1;
+                }
+            }
+            else
+            {
+                ActiveTouchId = -1;
             }
 #endif
             KeyboardState = game.IsActive ? new KeyboardState(pressedKeys) : new KeyboardState();

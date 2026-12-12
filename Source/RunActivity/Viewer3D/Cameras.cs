@@ -479,6 +479,13 @@ namespace Orts.Viewer3D
                 RotationXRadians += GetMouseDelta(UserInput.MouseMoveY);
                 RotationYRadians += GetMouseDelta(UserInput.MouseMoveX);
             }
+#if ANDROID
+            else if (UserInput.IsTouchDragging)
+            {
+                RotationXRadians += GetMouseDelta(UserInput.TouchDragY);
+                RotationYRadians += GetMouseDelta(UserInput.TouchDragX);
+            }
+#endif
             // Support for replaying mouse movements
             if (UserInput.IsMouseRightButtonPressed)
             {
