@@ -250,11 +250,12 @@ namespace Orts.Viewer3D.Popups
 				var xnaWorld = window.XNAWorld;
 
                 var oldTargets = graphicsDevice.GetRenderTargets();
-                if (Viewer.Settings.WindowGlass)
+                bool useGlass = Viewer.Settings.WindowGlass && oldTargets.Length > 0 && oldTargets[0].RenderTarget is RenderTarget2D;
+                if (useGlass)
                 {
                     graphicsDevice.SetRenderTarget(Screen);
                     graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                    PopupWindowMaterial.SetState(graphicsDevice, oldTargets[0].RenderTarget as RenderTarget2D);
+                    PopupWindowMaterial.SetState(graphicsDevice, (RenderTarget2D)oldTargets[0].RenderTarget);
                 }
                 else
                 {
@@ -265,7 +266,7 @@ namespace Orts.Viewer3D.Popups
                 SpriteBatch.Begin(SpriteSortMode.Immediate, BlendState.NonPremultiplied);
                 window.Draw(SpriteBatch);
                 SpriteBatch.End();
-                if (Viewer.Settings.WindowGlass)
+                if (useGlass)
                 {
                     graphicsDevice.SetRenderTargets(oldTargets);
                     SpriteBatchMaterial.SetState(graphicsDevice, null);
