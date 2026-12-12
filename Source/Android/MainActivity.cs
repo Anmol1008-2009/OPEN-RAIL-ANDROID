@@ -138,6 +138,7 @@ public class MainActivity : AndroidGameActivity
                 string[] args = launchAction switch
                 {
                     "activity" when !string.IsNullOrEmpty(activityPath) => new[] { "-start", "-activity", activityPath },
+                    "exploreactivity" => new[] { "-start", "-exploreactivity", path, consist, timeOfDay, season, weather },
                     "resume" when !string.IsNullOrEmpty(savePath) => new[] { "-resume", savePath },
                     _ => new[] { "-start", "-explorer", path, consist, timeOfDay, season, weather }
                 };
@@ -217,7 +218,7 @@ public class MainActivity : AndroidGameActivity
                 bool showTelemetry = Intent?.GetBooleanExtra("showTelemetry", true) ?? true;
                 var container = new global::Android.Widget.FrameLayout(this);
                 container.AddView(_view);
-                container.AddView(new TouchControlsOverlay(this, overlayScale, overlayOpacity, showTelemetry ? _perfManager : null));
+                container.AddView(new TouchControlsOverlay(this, overlayScale, overlayOpacity, showTelemetry ? _perfManager : null, _game as Orts.Viewer3D.Processes.Game));
                 SetContentView(container);
             }
             else

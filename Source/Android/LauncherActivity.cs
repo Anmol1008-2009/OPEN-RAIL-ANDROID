@@ -516,14 +516,15 @@ public class LauncherActivity : Activity
         {
             foreach (var (b, v) in modeGroup)
                 StyleSegmentChip(b, _driveMode == v, AccentRose);
+            bool explorerOrPlus = _driveMode == 0 || _driveMode == 3;
             if (_routeSelectCard != null) _routeSelectCard.Visibility = _driveMode == 2 ? ViewStates.Gone : ViewStates.Visible;
-            if (_explorerSubPanel != null) _explorerSubPanel.Visibility = _driveMode == 0 ? ViewStates.Visible : ViewStates.Gone;
-            if (_envCard != null) _envCard.Visibility = _driveMode == 0 ? ViewStates.Visible : ViewStates.Gone;
+            if (_explorerSubPanel != null) _explorerSubPanel.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
+            if (_envCard != null) _envCard.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
             if (_activitySubPanel != null) _activitySubPanel.Visibility = _driveMode == 1 ? ViewStates.Visible : ViewStates.Gone;
             if (_resumeSubPanel != null) _resumeSubPanel.Visibility = _driveMode == 2 ? ViewStates.Visible : ViewStates.Gone;
             UpdateHeroBanner();
         }
-        foreach (var (lbl, m) in new[] { ("Explorer", 0), ("Activity (AI)", 1), ("Resume Save", 2) })
+        foreach (var (lbl, m) in new[] { ("Explorer", 0), ("Explore+ AI", 3), ("Activity (AI)", 1), ("Resume Save", 2) })
         {
             var chip = CreateSegmentChip(lbl, AccentRose);
             modeGroup.Add((chip, m));
@@ -1272,10 +1273,10 @@ public class LauncherActivity : Activity
             return;
         }
 
-        if (_heroKicker != null) _heroKicker.Text = "READY TO DRIVE (EXPLORER)";
+        if (_heroKicker != null) _heroKicker.Text = _driveMode == 3 ? "EXPLORE+ IN ACTIVITY (AI & LOOSE CONSISTS)" : "READY TO DRIVE (EXPLORER)";
         _heroTitle.Text = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "No Route Selected";
         string pathName = (pIdx >= 0 && pIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[pIdx]) ?? "—" : "—";
-        string conName = (cIdx >= 0 && cIdx < _consists.Count) ? IOPath.GetFileNameWithoutExtension(_consists[cIdx]) ?? "—" : "—";
+        string conName = (cIdx >= 0 && cIdx < _consists.Count) ? DescribeConsist(_consists[cIdx]) : "—";
         string timeStr = TimeLabels[Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1)];
         string seasonStr = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
         string weatherStr = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
@@ -1650,6 +1651,23 @@ public class LauncherActivity : Activity
         catch { return string.Empty; }
     }
 
+    private static string DescribeConsist(string conPath)
+    {
+        var fallback = IOPath.GetFileNameWithoutExtension(conPath) ?? "—";
+        try
+        {
+            var text = ReadMstsText(conPath);
+            var name = ExtractMstsQuotedValue(text, "Name");
+            if (string.IsNullOrWhiteSpace(name)) name = fallback;
+            int locos = Regex.Matches(text, @"\bEngine\s*\(", RegexOptions.IgnoreCase).Count;
+            int wagons = Regex.Matches(text, @"\bWagon\s*\(", RegexOptions.IgnoreCase).Count;
+            if (locos > 0 || wagons > 0)
+                return $"{name} ({locos}L+{wagons}W)";
+            return name;
+        }
+        catch { return fallback; }
+    }
+
     private static string ExtractMstsQuotedValue(string content, string key)
     {
         if (string.IsNullOrEmpty(content)) return string.Empty;
@@ -1886,7 +1904,7 @@ public class LauncherActivity : Activity
                 return;
             }
 
-            intent.PutExtra("launchAction", "explorer");
+            intent.PutExtra("launchAction", _driveMode == 3 ? "exploreactivity" : "explorer");
             intent.PutExtra("path", _paths[pIdx]);
             intent.PutExtra("consist", _consists[cIdx]);
             intent.PutExtra("timeOfDay", TimeValues[Math.Clamp(_timeIdx, 0, TimeValues.Length - 1)]);

@@ -42,16 +42,19 @@ public sealed class TouchControlsOverlay : FrameLayout
     private readonly int _btnAlpha;
     private readonly int _panelAlpha;
     private readonly AndroidPerformanceManager? _perfManager;
+    private readonly Orts.Viewer3D.Processes.Game? _orGame;
     private readonly TextView? _telemetryPill;
-    private readonly Handler? _telemetryHandler;
+    private readonly TextView? _driverPill;
+    private readonly Handler? _uiTickHandler;
 
-    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80, AndroidPerformanceManager? perfManager = null) : base(context)
+    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80, AndroidPerformanceManager? perfManager = null, Orts.Viewer3D.Processes.Game? orGame = null) : base(context)
     {
         _uiScale = Math.Clamp(uiScale, 0.7f, 1.45f);
         int op = Math.Clamp(opacityPercent, 35, 100);
         _btnAlpha = (int)Math.Round(op * 2.35);
         _panelAlpha = (int)Math.Round(op * 2.0);
         _perfManager = perfManager;
+        _orGame = orGame;
         _hudLayer = new FrameLayout(context)
         {
             LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
@@ -173,6 +176,9 @@ public sealed class TouchControlsOverlay : FrameLayout
         AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#272732", 52, 32);
         AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#272732", 62, 32);
         AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#272732", 56, 32);
+        AddHoldButton(context, navExtraRow, "SIG TAB", UserCommand.GameClearSignalForward, "#B45309", 56, 32);
+        AddHoldButton(context, navExtraRow, "MANUAL", UserCommand.GameSwitchManualMode, "#9A3412", 56, 32);
+        AddHoldButton(context, navExtraRow, "WX CHG", UserCommand.DebugWeatherChange, "#1E3A5F", 52, 32);
         AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#6A1B9A", 58, 32);
         AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#166534", 58, 32);
         AddHoldButton(context, navExtraRow, "CAR -", UserCommand.CameraCarPrevious, "#1E293B", 48, 32);
@@ -241,50 +247,114 @@ public sealed class TouchControlsOverlay : FrameLayout
         kbLp.SetMargins(m, m, m, m);
         AddView(_keyboardOverlay, kbLp);
 
-        // 8. Live Telemetry Pill (FPS | ms | RAM | Thermal) below top-left HUD bar
-        if (_perfManager != null && Looper.MainLooper != null)
+        // 8. Live Telemetry + Live Train Driver Readout Pills below top-left HUD bar
+        if (Looper.MainLooper != null)
         {
-            _telemetryPill = new TextView(context)
+            int topOffsetDp = 46;
+            if (_perfManager != null)
             {
-                Text = "-- FPS",
-                TextSize = 10.5f
-            };
-            _telemetryPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-            _telemetryPill.SetTextColor(Color.ParseColor("#86EFAC"));
-            _telemetryPill.SetPadding(Dp(7), Dp(3), Dp(7), Dp(3));
-            var tBg = new GradientDrawable();
-            tBg.SetColor(Color.Argb(165, 9, 14, 23));
-            tBg.SetCornerRadius(Dp(7));
-            tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
-            _telemetryPill.Background = tBg;
+                _telemetryPill = new TextView(context)
+                {
+                    Text = "-- FPS",
+                    TextSize = 10f
+                };
+                _telemetryPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
+                _telemetryPill.SetTextColor(Color.ParseColor("#86EFAC"));
+                _telemetryPill.SetPadding(Dp(7), Dp(3), Dp(7), Dp(3));
+                var tBg = new GradientDrawable();
+                tBg.SetColor(Color.Argb(165, 9, 14, 23));
+                tBg.SetCornerRadius(Dp(7));
+                tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
+                _telemetryPill.Background = tBg;
 
-            var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
-            telLp.SetMargins(m, Dp(48), m, m);
-            _hudLayer.AddView(_telemetryPill, telLp);
+                var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
+                telLp.SetMargins(m, Dp(topOffsetDp), m, m);
+                _hudLayer.AddView(_telemetryPill, telLp);
+                topOffsetDp += 24;
+            }
 
-            _telemetryHandler = new Handler(Looper.MainLooper);
-            ScheduleTelemetryTick();
+            if (_orGame != null)
+            {
+                _driverPill = new TextView(context)
+                {
+                    Text = "Loading route...",
+                    TextSize = 10.5f
+                };
+                _driverPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
+                _driverPill.SetTextColor(Color.ParseColor("#E2E8F0"));
+                _driverPill.SetPadding(Dp(8), Dp(3), Dp(8), Dp(3));
+                var dBg = new GradientDrawable();
+                dBg.SetColor(Color.Argb(175, 15, 23, 42));
+                dBg.SetCornerRadius(Dp(7));
+                dBg.SetStroke(Dp(1), Color.Argb(80, 250, 45, 72));
+                _driverPill.Background = dBg;
+                _driverPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayTrainDrivingWindow);
+
+                var drvLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
+                drvLp.SetMargins(m, Dp(topOffsetDp), m, m);
+                _hudLayer.AddView(_driverPill, drvLp);
+            }
+
+            if (_telemetryPill != null || _driverPill != null)
+            {
+                _uiTickHandler = new Handler(Looper.MainLooper);
+                ScheduleTelemetryTick();
+            }
         }
     }
 
     private void ScheduleTelemetryTick()
     {
-        if (_telemetryHandler == null || _perfManager == null || _telemetryPill == null)
+        if (_uiTickHandler == null)
             return;
 
-        _telemetryHandler.PostDelayed(() =>
+        _uiTickHandler.PostDelayed(() =>
         {
             if (IsAttachedToWindow)
             {
-                float fps = _perfManager.LatestFps;
-                float ms = _perfManager.LatestFrameMs;
-                long ramMb = AndroidPerformanceManager.GetProcessRamMb();
-                string thermal = _perfManager.GetThermalLabel();
-                _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {ramMb}MB • {thermal}";
-                _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
+                if (_perfManager != null && _telemetryPill != null)
+                {
+                    float fps = _perfManager.LatestFps;
+                    float ms = _perfManager.LatestFrameMs;
+                    long ramMb = AndroidPerformanceManager.GetProcessRamMb();
+                    string thermal = _perfManager.GetThermalLabel();
+                    _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {ramMb}MB • {thermal}";
+                    _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
+                }
+
+                if (_orGame != null && _driverPill != null)
+                {
+                    try
+                    {
+                        var viewer = _orGame.RenderProcess?.Viewer;
+                        var loco = viewer?.PlayerLocomotive;
+                        if (loco != null)
+                        {
+                            bool metric = viewer!.MilepostUnitsMetric;
+                            float factor = metric ? 3.6f : 2.236936f;
+                            string unit = metric ? "km/h" : "mph";
+                            float spd = Math.Abs(loco.SpeedMpS) * factor;
+                            var train = viewer.PlayerTrain;
+                            float lim = train != null && train.AllowedMaxSpeedMpS > 0 && train.AllowedMaxSpeedMpS < 200f
+                                ? train.AllowedMaxSpeedMpS * factor
+                                : 0f;
+                            string rev = loco.Direction == Orts.Common.Direction.Forward ? "FWD"
+                                : loco.Direction == Orts.Common.Direction.Reverse ? "REV" : "N";
+                            float thr = Math.Clamp(loco.ThrottlePercent, 0f, 100f);
+                            float dyn = Math.Clamp(loco.DynamicBrakePercent, 0f, 100f);
+                            string powerStr = dyn > 0.5f ? $"DYN {dyn:F0}%" : $"THR {thr:F0}%";
+                            string limStr = lim > 0f ? $"/{lim:F0}" : "";
+                            string alert = viewer.Simulator.Paused ? " • PAUSED" : (loco.WheelSlip ? " • SLIP!" : "");
+                            _driverPill.Text = $"{spd:F1}{limStr} {unit} • {rev} • {powerStr}{alert}";
+                            _driverPill.SetTextColor(Color.ParseColor(
+                                loco.WheelSlip ? "#FCD34D" : (lim > 0f && spd > lim + 2f ? "#FCA5A5" : "#E2E8F0")));
+                        }
+                    }
+                    catch { }
+                }
                 ScheduleTelemetryTick();
             }
-        }, 500);
+        }, 300);
     }
 
     private void ToggleKeyboard()
