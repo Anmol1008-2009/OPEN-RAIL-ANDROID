@@ -148,45 +148,45 @@ public sealed class TouchControlsOverlay : FrameLayout
         drawerLp.SetMargins(m, Dp(48), m, m);
         _hudLayer.AddView(_systemsDrawer, drawerLp);
 
-        // 5. Bottom-left: Reverser (outer-left) & Throttle Desk (inner-left)
-        var leftDesk = CreateGlassPanel(context, Orientation.Horizontal);
-        var revCol = CreateCol(context);
-        AddHoldButton(context, revCol, "REV F", UserCommand.ControlForwards, "#1D4ED8", 60, 56);
-        AddHoldButton(context, revCol, "REV B", UserCommand.ControlBackwards, "#1E3A8A", 60, 56);
-        leftDesk.AddView(revCol);
+        // 5. Bottom-left: Train-sim ergonomic layout (Compact Reverser pill + Large Throttle stand)
+        var leftDesk = CreateGlassPanel(context, Orientation.Vertical);
+        var revRow = CreateRow(context);
+        AddHoldButton(context, revRow, "REV F", UserCommand.ControlForwards, "#1D4ED8", 38, 26);
+        AddHoldButton(context, revRow, "REV B", UserCommand.ControlBackwards, "#1E3A8A", 38, 26);
+        leftDesk.AddView(revRow);
 
         var thrCol = CreateCol(context);
-        AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#166534", 72, 42);
-        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 72, 30);
-        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 72, 42);
+        AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#166534", 78, 50);
+        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 78, 26);
+        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 78, 50);
         leftDesk.AddView(thrCol);
 
         var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
         blLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(leftDesk, blLp);
 
-        // 6. Bottom-right: Horn/Emergency (inner) & Dynamic / Engine / Train Brakes (outer-right)
+        // 6. Bottom-right: Secondary controls (Horn/Emer, Dyn, Eng) + Large Primary Train Brake stand
         var rightDesk = CreateGlassPanel(context, Orientation.Horizontal);
         var hornCol = CreateCol(context);
-        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 56, 58);
-        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#DC2626", 56, 54);
+        AddHoldButton(context, hornCol, "HORN", UserCommand.ControlHorn, "#D97706", 50, 52);
+        AddHoldButton(context, hornCol, "EMER", UserCommand.ControlEmergencyPushButton, "#B91C1C", 50, 32);
         rightDesk.AddView(hornCol);
 
         var dynCol = CreateCol(context);
-        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 54, 56);
-        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 54, 56);
+        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 46, 42);
+        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 46, 42);
         rightDesk.AddView(dynCol);
 
         var engCol = CreateCol(context);
-        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 54, 42);
-        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 54, 30);
-        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 54, 42);
+        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 48, 36);
+        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 48, 26);
+        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 48, 36);
         rightDesk.AddView(engCol);
 
         var trnCol = CreateCol(context);
-        AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#B91C1C", 60, 42);
-        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 60, 30);
-        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 60, 42);
+        AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#B91C1C", 70, 50);
+        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 70, 26);
+        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 70, 50);
         rightDesk.AddView(trnCol);
 
         var brLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Right);

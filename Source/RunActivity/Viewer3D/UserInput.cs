@@ -68,12 +68,14 @@ namespace Orts.Viewer3D
         static readonly HashSet<Keys> PendingVirtualKeyPulses = new HashSet<Keys>();
 
         public static bool IsTouchDragging { get; private set; }
-        public static int TouchDragX { get; private set; }
-        public static int TouchDragY { get; private set; }
+        public static float TouchDragX { get; private set; }
+        public static float TouchDragY { get; private set; }
         public static float TouchPinchDelta { get; private set; }
         static int ActiveTouchId = -1;
         static float LastTouchX;
         static float LastTouchY;
+        static float SmoothDragX;
+        static float SmoothDragY;
         static float LastPinchDistance = -1f;
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
@@ -168,8 +170,8 @@ namespace Orts.Viewer3D
             }
 
             IsTouchDragging = false;
-            TouchDragX = 0;
-            TouchDragY = 0;
+            TouchDragX = 0f;
+            TouchDragY = 0f;
             TouchPinchDelta = 0f;
             if (game.IsActive)
             {
@@ -183,27 +185,45 @@ namespace Orts.Viewer3D
                         ActiveTouchId = t.Id;
                         LastTouchX = t.Position.X;
                         LastTouchY = t.Position.Y;
+                        SmoothDragX = 0f;
+                        SmoothDragY = 0f;
                     }
                     else if (t.State == TouchLocationState.Moved)
                     {
+                        float rawDx = 0f;
+                        float rawDy = 0f;
                         if (ActiveTouchId == t.Id)
                         {
-                            TouchDragX = (int)Math.Round(t.Position.X - LastTouchX);
-                            TouchDragY = (int)Math.Round(t.Position.Y - LastTouchY);
-                            IsTouchDragging = TouchDragX != 0 || TouchDragY != 0;
+                            rawDx = Math.Clamp(t.Position.X - LastTouchX, -60f, 60f);
+                            rawDy = Math.Clamp(t.Position.Y - LastTouchY, -60f, 60f);
+                            if (Math.Abs(rawDx) < 1.2f) rawDx = 0f;
+                            if (Math.Abs(rawDy) < 1.2f) rawDy = 0f;
                         }
                         ActiveTouchId = t.Id;
                         LastTouchX = t.Position.X;
                         LastTouchY = t.Position.Y;
+
+                        SmoothDragX = SmoothDragX * 0.6f + rawDx * 0.4f;
+                        SmoothDragY = SmoothDragY * 0.6f + rawDy * 0.4f;
+                        if (Math.Abs(SmoothDragX) > 0.15f || Math.Abs(SmoothDragY) > 0.15f)
+                        {
+                            TouchDragX = SmoothDragX;
+                            TouchDragY = SmoothDragY;
+                            IsTouchDragging = true;
+                        }
                     }
                     else
                     {
                         ActiveTouchId = -1;
+                        SmoothDragX = 0f;
+                        SmoothDragY = 0f;
                     }
                 }
                 else if (touches.Count == 2)
                 {
                     ActiveTouchId = -1;
+                    SmoothDragX = 0f;
+                    SmoothDragY = 0f;
                     var t0 = touches[0];
                     var t1 = touches[1];
                     float dx = t0.Position.X - t1.Position.X;
@@ -216,12 +236,16 @@ namespace Orts.Viewer3D
                 else
                 {
                     ActiveTouchId = -1;
+                    SmoothDragX = 0f;
+                    SmoothDragY = 0f;
                     LastPinchDistance = -1f;
                 }
             }
             else
             {
                 ActiveTouchId = -1;
+                SmoothDragX = 0f;
+                SmoothDragY = 0f;
                 LastPinchDistance = -1f;
             }
 #endif

@@ -482,8 +482,8 @@ namespace Orts.Viewer3D
 #if ANDROID
             else if (UserInput.IsTouchDragging)
             {
-                RotationXRadians += GetMouseDelta(UserInput.TouchDragY);
-                RotationYRadians += GetMouseDelta(UserInput.TouchDragX);
+                RotationXRadians += UserInput.TouchDragY * 0.0025f;
+                RotationYRadians += UserInput.TouchDragX * 0.0025f;
             }
 #endif
             // Support for replaying mouse movements
@@ -1464,9 +1464,9 @@ namespace Orts.Viewer3D
             }
             else if (UserInput.IsTouchDragging)
             {
-                // Orbit around the locomotive in exterior view (Alt+Arrow behavior)
-                PanUp(GetMouseDelta(UserInput.TouchDragY) * 0.6f);
-                PanRight(GetMouseDelta(UserInput.TouchDragX) * 0.6f);
+                // Smooth, damped orbit around the locomotive in exterior view
+                PanUp(UserInput.TouchDragY * 0.0022f);
+                PanRight(UserInput.TouchDragX * 0.0025f);
             }
             if (UserInput.IsMouseRightButtonPressed)
             {
