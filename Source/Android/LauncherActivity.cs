@@ -15,6 +15,8 @@ using Android.OS;
 using Android.Util;
 using Android.Views;
 using Android.Widget;
+using Orts.Formats.Msts;
+using Orts.Formats.OR;
 using ORTS.Common;
 using ORTS.Settings;
 
@@ -55,13 +57,21 @@ public class LauncherActivity : Activity
     private Spinner? _consistSpinner;
     private Spinner? _pathSpinner;
     private Spinner? _activitySpinner;
+    private Spinner? _timetableSetSpinner;
+    private Spinner? _timetableSpinner;
+    private Spinner? _timetableTrainSpinner;
+    private Spinner? _daySpinner;
+    private Spinner? _ttWeatherFileSpinner;
     private Spinner? _saveSpinner;
     private TextView? _activityBriefingView;
+    private TextView? _timetableBriefingView;
     private LinearLayout? _routeSelectCard;
     private LinearLayout? _explorerSubPanel;
     private LinearLayout? _activitySubPanel;
+    private LinearLayout? _timetableSubPanel;
     private LinearLayout? _resumeSubPanel;
     private LinearLayout? _envCard;
+    private LinearLayout? _timeCol;
     private Spinner? _timeSpinner;
     private Spinner? _seasonSpinner;
     private Spinner? _weatherSpinner;
@@ -81,9 +91,17 @@ public class LauncherActivity : Activity
     private readonly List<string> _consists = new();
     private readonly List<string> _paths = new();
     private readonly List<ActivityEntry> _activities = new();
+    private readonly List<TimetableSetEntry> _timetableSets = new();
+    private readonly List<TimetableFileLite> _timetables = new();
+    private readonly List<TimetableFileLite.TrainInformation> _timetableTrains = new();
+    private readonly List<string> _ttWeatherFiles = new();
     private readonly List<SaveEntry> _saves = new();
 
-    private int _driveMode = 0; // 0 = Explorer, 1 = Activity, 2 = Resume Save
+    private int _driveMode = 0; // 0 = Explorer, 1 = Activity, 2 = Resume Save, 3 = Explore+ AI, 4 = Timetable
+    private int _dayIdx = 0;
+    private string _lastRouteDir = string.Empty;
+    private string _lastPathFile = string.Empty;
+    private string _lastConsistFile = string.Empty;
 
     // Persisted settings
     private int _viewingDistance = 2000;
@@ -151,6 +169,7 @@ public class LauncherActivity : Activity
     private int _weatherIdx = 0;
     private int _unitsIdx = 0;
 
+    private static readonly string[] DayLabels = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
     private static readonly string[] TimeValues = { "06:30", "12:00", "18:30", "22:00" };
     private static readonly string[] TimeLabels = { "06:30 Dawn", "12:00 Noon", "18:30 Sunset", "22:00 Night" };
     private static readonly string[] SeasonLabels = { "Spring", "Summer", "Autumn", "Winter" };
@@ -160,6 +179,7 @@ public class LauncherActivity : Activity
 
     private record RouteEntry(string Name, string RouteDir);
     private record ActivityEntry(string Name, string ActFile, string Briefing);
+    private record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
     private record SaveEntry(string Label, string SaveFile);
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -270,6 +290,10 @@ public class LauncherActivity : Activity
         _dataLogger = p.GetBoolean("dataLogger", false);
         _simpleControls = p.GetBoolean("simpleControls", false);
         _driveMode = p.GetInt("driveMode", 0);
+        _dayIdx = p.GetInt("dayIdx", 0);
+        _lastRouteDir = p.GetString("lastRouteDir", string.Empty) ?? string.Empty;
+        _lastPathFile = p.GetString("lastPathFile", string.Empty) ?? string.Empty;
+        _lastConsistFile = p.GetString("lastConsistFile", string.Empty) ?? string.Empty;
         _renderScale = p.GetFloat("renderScale", 0.75f);
         _upscaleMode = p.GetInt("upscaleMode", 2);
         _fsrSharpness = p.GetFloat("fsrSharpness", 0.75f);
@@ -340,6 +364,13 @@ public class LauncherActivity : Activity
         e.PutBoolean("dataLogger", _dataLogger);
         e.PutBoolean("simpleControls", _simpleControls);
         e.PutInt("driveMode", _driveMode);
+        e.PutInt("dayIdx", _dayIdx);
+        int rIdx = _routeSpinner?.SelectedItemPosition ?? -1;
+        if (rIdx >= 0 && rIdx < _routes.Count) e.PutString("lastRouteDir", _routes[rIdx].RouteDir);
+        int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
+        if (pIdx >= 0 && pIdx < _paths.Count) e.PutString("lastPathFile", _paths[pIdx]);
+        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
+        if (cIdx >= 0 && cIdx < _consists.Count) e.PutString("lastConsistFile", _consists[cIdx]);
         e.PutFloat("renderScale", _renderScale);
         e.PutInt("upscaleMode", _upscaleMode);
         e.PutFloat("fsrSharpness", _fsrSharpness);
@@ -510,6 +541,7 @@ public class LauncherActivity : Activity
         // Drive Mode + Route / Activity / Resume Card
         var routeCard = CreateGlassCard(drivePanel, "DRIVE MODE & CONTENT");
 
+        var modeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var modeTrack = CreateSegmentedTrack();
         var modeGroup = new List<(Button Btn, int Val)>();
         void RefreshDriveModeUi()
@@ -517,14 +549,17 @@ public class LauncherActivity : Activity
             foreach (var (b, v) in modeGroup)
                 StyleSegmentChip(b, _driveMode == v, AccentRose);
             bool explorerOrPlus = _driveMode == 0 || _driveMode == 3;
+            bool needsEnv = explorerOrPlus || _driveMode == 4;
             if (_routeSelectCard != null) _routeSelectCard.Visibility = _driveMode == 2 ? ViewStates.Gone : ViewStates.Visible;
             if (_explorerSubPanel != null) _explorerSubPanel.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
-            if (_envCard != null) _envCard.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
             if (_activitySubPanel != null) _activitySubPanel.Visibility = _driveMode == 1 ? ViewStates.Visible : ViewStates.Gone;
+            if (_timetableSubPanel != null) _timetableSubPanel.Visibility = _driveMode == 4 ? ViewStates.Visible : ViewStates.Gone;
             if (_resumeSubPanel != null) _resumeSubPanel.Visibility = _driveMode == 2 ? ViewStates.Visible : ViewStates.Gone;
+            if (_envCard != null) _envCard.Visibility = needsEnv ? ViewStates.Visible : ViewStates.Gone;
+            if (_timeCol != null) _timeCol.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
             UpdateHeroBanner();
         }
-        foreach (var (lbl, m) in new[] { ("Explorer", 0), ("Explore+ AI", 3), ("Activity (AI)", 1), ("Resume Save", 2) })
+        foreach (var (lbl, m) in new[] { ("Explorer", 0), ("Explore+ AI", 3), ("Activity", 1), ("Timetable", 4), ("Resume", 2) })
         {
             var chip = CreateSegmentChip(lbl, AccentRose);
             modeGroup.Add((chip, m));
@@ -535,7 +570,8 @@ public class LauncherActivity : Activity
             };
             modeTrack.AddView(chip);
         }
-        routeCard.AddView(modeTrack);
+        modeScroll.AddView(modeTrack);
+        routeCard.AddView(modeScroll);
 
         _routeSelectCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
         AddLabel(_routeSelectCard, "Route", TextSecondary, 11.5f);
@@ -573,6 +609,53 @@ public class LauncherActivity : Activity
         _activityBriefingView = AddLabel(_activitySubPanel, "Select an activity to view briefing.", TextMuted, 11.5f);
         routeCard.AddView(_activitySubPanel);
 
+        _timetableSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var ttTopRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        ttTopRow.WeightSum = 2f;
+        var ttSetCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        ttSetCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
+        AddLabel(ttSetCol, "Timetable Set (.timetable_or)", TextSecondary, 11.5f);
+        _timetableSetSpinner = CreateFrostedSpinner();
+        _timetableSetSpinner.ItemSelected += (_, _) => RefreshTimetables();
+        ttSetCol.AddView(_timetableSetSpinner);
+        ttTopRow.AddView(ttSetCol);
+
+        var ttCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        ttCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
+        AddLabel(ttCol, "Timetable Sheet", TextSecondary, 11.5f);
+        _timetableSpinner = CreateFrostedSpinner();
+        _timetableSpinner.ItemSelected += (_, _) => RefreshTimetableTrains();
+        ttCol.AddView(_timetableSpinner);
+        ttTopRow.AddView(ttCol);
+        _timetableSubPanel.AddView(ttTopRow);
+
+        var ttBotRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        ttBotRow.WeightSum = 2f;
+        var ttTrCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        ttTrCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
+        AddLabel(ttTrCol, "Player Train Service", TextSecondary, 11.5f);
+        _timetableTrainSpinner = CreateFrostedSpinner();
+        _timetableTrainSpinner.ItemSelected += (_, _) => UpdateTimetableBriefing();
+        ttTrCol.AddView(_timetableTrainSpinner);
+        ttBotRow.AddView(ttTrCol);
+
+        var ttDayCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        ttDayCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
+        AddLabel(ttDayCol, "Day of Week", TextSecondary, 11.5f);
+        _daySpinner = CreateFrostedSpinner();
+        _daySpinner.Adapter = new DarkSpinnerAdapter(this, DayLabels);
+        _daySpinner.SetSelection(Math.Clamp(_dayIdx, 0, DayLabels.Length - 1));
+        _daySpinner.ItemSelected += (_, e) => { _dayIdx = e.Position; UpdateHeroBanner(); };
+        ttDayCol.AddView(_daySpinner);
+        ttBotRow.AddView(ttDayCol);
+        _timetableSubPanel.AddView(ttBotRow);
+
+        AddLabel(_timetableSubPanel, "Timetable Weather File (.weather-or)", TextSecondary, 11.5f);
+        _ttWeatherFileSpinner = CreateFrostedSpinner();
+        _timetableSubPanel.AddView(_ttWeatherFileSpinner);
+        _timetableBriefingView = AddLabel(_timetableSubPanel, "Select a timetable train to view schedule & consist.", TextMuted, 11.5f);
+        routeCard.AddView(_timetableSubPanel);
+
         _resumeSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
         AddLabel(_resumeSubPanel, "Saved Games (.save) — Press SAVE F2 in-game to create", TextSecondary, 11.5f);
         _saveSpinner = CreateFrostedSpinner();
@@ -593,15 +676,15 @@ public class LauncherActivity : Activity
         var envRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         envRow.WeightSum = 3f;
 
-        var tCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        tCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
-        AddLabel(tCol, "Time of Day", TextSecondary, 11.5f);
+        _timeCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _timeCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
+        AddLabel(_timeCol, "Time of Day", TextSecondary, 11.5f);
         _timeSpinner = CreateFrostedSpinner();
         _timeSpinner.Adapter = new DarkSpinnerAdapter(this, TimeLabels);
         _timeSpinner.SetSelection(Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1));
         _timeSpinner.ItemSelected += (_, e) => { _timeIdx = e.Position; UpdateHeroBanner(); };
-        tCol.AddView(_timeSpinner);
-        envRow.AddView(tCol);
+        _timeCol.AddView(_timeSpinner);
+        envRow.AddView(_timeCol);
 
         var sCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
         sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), RightMargin = Dp(6) };
@@ -1273,6 +1356,24 @@ public class LauncherActivity : Activity
             return;
         }
 
+        if (_driveMode == 4)
+        {
+            int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
+            int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
+            int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
+            if (_heroKicker != null) _heroKicker.Text = "TIMETABLE MODE (24H AI SCHEDULE)";
+            string trainTitle = (trIdx >= 0 && trIdx < _timetableTrains.Count)
+                ? $"{_timetableTrains[trIdx].Train} ({_timetableTrains[trIdx].StartTime})"
+                : "No Timetable Service Selected";
+            _heroTitle.Text = trainTitle;
+            string ttName = (ttIdx >= 0 && ttIdx < _timetables.Count) ? (_timetables[ttIdx].Description ?? "Timetable") : "No .timetable_or found";
+            string dayStr = DayLabels[Math.Clamp(_dayIdx, 0, DayLabels.Length - 1)];
+            string ttSeason = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
+            string ttWeather = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
+            _heroSubtitle.Text = $"{ttName}  •  {dayStr}  •  {ttSeason}/{ttWeather}  •  {_graphicsProfile}";
+            return;
+        }
+
         if (_heroKicker != null) _heroKicker.Text = _driveMode == 3 ? "EXPLORE+ IN ACTIVITY (AI & LOOSE CONSISTS)" : "READY TO DRIVE (EXPLORER)";
         _heroTitle.Text = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "No Route Selected";
         string pathName = (pIdx >= 0 && pIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[pIdx]) ?? "—" : "—";
@@ -1721,12 +1822,22 @@ public class LauncherActivity : Activity
         {
             var names = _routes.Count > 0 ? _routes.Select(r => r.Name).ToList() : new List<string> { "(No routes found)" };
             _routeSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+            if (!string.IsNullOrEmpty(_lastRouteDir))
+            {
+                int savedRouteIdx = _routes.FindIndex(r => string.Equals(r.RouteDir, _lastRouteDir, StringComparison.OrdinalIgnoreCase));
+                if (savedRouteIdx >= 0) _routeSpinner.SetSelection(savedRouteIdx);
+            }
         }
 
         if (_consistSpinner != null)
         {
-            var names = _consists.Count > 0 ? _consists.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No consists found)" };
+            var names = _consists.Count > 0 ? _consists.Select(DescribeConsist).ToList() : new List<string> { "(No consists found)" };
             _consistSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
+            if (!string.IsNullOrEmpty(_lastConsistFile))
+            {
+                int savedConIdx = _consists.FindIndex(c => string.Equals(c, _lastConsistFile, StringComparison.OrdinalIgnoreCase));
+                if (savedConIdx >= 0) _consistSpinner.SetSelection(savedConIdx);
+            }
         }
 
         RefreshRoutePaths();
@@ -1738,17 +1849,23 @@ public class LauncherActivity : Activity
     {
         _paths.Clear();
         _activities.Clear();
+        _timetableSets.Clear();
+        _timetables.Clear();
+        _timetableTrains.Clear();
+        _ttWeatherFiles.Clear();
+
         int idx = _routeSpinner?.SelectedItemPosition ?? -1;
         if (idx >= 0 && idx < _routes.Count)
         {
-            var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(_routes[idx].RouteDir, "PATHS"));
+            var routeDir = _routes[idx].RouteDir;
+            var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "PATHS"));
             if (Directory.Exists(pathsDir))
             {
                 foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly).OrderBy(p => p))
                     _paths.Add(pat);
             }
 
-            var actDir = FileSystemCompat.ResolvePath(IOPath.Combine(_routes[idx].RouteDir, "ACTIVITIES"));
+            var actDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "ACTIVITIES"));
             if (Directory.Exists(actDir))
             {
                 foreach (var act in Directory.EnumerateFiles(actDir, "*.act", SearchOption.TopDirectoryOnly).OrderBy(a => a))
@@ -1762,6 +1879,49 @@ public class LauncherActivity : Activity
                         brief = ExtractMstsQuotedValue(text, "Description");
                     _activities.Add(new ActivityEntry(name, act, brief));
                 }
+
+                var orTtDir = FileSystemCompat.ResolvePath(IOPath.Combine(actDir, "OPENRAILS"));
+                if (Directory.Exists(orTtDir))
+                {
+                    foreach (var ttFile in Directory.EnumerateFiles(orTtDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
+                    {
+                        var ext = IOPath.GetExtension(ttFile).ToLowerInvariant();
+                        try
+                        {
+                            if (ext == ".timetable_or" || ext == ".timetable-or")
+                            {
+                                var lite = new TimetableFileLite(ttFile);
+                                if (lite.Trains.Count > 0)
+                                    _timetableSets.Add(new TimetableSetEntry(
+                                        lite.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
+                                        ttFile,
+                                        new List<TimetableFileLite> { lite }));
+                            }
+                            else if (ext == ".timetablelist_or" || ext == ".timetablelist-or")
+                            {
+                                var grp = new TimetableGroupFileLite(ttFile, orTtDir);
+                                if (grp.ORTTInfo.Count > 0)
+                                    _timetableSets.Add(new TimetableSetEntry(
+                                        grp.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
+                                        ttFile,
+                                        grp.ORTTInfo));
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Warn(LogTag, $"Skipping timetable {ttFile}: {ex.Message}");
+                        }
+                    }
+                }
+            }
+
+            var weatherDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "WeatherFiles"));
+            if (Directory.Exists(weatherDir))
+            {
+                foreach (var wf in Directory.EnumerateFiles(weatherDir, "*", SearchOption.TopDirectoryOnly)
+                    .Where(f => IOPath.GetExtension(f).Equals(".weather-or", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f))
+                    _ttWeatherFiles.Add(wf);
             }
         }
 
@@ -1769,6 +1929,11 @@ public class LauncherActivity : Activity
         {
             var names = _paths.Count > 0 ? _paths.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
             _pathSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
+            if (!string.IsNullOrEmpty(_lastPathFile))
+            {
+                int savedPathIdx = _paths.FindIndex(p => string.Equals(p, _lastPathFile, StringComparison.OrdinalIgnoreCase));
+                if (savedPathIdx >= 0) _pathSpinner.SetSelection(savedPathIdx);
+            }
         }
 
         if (_activitySpinner != null)
@@ -1777,7 +1942,80 @@ public class LauncherActivity : Activity
             _activitySpinner.Adapter = new DarkSpinnerAdapter(this, names);
         }
 
+        if (_timetableSetSpinner != null)
+        {
+            var names = _timetableSets.Count > 0 ? _timetableSets.Select(t => t.Description).ToList() : new List<string> { "(No timetables found)" };
+            _timetableSetSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+        }
+
+        if (_ttWeatherFileSpinner != null)
+        {
+            var names = new List<string> { "(Use Season & Weather below)" };
+            names.AddRange(_ttWeatherFiles.Select(f => IOPath.GetFileName(f) ?? f));
+            _ttWeatherFileSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+        }
+
         UpdateActivityBriefing();
+        RefreshTimetables();
+        UpdateHeroBanner();
+    }
+
+    private void RefreshTimetables()
+    {
+        _timetables.Clear();
+        int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
+        if (tsIdx >= 0 && tsIdx < _timetableSets.Count)
+            _timetables.AddRange(_timetableSets[tsIdx].Timetables);
+
+        if (_timetableSpinner != null)
+        {
+            var names = _timetables.Count > 0
+                ? _timetables.Select(t => string.IsNullOrWhiteSpace(t.Description) ? "Timetable" : t.Description).ToList()
+                : new List<string> { "(No timetable sheets)" };
+            _timetableSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+        }
+        RefreshTimetableTrains();
+    }
+
+    private void RefreshTimetableTrains()
+    {
+        _timetableTrains.Clear();
+        int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
+        if (ttIdx >= 0 && ttIdx < _timetables.Count)
+        {
+            var trains = new List<TimetableFileLite.TrainInformation>(_timetables[ttIdx].Trains);
+            trains.Sort();
+            _timetableTrains.AddRange(trains);
+        }
+
+        if (_timetableTrainSpinner != null)
+        {
+            var names = _timetableTrains.Count > 0
+                ? _timetableTrains.Select(tr => string.IsNullOrWhiteSpace(tr.StartTime) ? tr.Train : $"{tr.Train} ({tr.StartTime})").ToList()
+                : new List<string> { "(No trains found)" };
+            _timetableTrainSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+        }
+        UpdateTimetableBriefing();
+    }
+
+    private void UpdateTimetableBriefing()
+    {
+        int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
+        if (_timetableBriefingView != null)
+        {
+            if (trIdx >= 0 && trIdx < _timetableTrains.Count)
+            {
+                var tr = _timetableTrains[trIdx];
+                var info = tr.ToInfo();
+                var cons = string.IsNullOrWhiteSpace(tr.LeadingConsist) ? tr.Consist : tr.LeadingConsist;
+                var extra = string.IsNullOrWhiteSpace(cons) ? "" : $"\nConsist: {cons}";
+                _timetableBriefingView.Text = string.Join("\n", info) + extra;
+            }
+            else
+            {
+                _timetableBriefingView.Text = "No .timetable_or files found in this route's ACTIVITIES/OPENRAILS folder.";
+            }
+        }
         UpdateHeroBanner();
     }
 
@@ -1871,6 +2109,33 @@ public class LauncherActivity : Activity
             }
             intent.PutExtra("launchAction", "activity");
             intent.PutExtra("activityPath", _activities[aIdx].ActFile);
+        }
+        else if (_driveMode == 4)
+        {
+            int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
+            int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
+            int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
+            if (tsIdx < 0 || tsIdx >= _timetableSets.Count || ttIdx < 0 || ttIdx >= _timetables.Count || trIdx < 0 || trIdx >= _timetableTrains.Count)
+            {
+                if (_statusBanner != null)
+                {
+                    _statusBanner.Text = "No timetable train selected. Pick a route with ACTIVITIES/OPENRAILS/*.timetable_or or switch mode.";
+                    _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                }
+                return;
+            }
+            int wfIdx = (_ttWeatherFileSpinner?.SelectedItemPosition ?? 0) - 1;
+            string weatherFile = (wfIdx >= 0 && wfIdx < _ttWeatherFiles.Count) ? _ttWeatherFiles[wfIdx] : string.Empty;
+            string ttDesc = _timetables[ttIdx].Description ?? string.Empty;
+            string trainName = _timetableTrains[trIdx].Train ?? string.Empty;
+
+            intent.PutExtra("launchAction", "timetable");
+            intent.PutExtra("timetableFile", _timetableSets[tsIdx].FilePath);
+            intent.PutExtra("timetableTrain", $"{ttDesc}:{trainName}");
+            intent.PutExtra("day", Math.Clamp(_dayIdx, 0, DayLabels.Length - 1).ToString());
+            intent.PutExtra("season", Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1).ToString());
+            intent.PutExtra("weather", Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1).ToString());
+            intent.PutExtra("weatherFile", weatherFile);
         }
         else if (_driveMode == 2)
         {

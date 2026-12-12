@@ -49,6 +49,10 @@ public class MainActivity : AndroidGameActivity
             {
                 string launchAction = Intent?.GetStringExtra("launchAction") ?? "explorer";
                 string activityPath = Intent?.GetStringExtra("activityPath") ?? string.Empty;
+                string timetableFile = Intent?.GetStringExtra("timetableFile") ?? string.Empty;
+                string timetableTrain = Intent?.GetStringExtra("timetableTrain") ?? string.Empty;
+                string day = Intent?.GetStringExtra("day") ?? "0";
+                string weatherFile = Intent?.GetStringExtra("weatherFile") ?? string.Empty;
                 string savePath = Intent?.GetStringExtra("savePath") ?? string.Empty;
                 string path = Intent?.GetStringExtra("path") ?? string.Empty;
                 string consist = Intent?.GetStringExtra("consist") ?? string.Empty;
@@ -138,6 +142,10 @@ public class MainActivity : AndroidGameActivity
                 string[] args = launchAction switch
                 {
                     "activity" when !string.IsNullOrEmpty(activityPath) => new[] { "-start", "-activity", activityPath },
+                    "timetable" when !string.IsNullOrEmpty(timetableFile) && !string.IsNullOrEmpty(weatherFile) =>
+                        new[] { "-start", "-timetable", timetableFile, timetableTrain, day, season, weather, weatherFile },
+                    "timetable" when !string.IsNullOrEmpty(timetableFile) =>
+                        new[] { "-start", "-timetable", timetableFile, timetableTrain, day, season, weather },
                     "exploreactivity" => new[] { "-start", "-exploreactivity", path, consist, timeOfDay, season, weather },
                     "resume" when !string.IsNullOrEmpty(savePath) => new[] { "-resume", savePath },
                     _ => new[] { "-start", "-explorer", path, consist, timeOfDay, season, weather }
@@ -236,7 +244,11 @@ public class MainActivity : AndroidGameActivity
         try
         {
             UserInput.ClearTouchCommands();
-            (_game as Orts.Viewer3D.Processes.Game)?.Exit();
+            if (_game is Orts.Viewer3D.Processes.Game orGame)
+            {
+                try { orGame.Settings?.Save(); } catch { }
+                orGame.Exit();
+            }
             _game?.Dispose();
         }
         catch { }

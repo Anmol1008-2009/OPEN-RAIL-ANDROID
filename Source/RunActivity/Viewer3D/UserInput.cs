@@ -85,6 +85,9 @@ namespace Orts.Viewer3D
         static int TouchMouseY;
         static bool TouchMouseDown;
         static bool TouchCapturedByPopup;
+        static GamePadState LastGamePadState;
+        static readonly Dictionary<UserCommand, bool> GamePadDown = new Dictionary<UserCommand, bool>();
+        static readonly Dictionary<UserCommand, bool> LastGamePadDown = new Dictionary<UserCommand, bool>();
 
         public static void SetTouchCommand(UserCommand command, bool isDown)
         {
@@ -139,6 +142,9 @@ namespace Orts.Viewer3D
             LastPinchDistance = -1f;
             TouchMouseDown = false;
             TouchCapturedByPopup = false;
+            GamePadDown.Clear();
+            LastGamePadDown.Clear();
+            LastGamePadState = default;
         }
 #endif
 
@@ -320,6 +326,8 @@ namespace Orts.Viewer3D
                 TouchMouseDown = false;
                 TouchCapturedByPopup = false;
             }
+
+            UpdateGamePadInput(game);
 #endif
             KeyboardState = game.IsActive ? new KeyboardState(pressedKeys) : new KeyboardState();
 #if ANDROID
@@ -427,7 +435,8 @@ namespace Orts.Viewer3D
         {
             if (ComposingMessage == true) return false;
 #if ANDROID
-            if (CurrentTouchDown.Contains(command) && !LastTouchDown.Contains(command))
+            if ((CurrentTouchDown.Contains(command) && !LastTouchDown.Contains(command)) ||
+                (IsGamePadDown(command) && !WasGamePadDown(command)))
                 return true;
 #endif
             if (RDState != null && RDState.IsPressed(command))
@@ -441,7 +450,8 @@ namespace Orts.Viewer3D
         {
             if (ComposingMessage == true) return false;
 #if ANDROID
-            if (!CurrentTouchDown.Contains(command) && LastTouchDown.Contains(command))
+            if ((!CurrentTouchDown.Contains(command) && LastTouchDown.Contains(command)) ||
+                (!IsGamePadDown(command) && WasGamePadDown(command)))
                 return true;
 #endif
             if (RDState != null && RDState.IsReleased(command))
@@ -455,7 +465,7 @@ namespace Orts.Viewer3D
         {
             if (ComposingMessage == true) return false;
 #if ANDROID
-            if (CurrentTouchDown.Contains(command))
+            if (CurrentTouchDown.Contains(command) || IsGamePadDown(command))
                 return true;
 #endif
             if (RDState != null && RDState.IsDown(command))
@@ -491,5 +501,54 @@ namespace Orts.Viewer3D
         public static bool IsMouseRightButtonDown { get { return MouseButtonsSwapped ? MouseState.LeftButton == ButtonState.Pressed : MouseState.RightButton == ButtonState.Pressed; } }
         public static bool IsMouseRightButtonPressed { get { return MouseButtonsSwapped ? MouseState.LeftButton == ButtonState.Pressed && LastMouseState.LeftButton == ButtonState.Released : MouseState.RightButton == ButtonState.Pressed && LastMouseState.RightButton == ButtonState.Released; } }
         public static bool IsMouseRightButtonReleased { get { return MouseButtonsSwapped ? MouseState.LeftButton == ButtonState.Released && LastMouseState.LeftButton == ButtonState.Pressed : MouseState.RightButton == ButtonState.Released && LastMouseState.RightButton == ButtonState.Pressed; } }
+
+#if ANDROID
+        static bool IsGamePadDown(UserCommand cmd) => GamePadDown.TryGetValue(cmd, out bool v) && v;
+        static bool WasGamePadDown(UserCommand cmd) => LastGamePadDown.TryGetValue(cmd, out bool v) && v;
+
+        static void UpdateGamePadInput(Game game)
+        {
+            LastGamePadDown.Clear();
+            foreach (var kv in GamePadDown)
+                LastGamePadDown[kv.Key] = kv.Value;
+            GamePadDown.Clear();
+
+            if (!game.IsActive)
+                return;
+
+            try
+            {
+                var gp = GamePad.GetState(Microsoft.Xna.Framework.PlayerIndex.One);
+                LastGamePadState = gp;
+                if (!gp.IsConnected)
+                    return;
+
+                GamePadDown[UserCommand.ControlThrottleIncrease] = gp.ThumbSticks.Left.Y > 0.35f;
+                GamePadDown[UserCommand.ControlThrottleDecrease] = gp.ThumbSticks.Left.Y < -0.35f;
+                GamePadDown[UserCommand.ControlTrainBrakeIncrease] = gp.Triggers.Right > 0.35f;
+                GamePadDown[UserCommand.ControlTrainBrakeDecrease] = gp.Triggers.Left > 0.35f;
+                GamePadDown[UserCommand.ControlForwards] = gp.DPad.Up == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlBackwards] = gp.DPad.Down == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlDynamicBrakeIncrease] = gp.DPad.Right == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlDynamicBrakeDecrease] = gp.DPad.Left == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlHorn] = gp.Buttons.A == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlBellToggle] = gp.Buttons.B == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlHeadlightIncrease] = gp.Buttons.X == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlSanderToggle] = gp.Buttons.Y == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlEngineBrakeDecrease] = gp.Buttons.LeftShoulder == ButtonState.Pressed;
+                GamePadDown[UserCommand.ControlEngineBrakeIncrease] = gp.Buttons.RightShoulder == ButtonState.Pressed;
+                GamePadDown[UserCommand.GamePauseMenu] = gp.Buttons.Start == ButtonState.Pressed;
+                GamePadDown[UserCommand.DisplayTrackMonitorWindow] = gp.Buttons.Back == ButtonState.Pressed;
+
+                if (Math.Abs(gp.ThumbSticks.Right.X) > 0.18f || Math.Abs(gp.ThumbSticks.Right.Y) > 0.18f)
+                {
+                    TouchDragX += gp.ThumbSticks.Right.X * 14f;
+                    TouchDragY -= gp.ThumbSticks.Right.Y * 14f;
+                    IsTouchDragging = true;
+                }
+            }
+            catch { }
+        }
+#endif
     }
 }

@@ -174,16 +174,22 @@ public sealed class TouchControlsOverlay : FrameLayout
         var navExtraRow = CreateRow(context);
         AddHoldButton(context, navExtraRow, "STN F6", UserCommand.DisplayStationLabels, "#272732", 52, 32);
         AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#272732", 52, 32);
+        AddHoldButton(context, navExtraRow, "DPU", UserCommand.DisplayTrainDpuWindow, "#272732", 44, 32);
+        AddHoldButton(context, navExtraRow, "TRNS", UserCommand.DisplayTrainListWindow, "#272732", 48, 32);
         AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#272732", 62, 32);
         AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#272732", 56, 32);
         AddHoldButton(context, navExtraRow, "SIG TAB", UserCommand.GameClearSignalForward, "#B45309", 56, 32);
         AddHoldButton(context, navExtraRow, "MANUAL", UserCommand.GameSwitchManualMode, "#9A3412", 56, 32);
         AddHoldButton(context, navExtraRow, "WX CHG", UserCommand.DebugWeatherChange, "#1E3A5F", 52, 32);
+        AddHoldButton(context, navExtraRow, "TIME +", UserCommand.DebugClockForwards, "#1E3A5F", 52, 32);
+        AddHoldButton(context, navExtraRow, "TIME -", UserCommand.DebugClockBackwards, "#1E293B", 52, 32);
         AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#6A1B9A", 58, 32);
         AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#166534", 58, 32);
         AddHoldButton(context, navExtraRow, "CAR -", UserCommand.CameraCarPrevious, "#1E293B", 48, 32);
         AddHoldButton(context, navExtraRow, "CAR +", UserCommand.CameraCarNext, "#1E293B", 48, 32);
         AddHoldButton(context, navExtraRow, "HEADOUT", UserCommand.CameraHeadOutForward, "#0F4C81", 62, 32);
+        AddHoldButton(context, navExtraRow, "CAB FIT", UserCommand.CameraToggleLetterboxCab, "#0F4C81", 56, 32);
+        AddHoldButton(context, navExtraRow, "AI CAM", UserCommand.CameraJumpingTrains, "#1E3A5F", 54, 32);
         AddHoldButton(context, navExtraRow, "FREE", UserCommand.CameraFree, "#1E293B", 46, 32);
         AddHoldButton(context, navExtraRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 58, 32);
         drawerStack.AddView(navExtraRow);
@@ -266,6 +272,7 @@ public sealed class TouchControlsOverlay : FrameLayout
                 tBg.SetCornerRadius(Dp(7));
                 tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
                 _telemetryPill.Background = tBg;
+                _telemetryPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayHUD);
 
                 var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
                 telLp.SetMargins(m, Dp(topOffsetDp), m, m);
@@ -344,8 +351,13 @@ public sealed class TouchControlsOverlay : FrameLayout
                             float dyn = Math.Clamp(loco.DynamicBrakePercent, 0f, 100f);
                             string powerStr = dyn > 0.5f ? $"DYN {dyn:F0}%" : $"THR {thr:F0}%";
                             string limStr = lim > 0f ? $"/{lim:F0}" : "";
+                            string brkStr = loco.BrakeSystem != null
+                                ? $" • BP {loco.BrakeSystem.BrakeLine1PressurePSI:F0} BC {loco.BrakeSystem.GetCylPressurePSI():F0}"
+                                : "";
+                            float grad = -loco.CurrentElevationPercent;
+                            string gradStr = Math.Abs(grad) >= 0.1f ? $" • {grad:+0.0;-0.0}%" : "";
                             string alert = viewer.Simulator.Paused ? " • PAUSED" : (loco.WheelSlip ? " • SLIP!" : "");
-                            _driverPill.Text = $"{spd:F1}{limStr} {unit} • {rev} • {powerStr}{alert}";
+                            _driverPill.Text = $"{spd:F1}{limStr} {unit} • {rev} • {powerStr}{brkStr}{gradStr}{alert}";
                             _driverPill.SetTextColor(Color.ParseColor(
                                 loco.WheelSlip ? "#FCD34D" : (lim > 0f && spd > lim + 2f ? "#FCA5A5" : "#E2E8F0")));
                         }

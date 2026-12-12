@@ -44,6 +44,11 @@ namespace ORTS.Common
                 RegistryKey = null;
             else
                 SettingsFilePath = null;
+#elif ANDROID
+            // Store OpenRails.ini inside the writable app data directory rather than AppContext.BaseDirectory.
+            RegistryKey = null;
+            var userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ApplicationInfo.ProductName);
+            SettingsFilePath = Path.Combine(userDataDir, DefaultSettingsFileName);
 #else
             // No registry available; always use the INI file (created on first write if it doesn't exist yet).
             RegistryKey = null;
@@ -177,7 +182,7 @@ namespace ORTS.Common
                 SettingStore.Discard();
                 SettingStore = null;
             }
-            var fullPath = String.IsNullOrEmpty(filePath) ? null : Path.Combine(ApplicationInfo.ProcessDirectory, filePath);
+            var fullPath = String.IsNullOrEmpty(filePath) ? null : (Path.IsPathRooted(filePath) ? filePath : Path.Combine(ApplicationInfo.ProcessDirectory, filePath));
             SettingStore = SettingsStore.GetSettingStore(fullPath, registryKey, section);
         }
 
