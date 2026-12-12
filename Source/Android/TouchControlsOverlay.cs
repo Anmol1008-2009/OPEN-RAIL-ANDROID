@@ -194,6 +194,24 @@ public sealed class TouchControlsOverlay : FrameLayout
         AddHoldButton(context, navExtraRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 58, 32);
         drawerStack.AddView(navExtraRow);
 
+        var dpuCruiseRow = CreateRow(context);
+        AddHoldButton(context, dpuCruiseRow, "DP +", UserCommand.ControlDPMoveToFront, "#1E3A5F", 48, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP -", UserCommand.ControlDPMoveToBack, "#1E293B", 48, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP PWR+", UserCommand.ControlDPMore, "#166534", 58, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP PWR-", UserCommand.ControlDPLess, "#14532D", 58, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP TRN", UserCommand.ControlDPTraction, "#0F4C81", 54, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP IDL", UserCommand.ControlDPIdle, "#334155", 52, 32);
+        AddHoldButton(context, dpuCruiseRow, "DP BRK", UserCommand.ControlDPBrake, "#991B1B", 54, 32);
+        AddHoldButton(context, dpuCruiseRow, "CC +", UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, "#1D4ED8", 48, 32);
+        AddHoldButton(context, dpuCruiseRow, "CC -", UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, "#1E293B", 48, 32);
+        AddHoldButton(context, dpuCruiseRow, "REFILL", UserCommand.ControlRefill, "#0F766E", 54, 32);
+        AddHoldButton(context, dpuCruiseRow, "ODO", UserCommand.ControlOdoMeterShowHide, "#272732", 46, 32);
+        AddHoldButton(context, dpuCruiseRow, "ODO RST", UserCommand.ControlOdoMeterReset, "#272732", 58, 32);
+        AddHoldButton(context, dpuCruiseRow, "TT CW", UserCommand.ControlTurntableClockwise, "#334155", 50, 32);
+        AddHoldButton(context, dpuCruiseRow, "TT CCW", UserCommand.ControlTurntableCounterclockwise, "#334155", 54, 32);
+        AddHoldButton(context, dpuCruiseRow, "3D CAM+", UserCommand.CameraChange3DCabViewPoint, "#1E3A5F", 58, 32);
+        drawerStack.AddView(dpuCruiseRow);
+
         drawerScroll.AddView(drawerStack);
         _systemsDrawer.AddView(drawerScroll);
 
@@ -356,10 +374,10 @@ public sealed class TouchControlsOverlay : FrameLayout
                                 : "";
                             float grad = -loco.CurrentElevationPercent;
                             string gradStr = Math.Abs(grad) >= 0.1f ? $" • {grad:+0.0;-0.0}%" : "";
-                            string alert = viewer.Simulator.Paused ? " • PAUSED" : (loco.WheelSlip ? " • SLIP!" : "");
+                            string alert = viewer.Simulator.Paused ? " • PAUSED" : (loco.WheelSlip ? " • SLIP!" : (loco.WheelSlipWarning ? " • SLIP?" : ""));
                             _driverPill.Text = $"{spd:F1}{limStr} {unit} • {rev} • {powerStr}{brkStr}{gradStr}{alert}";
                             _driverPill.SetTextColor(Color.ParseColor(
-                                loco.WheelSlip ? "#FCD34D" : (lim > 0f && spd > lim + 2f ? "#FCA5A5" : "#E2E8F0")));
+                                (loco.WheelSlip || loco.WheelSlipWarning) ? "#FCD34D" : (lim > 0f && spd > lim + 2f ? "#FCA5A5" : "#E2E8F0")));
                         }
                     }
                     catch { }
@@ -620,6 +638,7 @@ public sealed class TouchControlsOverlay : FrameLayout
             {
                 UserInput.SetTouchCommand(command, true);
                 UserInput.PulseTouchCommand(command);
+                try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
                 btn.Alpha = 0.6f;
             }
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)

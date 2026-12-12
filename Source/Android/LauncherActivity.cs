@@ -59,6 +59,11 @@ public class LauncherActivity : Activity
     private TextView? _routeDescView;
     private Spinner? _consistSpinner;
     private EditText? _consistSearchInput;
+    private EditText? _builderNameInput;
+    private EditText? _builderStockSearch;
+    private Spinner? _builderStockSpinner;
+    private TextView? _builderSummaryView;
+    private LinearLayout? _builderItemsContainer;
     private Spinner? _pathSpinner;
     private Spinner? _activitySpinner;
     private Spinner? _timetableSetSpinner;
@@ -94,6 +99,10 @@ public class LauncherActivity : Activity
     private readonly List<RouteEntry> _routes = new();
     private readonly List<ConsistEntry> _consists = new();
     private readonly List<ConsistEntry> _filteredConsists = new();
+    private readonly List<StockEntry> _allStock = new();
+    private readonly List<StockEntry> _filteredStock = new();
+    private readonly List<BuilderCarItem> _builderCars = new();
+    private int _builderTypeFilter = 0; // 0 = All, 1 = Locos, 2 = Wagons
     private readonly List<string> _paths = new();
     private readonly List<ActivityEntry> _activities = new();
     private readonly List<TimetableSetEntry> _timetableSets = new();
@@ -184,6 +193,23 @@ public class LauncherActivity : Activity
 
     private record RouteEntry(string Name, string RouteDir, string Description);
     private record ConsistEntry(string DisplayName, string FilePath);
+    private sealed class StockEntry
+    {
+        public string DisplayName { get; init; } = "";
+        public string BaseName { get; init; } = "";
+        public string FolderName { get; init; } = "";
+        public string RootDir { get; init; } = "";
+        public bool IsEngine { get; init; }
+    }
+    private sealed class BuilderCarItem
+    {
+        public string DisplayName { get; init; } = "";
+        public string BaseName { get; init; } = "";
+        public string FolderName { get; init; } = "";
+        public string RootDir { get; init; } = "";
+        public bool IsEngine { get; init; }
+        public bool Flip { get; set; }
+    }
     private record ActivityEntry(string Name, string ActFile, string Briefing);
     private record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
     private record SaveEntry(string Label, string SaveFile);
@@ -415,8 +441,11 @@ public class LauncherActivity : Activity
             foreach (var kv in all)
             {
                 if (kv.Value is bool b) lines.Add($"b:{kv.Key}={(b ? "1" : "0")}");
+                else if (kv.Value is Java.Lang.Boolean jb) lines.Add($"b:{kv.Key}={(jb.BooleanValue() ? "1" : "0")}");
                 else if (kv.Value is int i) lines.Add($"i:{kv.Key}={i.ToString(CultureInfo.InvariantCulture)}");
+                else if (kv.Value is Java.Lang.Integer ji) lines.Add($"i:{kv.Key}={ji.IntValue().ToString(CultureInfo.InvariantCulture)}");
                 else if (kv.Value is float f) lines.Add($"f:{kv.Key}={f.ToString(CultureInfo.InvariantCulture)}");
+                else if (kv.Value is Java.Lang.Float jf) lines.Add($"f:{kv.Key}={jf.FloatValue().ToString(CultureInfo.InvariantCulture)}");
                 else if (kv.Value is string s) lines.Add($"s:{kv.Key}={Uri.EscapeDataString(s)}");
             }
             File.WriteAllLines(BackupLauncherPrefsFile, lines);
@@ -494,6 +523,7 @@ public class LauncherActivity : Activity
         AddNavTab(rail, "✦   Graphics & HUD", 1);
         AddNavTab(rail, "◉   Sim & Audio", 2);
         AddNavTab(rail, "▤   Library & Files", 3);
+        AddNavTab(rail, "⊞   Consist Builder", 4);
 
         var spacer = new View(this)
         {
@@ -1422,6 +1452,109 @@ public class LauncherActivity : Activity
         storCard.AddView(storScroll);
         panelStack.AddView(storagePanel);
 
+        // ---------------- TAB 4: CONSIST BUILDER ----------------
+        var builderPanel = CreateTabPanel();
+        var bldHeaderCard = CreateGlassCard(builderPanel, "CUSTOM CONSIST CREATOR (.con)");
+        AddLabel(bldHeaderCard, "Build train consists directly from TRAINS/TRAINSET (.eng / .wag) — no PC tool needed.", TextSecondary, 11.5f);
+
+        _builderNameInput = new EditText(this)
+        {
+            Text = "Custom Consist",
+            Hint = "Consist Name (e.g. BNSF Heavy Freight)",
+            TextSize = 13f,
+            SingleLine = true
+        };
+        _builderNameInput.SetTextColor(Color.ParseColor(TextPrimary));
+        _builderNameInput.SetHintTextColor(Color.ParseColor(TextMuted));
+        var bldNameBg = new GradientDrawable();
+        bldNameBg.SetColor(Color.ParseColor("#22222E"));
+        bldNameBg.SetCornerRadius(Dp(10));
+        bldNameBg.SetStroke(Dp(1), Color.Argb(28, 255, 255, 255));
+        _builderNameInput.Background = bldNameBg;
+        _builderNameInput.SetPadding(Dp(12), Dp(7), Dp(12), Dp(7));
+        _builderNameInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        bldHeaderCard.AddView(_builderNameInput);
+
+        var bldBtnScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var bldBtnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bldSaveBtn = CreateCapsuleChip("Save .con & Select", true, AccentGreen, 0, 34);
+        bldSaveBtn.Click += (_, _) => SaveCustomConsist();
+        bldBtnRow.AddView(bldSaveBtn);
+
+        var bldLoadBtn = CreateCapsuleChip("Load Selected .con", false, AccentBlue, 0, 34);
+        bldLoadBtn.Click += (_, _) => LoadSelectedConsistIntoBuilder();
+        bldBtnRow.AddView(bldLoadBtn);
+
+        var bldClearBtn = CreateCapsuleChip("Clear List", false, AccentRose, 0, 34);
+        bldClearBtn.Click += (_, _) => { _builderCars.Clear(); RefreshBuilderListUi(); };
+        bldBtnRow.AddView(bldClearBtn);
+        bldBtnScroll.AddView(bldBtnRow);
+        bldHeaderCard.AddView(bldBtnScroll);
+
+        _builderSummaryView = AddLabel(bldHeaderCard, "0 Locos • 0 Cars — add rolling stock below.", TextMuted, 11.5f);
+
+        var bldPickCard = CreateGlassCard(builderPanel, "ADD ROLLING STOCK (LOCOMOTIVES & WAGONS)");
+        var typeTrack = CreateSegmentedTrack();
+        var typeGroup = new List<(Button Btn, int Val)>();
+        void RefreshTypeChips()
+        {
+            foreach (var (b, v) in typeGroup)
+                StyleSegmentChip(b, _builderTypeFilter == v, AccentBlue);
+        }
+        foreach (var (lbl, tv) in new[] { ("All Stock", 0), ("Locomotives (.eng)", 1), ("Wagons (.wag)", 2) })
+        {
+            var chip = CreateSegmentChip(lbl, AccentBlue);
+            typeGroup.Add((chip, tv));
+            chip.Click += (_, _) => { _builderTypeFilter = tv; RefreshTypeChips(); ApplyStockFilter(); };
+            typeTrack.AddView(chip);
+        }
+        bldPickCard.AddView(typeTrack);
+        RefreshTypeChips();
+
+        _builderStockSearch = new EditText(this)
+        {
+            Hint = "Search rolling stock (e.g. ES44AC, Coal, Coach)...",
+            TextSize = 12f,
+            SingleLine = true
+        };
+        _builderStockSearch.SetTextColor(Color.ParseColor(TextPrimary));
+        _builderStockSearch.SetHintTextColor(Color.ParseColor(TextMuted));
+        var bldSrchBg = new GradientDrawable();
+        bldSrchBg.SetColor(Color.ParseColor("#1D1D28"));
+        bldSrchBg.SetCornerRadius(Dp(10));
+        bldSrchBg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        _builderStockSearch.Background = bldSrchBg;
+        _builderStockSearch.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
+        _builderStockSearch.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
+        _builderStockSearch.TextChanged += (_, _) => ApplyStockFilter();
+        bldPickCard.AddView(_builderStockSearch);
+
+        _builderStockSpinner = CreateFrostedSpinner();
+        bldPickCard.AddView(_builderStockSpinner);
+
+        var addStockScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var addStockRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var addFwdBtn = CreateCapsuleChip("+ Add Forward", true, AccentRose, 0, 34);
+        addFwdBtn.Click += (_, _) => AddSelectedStockToBuilder(false, 1);
+        addStockRow.AddView(addFwdBtn);
+
+        var addRevBtn = CreateCapsuleChip("+ Add Flipped ⇄", false, AccentAmber, 0, 34);
+        addRevBtn.Click += (_, _) => AddSelectedStockToBuilder(true, 1);
+        addStockRow.AddView(addRevBtn);
+
+        var add5Btn = CreateCapsuleChip("+ Add x5", false, AccentBlue, 0, 34);
+        add5Btn.Click += (_, _) => AddSelectedStockToBuilder(false, 5);
+        addStockRow.AddView(add5Btn);
+        addStockScroll.AddView(addStockRow);
+        bldPickCard.AddView(addStockScroll);
+
+        var bldListCard = CreateGlassCard(builderPanel, "CONSIST SEQUENCE (FRONT TO REAR)");
+        _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        bldListCard.AddView(_builderItemsContainer);
+
+        panelStack.AddView(builderPanel);
+        RefreshBuilderListUi();
+
         scroll.AddView(panelStack);
         contentHost.AddView(scroll);
         root.AddView(contentHost);
@@ -1880,6 +2013,7 @@ public class LauncherActivity : Activity
     {
         _routes.Clear();
         _consists.Clear();
+        _allStock.Clear();
 
         foreach (var root in AndroidStorageHelper.GetSavedContentFolders(this))
         {
@@ -1913,6 +2047,32 @@ public class LauncherActivity : Activity
                     foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly).OrderBy(c => c))
                         _consists.Add(new ConsistEntry(DescribeConsist(con), con));
                 }
+
+                var trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET"));
+                if (Directory.Exists(trainsetDir))
+                {
+                    foreach (var stockDir in Directory.EnumerateDirectories(trainsetDir).OrderBy(d => d))
+                    {
+                        var folderName = IOPath.GetFileName(stockDir) ?? string.Empty;
+                        foreach (var file in Directory.EnumerateFiles(stockDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
+                        {
+                            var ext = IOPath.GetExtension(file).ToLowerInvariant();
+                            if (ext != ".eng" && ext != ".wag") continue;
+                            var baseName = IOPath.GetFileNameWithoutExtension(file) ?? string.Empty;
+                            var friendly = ExtractMstsQuotedValue(ReadMstsText(file), "Name");
+                            if (string.IsNullOrWhiteSpace(friendly)) friendly = baseName;
+                            var tag = ext == ".eng" ? "[LOCO]" : "[CAR]";
+                            _allStock.Add(new StockEntry
+                            {
+                                DisplayName = $"{tag} {friendly}",
+                                BaseName = baseName,
+                                FolderName = folderName,
+                                RootDir = root,
+                                IsEngine = ext == ".eng"
+                            });
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -1935,10 +2095,254 @@ public class LauncherActivity : Activity
         }
 
         ApplyConsistFilter();
+        ApplyStockFilter();
 
         RefreshRoutePaths();
         ScanSaves();
         UpdateHeroBanner();
+    }
+
+    private void ApplyStockFilter()
+    {
+        string q = _builderStockSearch?.Text?.Trim() ?? string.Empty;
+        _filteredStock.Clear();
+        foreach (var s in _allStock)
+        {
+            if (_builderTypeFilter == 1 && !s.IsEngine) continue;
+            if (_builderTypeFilter == 2 && s.IsEngine) continue;
+            if (!string.IsNullOrEmpty(q) &&
+                !s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !s.BaseName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !s.FolderName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                continue;
+            _filteredStock.Add(s);
+        }
+
+        if (_builderStockSpinner != null)
+        {
+            var names = _filteredStock.Count > 0
+                ? _filteredStock.Select(s => $"{s.DisplayName} ({s.FolderName})").ToList()
+                : new List<string> { _allStock.Count == 0 ? "(No TRAINS/TRAINSET .eng/.wag found)" : "(No matching stock)" };
+            _builderStockSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+        }
+    }
+
+    private void AddSelectedStockToBuilder(bool flip, int count)
+    {
+        int idx = _builderStockSpinner?.SelectedItemPosition ?? -1;
+        if (idx < 0 || idx >= _filteredStock.Count) return;
+        var st = _filteredStock[idx];
+        for (int i = 0; i < count; i++)
+        {
+            _builderCars.Add(new BuilderCarItem
+            {
+                DisplayName = st.DisplayName,
+                BaseName = st.BaseName,
+                FolderName = st.FolderName,
+                RootDir = st.RootDir,
+                IsEngine = st.IsEngine,
+                Flip = flip
+            });
+        }
+        RefreshBuilderListUi();
+    }
+
+    private void RefreshBuilderListUi()
+    {
+        int locos = _builderCars.Count(c => c.IsEngine);
+        int wagons = _builderCars.Count - locos;
+        if (_builderSummaryView != null)
+            _builderSummaryView.Text = $"{locos} Loco(s) • {wagons} Car(s) • Tap ⇄ to flip, ↑/↓ to reorder";
+
+        if (_builderItemsContainer == null) return;
+        _builderItemsContainer.RemoveAllViews();
+        if (_builderCars.Count == 0)
+        {
+            AddLabel(_builderItemsContainer, "Consist is empty — add at least one Locomotive first, or tap 'Load Selected .con'.", TextMuted, 12f);
+            return;
+        }
+
+        for (int i = 0; i < _builderCars.Count; i++)
+        {
+            int pos = i;
+            var car = _builderCars[i];
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetPadding(Dp(10), Dp(6), Dp(8), Dp(6));
+            var rBg = new GradientDrawable();
+            rBg.SetColor(Color.ParseColor("#20202C"));
+            rBg.SetCornerRadius(Dp(10));
+            rBg.SetStroke(Dp(1), Color.Argb(20, 255, 255, 255));
+            row.Background = rBg;
+            row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
+
+            string revBadge = car.Flip ? " ⇄ REV" : "";
+            var tv = new TextView(this)
+            {
+                Text = $"#{i + 1}  {car.DisplayName}{revBadge}",
+                TextSize = 11.5f
+            };
+            tv.SetTextColor(Color.ParseColor(car.IsEngine ? "#93C5FD" : TextPrimary));
+            tv.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
+            row.AddView(tv);
+
+            var flipBtn = CreateCapsuleChip("⇄", car.Flip, AccentAmber, 38, 28);
+            flipBtn.SetPadding(0, 0, 0, 0);
+            flipBtn.Click += (_, _) => { car.Flip = !car.Flip; RefreshBuilderListUi(); };
+            row.AddView(flipBtn);
+
+            if (pos > 0)
+            {
+                var upBtn = CreateCapsuleChip("↑", false, AccentBlue, 36, 28);
+                upBtn.SetPadding(0, 0, 0, 0);
+                upBtn.Click += (_, _) =>
+                {
+                    (_builderCars[pos - 1], _builderCars[pos]) = (_builderCars[pos], _builderCars[pos - 1]);
+                    RefreshBuilderListUi();
+                };
+                row.AddView(upBtn);
+            }
+
+            if (pos < _builderCars.Count - 1)
+            {
+                var dnBtn = CreateCapsuleChip("↓", false, AccentBlue, 36, 28);
+                dnBtn.SetPadding(0, 0, 0, 0);
+                dnBtn.Click += (_, _) =>
+                {
+                    (_builderCars[pos + 1], _builderCars[pos]) = (_builderCars[pos], _builderCars[pos + 1]);
+                    RefreshBuilderListUi();
+                };
+                row.AddView(dnBtn);
+            }
+
+            var delBtn = CreateCapsuleChip("✕", false, AccentRose, 36, 28);
+            delBtn.SetPadding(0, 0, 0, 0);
+            delBtn.Click += (_, _) => { _builderCars.RemoveAt(pos); RefreshBuilderListUi(); };
+            row.AddView(delBtn);
+
+            _builderItemsContainer.AddView(row);
+        }
+    }
+
+    private void LoadSelectedConsistIntoBuilder()
+    {
+        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
+        if (cIdx < 0 || cIdx >= _filteredConsists.Count)
+        {
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = "Select an existing consist on Listen & Drive first.";
+                _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+            }
+            return;
+        }
+        try
+        {
+            var entry = _filteredConsists[cIdx];
+            var cf = new ConsistFile(entry.FilePath, false);
+            _builderCars.Clear();
+            if (_builderNameInput != null)
+                _builderNameInput.Text = string.IsNullOrWhiteSpace(cf.Name) ? IOPath.GetFileNameWithoutExtension(entry.FilePath) : cf.Name;
+
+            var inferredRoot = IOPath.GetDirectoryName(IOPath.GetDirectoryName(IOPath.GetDirectoryName(entry.FilePath))) ?? string.Empty;
+            if (cf.Train?.TrainCfg?.WagonList != null)
+            {
+                foreach (var w in cf.Train.TrainCfg.WagonList)
+                {
+                    var match = _allStock.FirstOrDefault(s =>
+                        string.Equals(s.BaseName, w.Name, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(s.FolderName, w.Folder, StringComparison.OrdinalIgnoreCase));
+                    _builderCars.Add(new BuilderCarItem
+                    {
+                        DisplayName = match?.DisplayName ?? $"{(w.IsEngine ? "[LOCO]" : "[CAR]")} {w.Name}",
+                        BaseName = w.Name,
+                        FolderName = w.Folder,
+                        RootDir = match?.RootDir ?? inferredRoot,
+                        IsEngine = w.IsEngine,
+                        Flip = w.Flip
+                    });
+                }
+            }
+            RefreshBuilderListUi();
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = $"Loaded '{IOPath.GetFileName(entry.FilePath)}' into Consist Builder.";
+                _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
+            }
+        }
+        catch (Exception ex)
+        {
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = $"Could not load consist: {ex.Message}";
+                _statusBanner.SetTextColor(Color.ParseColor("#FDA4AF"));
+            }
+        }
+    }
+
+    private static string QuoteMstsToken(string token) =>
+        string.IsNullOrEmpty(token) || token.Contains(' ') || token.Contains('\t') ? $"\"{token}\"" : token;
+
+    private void SaveCustomConsist()
+    {
+        if (_builderCars.Count == 0 || !_builderCars.Any(c => c.IsEngine))
+        {
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = "Add at least one Locomotive (.eng) before saving a playable consist.";
+                _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+            }
+            return;
+        }
+
+        string name = (_builderNameInput?.Text ?? "Custom Consist").Trim();
+        if (string.IsNullOrEmpty(name)) name = "Custom Consist";
+
+        var invalid = IOPath.GetInvalidFileNameChars();
+        string safeFile = new string(name.Select(ch => Array.IndexOf(invalid, ch) >= 0 ? '_' : ch).ToArray()).Trim();
+        if (string.IsNullOrEmpty(safeFile)) safeFile = "Custom_Consist";
+
+        string targetRoot = _builderCars.FirstOrDefault(c => !string.IsNullOrEmpty(c.RootDir))?.RootDir
+            ?? AndroidStorageHelper.GetSavedContentFolders(this).FirstOrDefault()
+            ?? AndroidStorageHelper.GetAppExternalContentDir(this);
+        string consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(targetRoot, "TRAINS", "CONSISTS"));
+        Directory.CreateDirectory(consistsDir);
+        string outPath = IOPath.Combine(consistsDir, safeFile + ".con");
+
+        var sb = new StringBuilder();
+        sb.AppendLine("SIMISA@@@@@@@@@@JINX0D0t______");
+        sb.AppendLine();
+        sb.AppendLine("Train (");
+        sb.AppendLine($"\tTrainCfg ( \"{name.Replace("\"", "")}\"");
+        sb.AppendLine("\t\tSerial ( 1 )");
+        sb.AppendLine("\t\tMaxVelocity ( 40.00000 1.00000 )");
+        sb.AppendLine($"\t\tNextWagonUID ( {_builderCars.Count} )");
+        sb.AppendLine("\t\tDurability ( 1.00000 )");
+        for (int i = 0; i < _builderCars.Count; i++)
+        {
+            var car = _builderCars[i];
+            string block = car.IsEngine ? "Engine" : "Wagon";
+            string dataTag = car.IsEngine ? "EngineData" : "WagonData";
+            sb.AppendLine($"\t\t{block} (");
+            if (car.Flip) sb.AppendLine("\t\t\tFlip ( )");
+            sb.AppendLine($"\t\t\tUiD ( {i} )");
+            sb.AppendLine($"\t\t\t{dataTag} ( {QuoteMstsToken(car.BaseName)} {QuoteMstsToken(car.FolderName)} )");
+            sb.AppendLine("\t\t)");
+        }
+        sb.AppendLine("\t)");
+        sb.AppendLine(")");
+
+        File.WriteAllText(outPath, sb.ToString(), Encoding.Unicode);
+        _lastConsistFile = outPath;
+        if (_consistSearchInput != null && !string.IsNullOrEmpty(_consistSearchInput.Text))
+            _consistSearchInput.Text = string.Empty;
+        ScanContent();
+        if (_statusBanner != null)
+        {
+            _statusBanner.Text = $"Saved consist '{safeFile}.con' and selected it for driving!";
+            _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
+        }
+        SelectTab(0);
     }
 
     private void ApplyConsistFilter()
