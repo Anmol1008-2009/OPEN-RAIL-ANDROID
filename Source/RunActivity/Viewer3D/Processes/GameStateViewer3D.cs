@@ -51,9 +51,6 @@ namespace Orts.Viewer3D.Processes
                 // Turn off the 10FPS fixed-time-step and return to running as fast as we can.
                 Game.IsFixedTimeStep = false;
                 Game.InactiveSleepTime = TimeSpan.Zero;
-#if ANDROID
-                System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-#endif
 
 #if WINDOWS
                 // We must create these forms on the main thread (Render) or they won't pump events correctly.
