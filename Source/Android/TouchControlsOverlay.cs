@@ -60,36 +60,36 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         int m = Dp(8);
 
-        // 1. Top-left: Open Rails Simulator HUD popups
-        var hudBar = CreateGlassPanel(context, Orientation.Horizontal);
-        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#1E293B", 34, 32);
-        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#1E293B", 34, 32);
-        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#1E293B", 34, 32);
-        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#1E293B", 34, 32);
-        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#1E293B", 34, 32);
-        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#1E293B", 38, 32);
+        // 1. Top-left: Apple-glass HUD Pill
+        var hudBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 14);
+        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#272732", 34, 30);
+        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#272732", 34, 30);
+        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#272732", 34, 30);
+        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#272732", 34, 30);
+        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#272732", 34, 30);
+        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#272732", 38, 30);
         var tlLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
         tlLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(hudBar, tlLp);
 
-        // 2. Top-center: Pause / Esc / Enter quick actions (exit pause, pause menu, confirm)
-        var navBar = CreateGlassPanel(context, Orientation.Horizontal);
-        AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#0F766E", 48, 32);
-        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#B45309", 40, 32);
-        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#1D4ED8", 48, 32, 205);
+        // 2. Top-center: Dynamic-Island style Pause / Esc / Enter Pill
+        var navBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 16);
+        AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#0F766E", 48, 30);
+        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#B45309", 40, 30);
+        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#0A84FF", 48, 30, _btnAlpha);
         var tcLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
         tcLp.SetMargins(m, m, Dp(90), m);
         _hudLayer.AddView(navBar, tcLp);
 
         // 3. Top-right: Camera views + SYS drawer toggle
-        var camBar = CreateGlassPanel(context, Orientation.Horizontal);
-        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1E293B", 38, 32);
-        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1E293B", 38, 32);
-        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1E293B", 42, 32);
-        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1E293B", 36, 32);
-        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1E293B", 42, 32);
+        var camBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 14);
+        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#272732", 38, 30);
+        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#272732", 38, 30);
+        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#272732", 42, 30);
+        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#272732", 36, 30);
+        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#272732", 42, 30);
 
-        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0F4C81", 48, 32);
+        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0A84FF", 48, 30);
         sysBtn.Click += (_, _) =>
         {
             _systemsOpen = !_systemsOpen;
@@ -102,13 +102,13 @@ public sealed class TouchControlsOverlay : FrameLayout
         trLp.SetMargins(m, m, Dp(96), m);
         _hudLayer.AddView(camBar, trLp);
 
-        // Always-visible top-rightmost KB (translucent keyboard) & HUD hide/show buttons
-        var topRightFixed = CreateGlassPanel(context, Orientation.Horizontal);
-        _kbToggleBtn = CreateGlassButton(context, "KB", "#0F4C81", 38, 32);
+        // Always-visible top-rightmost KB (translucent keyboard) & HUD hide/show pill
+        var topRightFixed = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 14);
+        _kbToggleBtn = CreateGlassButton(context, "KB", "#FA2D48", 38, 30);
         _kbToggleBtn.Click += (_, _) => ToggleKeyboard();
         topRightFixed.AddView(_kbToggleBtn);
 
-        var hudToggle = CreateGlassButton(context, "HUD", "#111827", 40, 32);
+        var hudToggle = CreateGlassButton(context, "HUD", "#272732", 40, 30);
         hudToggle.Click += (_, _) =>
         {
             _hudVisible = !_hudVisible;
@@ -251,7 +251,7 @@ public sealed class TouchControlsOverlay : FrameLayout
     {
         _keyboardVisible = !_keyboardVisible;
         _keyboardOverlay.Visibility = _keyboardVisible ? ViewStates.Visible : ViewStates.Gone;
-        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#0EA5E9" : "#0F4C81", 205);
+        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#0A84FF" : "#FA2D48", _btnAlpha);
         if (!_keyboardVisible)
             ReleaseAllStickyModifiers();
     }
@@ -433,15 +433,15 @@ public sealed class TouchControlsOverlay : FrameLayout
         }
     }
 
-    private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation)
+    private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation, int cornerDp = 16)
     {
         var panel = new LinearLayout(ctx) { Orientation = orientation };
-        int p = Dp(3);
+        int p = Dp(4);
         panel.SetPadding(p, p, p, p);
         var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(_panelAlpha, 11, 16, 26));
-        bg.SetCornerRadius(Dp(10));
-        bg.SetStroke(Dp(1), Color.Argb(75, 148, 163, 184));
+        bg.SetColor(Color.Argb(_panelAlpha, 18, 19, 25));
+        bg.SetCornerRadius(Dp(cornerDp));
+        bg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
         panel.Background = bg;
         return panel;
     }
@@ -475,8 +475,8 @@ public sealed class TouchControlsOverlay : FrameLayout
         var baseColor = Color.ParseColor(hexColor);
         var bg = new GradientDrawable();
         bg.SetColor(Color.Argb(alpha, baseColor.R, baseColor.G, baseColor.B));
-        bg.SetCornerRadius(Dp(7));
-        bg.SetStroke(Dp(1), Color.Argb(95, 255, 255, 255));
+        bg.SetCornerRadius(Dp(11));
+        bg.SetStroke(Dp(1), Color.Argb(45, 255, 255, 255));
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
             var ripple = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null);

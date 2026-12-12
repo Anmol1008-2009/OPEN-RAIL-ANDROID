@@ -29,6 +29,21 @@ public class LauncherActivity : Activity
     private const string LogTag = "OpenRailsLauncher";
     private const string PrefsName = "OpenRailsLauncherPrefs";
 
+    // Apple Music dark palette
+    private const string BgRoot = "#09090C";
+    private const string BgSidebar = "#111117";
+    private const string BgCard = "#191922";
+    private const string BgTrack = "#111118";
+    private const string BgControl = "#252532";
+    private const string AccentRose = "#FA2D48";
+    private const string AccentRoseBright = "#FF375F";
+    private const string AccentBlue = "#0A84FF";
+    private const string AccentGreen = "#30D158";
+    private const string AccentAmber = "#FF9F0A";
+    private const string TextPrimary = "#F8FAFC";
+    private const string TextSecondary = "#A1A1AA";
+    private const string TextMuted = "#71717A";
+
     private TextView? _storageBadge;
     private TextView? _routeCountBadge;
     private TextView? _foldersText;
@@ -41,6 +56,10 @@ public class LauncherActivity : Activity
     private Spinner? _weatherSpinner;
     private Spinner? _unitsSpinner;
     private TextView? _statusBanner;
+
+    // Hero Now-Playing card texts
+    private TextView? _heroTitle;
+    private TextView? _heroSubtitle;
 
     private readonly List<Button> _navButtons = new();
     private readonly List<LinearLayout> _tabPanels = new();
@@ -55,7 +74,7 @@ public class LauncherActivity : Activity
     private bool _shadowAllShapes = false;
     private bool _distantMountains = false;
     private bool _particlesEnabled = false;
-    private int _worldObjectDensity = 100;
+    private int _worldObjectDensity = 85;
     private float _guiScale = 1.6f;
     private float _overlayScale = 1.0f;
     private int _overlayOpacity = 80;
@@ -74,17 +93,17 @@ public class LauncherActivity : Activity
     private bool _showTelemetry = true;
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
-    private int _textureMode = 2; // 2=ETC2 Hardware, 1=16-bit, 0=Full RGBA
+    private int _textureMode = 2;
     private int _maxTextureSize = 1024;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
     private string _graphicsProfile = "Medium";
     private bool _applyingProfile = false;
     private TextView? _profileBadge;
-    private int _timeIdx = 1;    // 12:00
-    private int _seasonIdx = 1;  // Summer
-    private int _weatherIdx = 0; // Clear
-    private int _unitsIdx = 0;   // Player
+    private int _timeIdx = 1;
+    private int _seasonIdx = 1;
+    private int _weatherIdx = 0;
+    private int _unitsIdx = 0;
 
     private static readonly string[] TimeValues = { "06:30", "12:00", "18:30", "22:00" };
     private static readonly string[] TimeLabels = { "06:30 Dawn", "12:00 Noon", "18:30 Sunset", "22:00 Night" };
@@ -97,8 +116,8 @@ public class LauncherActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        Window?.SetStatusBarColor(Color.ParseColor("#090E17"));
-        Window?.SetNavigationBarColor(Color.ParseColor("#090E17"));
+        Window?.SetStatusBarColor(Color.ParseColor(BgRoot));
+        Window?.SetNavigationBarColor(Color.ParseColor(BgRoot));
         LoadPrefs();
         BuildUi();
         RefreshStorageStatus();
@@ -124,7 +143,7 @@ public class LauncherActivity : Activity
                 if (!string.IsNullOrEmpty(errLine))
                 {
                     _statusBanner.Text = "Last run error: " + errLine;
-                    _statusBanner.SetTextColor(Color.ParseColor("#FCA5A5"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#FDA4AF"));
                 }
             }
         }
@@ -162,7 +181,7 @@ public class LauncherActivity : Activity
         _shadowAllShapes = p.GetBoolean("shadowAllShapes", false);
         _distantMountains = p.GetBoolean("distantMountains", false);
         _particlesEnabled = p.GetBoolean("particles", false);
-        _worldObjectDensity = p.GetInt("worldObjectDensity", 100);
+        _worldObjectDensity = p.GetInt("worldObjectDensity", 85);
         _guiScale = p.GetFloat("guiScale", 1.6f);
         _overlayScale = p.GetFloat("overlayScale", 1.0f);
         _overlayOpacity = p.GetInt("overlayOpacity", 80);
@@ -235,29 +254,50 @@ public class LauncherActivity : Activity
     private void BuildUi()
     {
         var root = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        root.SetBackgroundColor(Color.ParseColor("#090E17"));
+        root.SetBackgroundColor(Color.ParseColor(BgRoot));
 
-        // 1. Left Horizon/OpenOMSI-style Navigation Rail
+        // 1. Left Frosted Apple-Music Sidebar Rail
         var rail = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        rail.SetBackgroundColor(Color.ParseColor("#0F172A"));
-        rail.SetPadding(Dp(10), Dp(12), Dp(10), Dp(10));
-        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(172), ViewGroup.LayoutParams.MatchParent);
+        rail.SetBackgroundColor(Color.ParseColor(BgSidebar));
+        rail.SetPadding(Dp(12), Dp(14), Dp(12), Dp(12));
+        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(188), ViewGroup.LayoutParams.MatchParent);
 
-        var brandTitle = new TextView(this) { Text = "OPEN RAILS", TextSize = 18f };
+        // Brand Header with glowing Apple-style icon tile
+        var brandRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        brandRow.SetGravity(GravityFlags.CenterVertical);
+        brandRow.SetPadding(Dp(4), 0, 0, Dp(14));
+
+        var logoTile = new TextView(this)
+        {
+            Text = "OR",
+            TextSize = 13f,
+            Gravity = GravityFlags.Center
+        };
+        logoTile.SetTextColor(Color.White);
+        logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor(AccentRoseBright), Color.ParseColor("#9F1239") });
+        logoBg.SetCornerRadius(Dp(10));
+        logoTile.Background = logoBg;
+        logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)) { RightMargin = Dp(10) };
+        brandRow.AddView(logoTile);
+
+        var brandTextCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var brandTitle = new TextView(this) { Text = "Open Rails", TextSize = 16.5f };
         brandTitle.SetTextColor(Color.White);
         brandTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        rail.AddView(brandTitle);
+        brandTextCol.AddView(brandTitle);
 
-        var brandSub = new TextView(this) { Text = "ANDROID • ARM64 GLES3", TextSize = 10f };
-        brandSub.SetTextColor(Color.ParseColor("#38BDF8"));
+        var brandSub = new TextView(this) { Text = "ARM64 • GLES3", TextSize = 10f };
+        brandSub.SetTextColor(Color.ParseColor("#FF6482"));
         brandSub.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        brandSub.SetPadding(0, Dp(1), 0, Dp(12));
-        rail.AddView(brandSub);
+        brandTextCol.AddView(brandSub);
+        brandRow.AddView(brandTextCol);
+        rail.AddView(brandRow);
 
-        AddNavTab(rail, "▶  Drive", 0);
-        AddNavTab(rail, "⚙  Graphics & GUI", 1);
-        AddNavTab(rail, "🚂  Sim & Audio", 2);
-        AddNavTab(rail, "📁  Storage", 3);
+        AddNavTab(rail, "▶   Listen & Drive", 0);
+        AddNavTab(rail, "✦   Graphics & HUD", 1);
+        AddNavTab(rail, "◉   Sim & Audio", 2);
+        AddNavTab(rail, "▤   Library & Files", 3);
 
         var spacer = new View(this)
         {
@@ -265,31 +305,39 @@ public class LauncherActivity : Activity
         };
         rail.AddView(spacer);
 
-        _routeCountBadge = CreateBadge("0 routes", "#1E293B", "#93C5FD");
+        _routeCountBadge = CreateSidebarPill("0 routes • 0 consists", TextSecondary);
         rail.AddView(_routeCountBadge);
 
-        _storageBadge = CreateBadge("Checking...", "#1E293B", "#CBD5E1");
+        _storageBadge = CreateSidebarPill("Checking storage...", TextSecondary);
         ((LinearLayout.LayoutParams)_storageBadge.LayoutParameters!).TopMargin = Dp(6);
         rail.AddView(_storageBadge);
 
-        var ramBadge = CreateBadge(GetDeviceRamText(), "#1E293B", "#94A3B8");
+        var ramBadge = CreateSidebarPill(GetDeviceRamText(), TextMuted);
         ((LinearLayout.LayoutParams)ramBadge.LayoutParameters!).TopMargin = Dp(6);
         rail.AddView(ramBadge);
 
         root.AddView(rail);
 
-        // 2. Right Main Content Area
+        // Thin vertical glass divider
+        var divider = new View(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(1), ViewGroup.LayoutParams.MatchParent)
+        };
+        divider.SetBackgroundColor(Color.Argb(24, 255, 255, 255));
+        root.AddView(divider);
+
+        // 2. Right Main Stage
         var contentHost = new LinearLayout(this) { Orientation = Orientation.Vertical };
         contentHost.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
-        contentHost.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        contentHost.SetPadding(Dp(18), Dp(12), Dp(18), Dp(12));
 
         _statusBanner = new TextView(this)
         {
-            Text = "Ready — choose a route, path, and consist to drive.",
+            Text = "Ready — choose your route, path, and consist.",
             TextSize = 12f
         };
-        _statusBanner.SetTextColor(Color.ParseColor("#94A3B8"));
-        _statusBanner.SetPadding(0, 0, 0, Dp(8));
+        _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
+        _statusBanner.SetPadding(Dp(2), 0, 0, Dp(10));
         contentHost.AddView(_statusBanner);
 
         var scroll = new ScrollView(this)
@@ -298,282 +346,356 @@ public class LauncherActivity : Activity
         };
         var panelStack = new FrameLayout(this);
 
-        // TAB 0: DRIVE
+        // ---------------- TAB 0: DRIVE ----------------
         var drivePanel = CreateTabPanel();
-        var routeCard = CreateCard(drivePanel, "ROUTE, PATH & CONSIST");
-        AddLabel(routeCard, "Route", "#93C5FD", 12f);
-        _routeSpinner = CreateDarkSpinner();
-        _routeSpinner.ItemSelected += (_, _) => RefreshRoutePaths();
+
+        // Apple Music Hero "Featured Route" Card
+        var heroCard = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#2E1322"), Color.ParseColor("#181822") });
+        heroBg.SetCornerRadius(Dp(20));
+        heroBg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
+        heroCard.Background = heroBg;
+        heroCard.SetPadding(Dp(18), Dp(16), Dp(18), Dp(16));
+        heroCard.SetGravity(GravityFlags.CenterVertical);
+        heroCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = Dp(12)
+        };
+
+        var heroLeft = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        heroLeft.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(14) };
+
+        var heroKicker = new TextView(this) { Text = "READY TO DRIVE", TextSize = 10.5f };
+        heroKicker.SetTextColor(Color.ParseColor("#FF6482"));
+        heroKicker.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        heroLeft.AddView(heroKicker);
+
+        _heroTitle = new TextView(this) { Text = "Select a Route", TextSize = 21f };
+        _heroTitle.SetTextColor(Color.White);
+        _heroTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        _heroTitle.SetPadding(0, Dp(2), 0, Dp(3));
+        heroLeft.AddView(_heroTitle);
+
+        _heroSubtitle = new TextView(this) { Text = "Configure consist & path below", TextSize = 12.5f };
+        _heroSubtitle.SetTextColor(Color.ParseColor("#D4D4D8"));
+        heroLeft.AddView(_heroSubtitle);
+        heroCard.AddView(heroLeft);
+
+        var heroRight = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        heroRight.SetGravity(GravityFlags.Right);
+        var driveBtn = CreateGradientPillButton("▶  Drive Now", AccentRoseBright, "#D91B38", 14.5f, 152, 46);
+        driveBtn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        driveBtn.Click += (_, _) => LaunchOpenRails();
+        heroRight.AddView(driveBtn);
+
+        var testBtn = CreateCapsuleChip("60 FPS Test", false, AccentBlue, 152, 32);
+        ((LinearLayout.LayoutParams)testBtn.LayoutParameters!).TopMargin = Dp(6);
+        testBtn.Click += (_, _) => LaunchBlankTest();
+        heroRight.AddView(testBtn);
+        heroCard.AddView(heroRight);
+        drivePanel.AddView(heroCard);
+
+        // Route, Path & Consist Card
+        var routeCard = CreateGlassCard(drivePanel, "ROUTE & CONSIST");
+        AddLabel(routeCard, "Route", TextSecondary, 11.5f);
+        _routeSpinner = CreateFrostedSpinner();
+        _routeSpinner.ItemSelected += (_, _) => { RefreshRoutePaths(); UpdateHeroBanner(); };
         routeCard.AddView(_routeSpinner);
 
         var pathConsistRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         pathConsistRow.WeightSum = 2f;
         var pathCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        pathCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
-        AddLabel(pathCol, "Explore Path (.pat)", "#93C5FD", 12f);
-        _pathSpinner = CreateDarkSpinner();
+        pathCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
+        AddLabel(pathCol, "Explore Path (.pat)", TextSecondary, 11.5f);
+        _pathSpinner = CreateFrostedSpinner();
+        _pathSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
         pathCol.AddView(_pathSpinner);
         pathConsistRow.AddView(pathCol);
 
         var conCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        conCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6) };
-        AddLabel(conCol, "Consist (.con)", "#93C5FD", 12f);
-        _consistSpinner = CreateDarkSpinner();
+        conCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
+        AddLabel(conCol, "Consist (.con)", TextSecondary, 11.5f);
+        _consistSpinner = CreateFrostedSpinner();
+        _consistSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
         conCol.AddView(_consistSpinner);
         pathConsistRow.AddView(conCol);
         routeCard.AddView(pathConsistRow);
 
-        var envCard = CreateCard(drivePanel, "TIME, SEASON & WEATHER");
+        // Environment Card
+        var envCard = CreateGlassCard(drivePanel, "ENVIRONMENT");
         var envRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         envRow.WeightSum = 3f;
 
         var tCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        tCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(4) };
-        AddLabel(tCol, "Time of Day", "#93C5FD", 11.5f);
-        _timeSpinner = CreateDarkSpinner();
-        _timeSpinner.Adapter = CreateDarkAdapter(TimeLabels);
+        tCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
+        AddLabel(tCol, "Time of Day", TextSecondary, 11.5f);
+        _timeSpinner = CreateFrostedSpinner();
+        _timeSpinner.Adapter = new DarkSpinnerAdapter(this, TimeLabels);
         _timeSpinner.SetSelection(Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1));
-        _timeSpinner.ItemSelected += (_, e) => _timeIdx = e.Position;
+        _timeSpinner.ItemSelected += (_, e) => { _timeIdx = e.Position; UpdateHeroBanner(); };
         tCol.AddView(_timeSpinner);
         envRow.AddView(tCol);
 
         var sCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(4), RightMargin = Dp(4) };
-        AddLabel(sCol, "Season", "#93C5FD", 11.5f);
-        _seasonSpinner = CreateDarkSpinner();
-        _seasonSpinner.Adapter = CreateDarkAdapter(SeasonLabels);
+        sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), RightMargin = Dp(6) };
+        AddLabel(sCol, "Season", TextSecondary, 11.5f);
+        _seasonSpinner = CreateFrostedSpinner();
+        _seasonSpinner.Adapter = new DarkSpinnerAdapter(this, SeasonLabels);
         _seasonSpinner.SetSelection(Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1));
-        _seasonSpinner.ItemSelected += (_, e) => _seasonIdx = e.Position;
+        _seasonSpinner.ItemSelected += (_, e) => { _seasonIdx = e.Position; UpdateHeroBanner(); };
         sCol.AddView(_seasonSpinner);
         envRow.AddView(sCol);
 
         var wCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        wCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(4) };
-        AddLabel(wCol, "Weather", "#93C5FD", 11.5f);
-        _weatherSpinner = CreateDarkSpinner();
-        _weatherSpinner.Adapter = CreateDarkAdapter(WeatherLabels);
+        wCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6) };
+        AddLabel(wCol, "Weather", TextSecondary, 11.5f);
+        _weatherSpinner = CreateFrostedSpinner();
+        _weatherSpinner.Adapter = new DarkSpinnerAdapter(this, WeatherLabels);
         _weatherSpinner.SetSelection(Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1));
-        _weatherSpinner.ItemSelected += (_, e) => _weatherIdx = e.Position;
+        _weatherSpinner.ItemSelected += (_, e) => { _weatherIdx = e.Position; UpdateHeroBanner(); };
         wCol.AddView(_weatherSpinner);
         envRow.AddView(wCol);
 
         envCard.AddView(envRow);
-
-        var launchRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        launchRow.SetPadding(0, Dp(4), 0, 0);
-        var driveBtn = CreatePillButton("▶  DRIVE NOW", "#16A34A", 14f, 11);
-        driveBtn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        driveBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(48), 2.2f) { RightMargin = Dp(8) };
-        driveBtn.Click += (_, _) => LaunchOpenRails();
-        launchRow.AddView(driveBtn);
-
-        var testBtn = CreatePillButton("60 FPS Blank Test", "#1E293B", 12f, 9);
-        testBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(48), 1f);
-        testBtn.Click += (_, _) => LaunchBlankTest();
-        launchRow.AddView(testBtn);
-        drivePanel.AddView(launchRow);
         panelStack.AddView(drivePanel);
 
-        // TAB 1: GRAPHICS & GUI
+        // ---------------- TAB 1: GRAPHICS & HUD ----------------
         var gfxPanel = CreateTabPanel();
-        var guiCard = CreateCard(gfxPanel, "IN-GAME GUI & HUD SCALING");
-        var guiLbl = AddLabel(guiCard, $"In-Game GUI / Confirmation Bar Scale: {_guiScale:F1}x", "#E2E8F0", 12.5f);
-        var guiSeek = new SeekBar(this) { Max = 17, Progress = (int)Math.Round((_guiScale - 0.8f) * 10f) };
-        guiSeek.ProgressChanged += (_, e) =>
-        {
-            _guiScale = 0.8f + e.Progress * 0.1f;
-            guiLbl.Text = $"In-Game GUI / Confirmation Bar Scale: {_guiScale:F1}x";
-        };
-        guiCard.AddView(guiSeek);
 
-        var guiPresetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        guiPresetRow.SetPadding(0, Dp(4), 0, Dp(8));
-        foreach (var scale in new[] { 1.0f, 1.3f, 1.6f, 2.0f, 2.4f })
+        // Profile Card with Highlighted Segmented Bar
+        var renderCard = CreateGlassCard(gfxPanel, "GRAPHICS PROFILE & PERFORMANCE");
+        _profileBadge = AddLabel(renderCard, $"Profile: {_graphicsProfile}  (adjust any control below for Custom)", "#FF6482", 12f);
+
+        var profileGroup = new List<(Button Btn, string Key)>();
+        var profileTrack = CreateSegmentedTrack();
+        void RefreshProfileChips()
         {
-            var chip = CreatePillButton($"{scale:F1}x", "#1E293B", 11f, 4);
-            chip.Click += (_, _) =>
-            {
-                _guiScale = scale;
-                guiSeek.Progress = (int)Math.Round((scale - 0.8f) * 10f);
-            };
-            guiPresetRow.AddView(chip);
+            foreach (var (b, k) in profileGroup)
+                StyleSegmentChip(b, string.Equals(_graphicsProfile, k, StringComparison.OrdinalIgnoreCase), AccentRose);
         }
-        guiCard.AddView(guiPresetRow);
+        var btnLow = CreateSegmentChip("Low-End", AccentRose);
+        var btnMed = CreateSegmentChip("Medium (Rec)", AccentRose);
+        var btnHigh = CreateSegmentChip("High-End", AccentRose);
+        profileGroup.Add((btnLow, "Low-End"));
+        profileGroup.Add((btnMed, "Medium"));
+        profileGroup.Add((btnHigh, "High-End"));
+        profileTrack.AddView(btnLow);
+        profileTrack.AddView(btnMed);
+        profileTrack.AddView(btnHigh);
+        renderCard.AddView(profileTrack);
+        RefreshProfileChips();
 
-        var ovScaleLbl = AddLabel(guiCard, $"Touch Cab Overlay Scale: {(int)Math.Round(_overlayScale * 100)}%", "#E2E8F0", 12.5f);
-        var ovScaleSeek = new SeekBar(this) { Max = 65, Progress = (int)Math.Round((_overlayScale - 0.75f) * 100f) };
-        ovScaleSeek.ProgressChanged += (_, e) =>
+        // Render Resolution Scale segmented bar
+        var resLbl = AddLabel(renderCard, $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%", TextPrimary, 12.5f);
+        var resTrack = CreateSegmentedTrack();
+        var resGroup = new List<(Button Btn, float Val)>();
+        void RefreshResChips()
         {
-            _overlayScale = 0.75f + e.Progress / 100f;
-            ovScaleLbl.Text = $"Touch Cab Overlay Scale: {(int)Math.Round(_overlayScale * 100)}%";
-        };
-        guiCard.AddView(ovScaleSeek);
-
-        var ovOpLbl = AddLabel(guiCard, $"Touch Cab Overlay Opacity: {_overlayOpacity}%", "#E2E8F0", 12.5f);
-        var ovOpSeek = new SeekBar(this) { Max = 60, Progress = _overlayOpacity - 40 };
-        ovOpSeek.ProgressChanged += (_, e) =>
+            foreach (var (b, v) in resGroup)
+                StyleSegmentChip(b, Math.Abs(_renderScale - v) < 0.03f, AccentBlue);
+        }
+        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("75% Rec", 0.75f), ("85%", 0.85f), ("100%", 1.00f) })
         {
-            _overlayOpacity = 40 + e.Progress;
-            ovOpLbl.Text = $"Touch Cab Overlay Opacity: {_overlayOpacity}%";
-        };
-        guiCard.AddView(ovOpSeek);
-
-        AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
-        AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
-
-        var renderCard = CreateCard(gfxPanel, "GRAPHICS PROFILE & PERFORMANCE");
-        _profileBadge = AddLabel(renderCard, $"Active Profile: {_graphicsProfile} (tweak any control below for Custom)", "#38BDF8", 12f);
-        var profileRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        profileRow.SetPadding(0, Dp(2), 0, Dp(8));
-        var btnLow = CreatePillButton("Low-End", "#7C2D12", 11.5f, 5);
-        var btnMed = CreatePillButton("Medium (Rec)", "#0F4C81", 11.5f, 5);
-        var btnHigh = CreatePillButton("High-End", "#14532D", 11.5f, 5);
-        profileRow.AddView(btnLow);
-        profileRow.AddView(btnMed);
-        profileRow.AddView(btnHigh);
-        renderCard.AddView(profileRow);
-
-        var resLbl = AddLabel(renderCard, $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%", "#E2E8F0", 12.5f);
-        var resRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        resRow.SetPadding(0, Dp(2), 0, Dp(8));
-        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("75% (Rec)", 0.75f), ("85%", 0.85f), ("100%", 1.00f) })
-        {
-            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            var chip = CreateSegmentChip(lbl, AccentBlue);
+            resGroup.Add((chip, rs));
             chip.Click += (_, _) =>
             {
                 _renderScale = rs;
-                resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
-                MarkCustomProfile();
+                resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
+                RefreshResChips();
+                MarkCustomProfile(RefreshProfileChips);
             };
-            resRow.AddView(chip);
+            resTrack.AddView(chip);
         }
-        renderCard.AddView(resRow);
+        renderCard.AddView(resTrack);
+        RefreshResChips();
 
-        var anisoLbl = AddLabel(renderCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}", "#E2E8F0", 12.5f);
-        var anisoRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        anisoRow.SetPadding(0, Dp(2), 0, Dp(8));
-        foreach (var (lbl, aniso, mb) in new[] { ("Fast (1x, +1.0)", 1, 1.0f), ("Balanced (2x, +0.5)", 2, 0.5f), ("Sharp (4x, 0.0)", 4, 0.0f) })
+        // Texture Filtering segmented bar
+        var anisoLbl = AddLabel(renderCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}", TextPrimary, 12.5f);
+        var anisoTrack = CreateSegmentedTrack();
+        var anisoGroup = new List<(Button Btn, int Val)>();
+        void RefreshAnisoChips()
         {
-            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            foreach (var (b, v) in anisoGroup)
+                StyleSegmentChip(b, _maxAnisotropy == v, AccentBlue);
+        }
+        foreach (var (lbl, aniso, mb) in new[] { ("Fast 1x", 1, 1.0f), ("Balanced 2x", 2, 0.5f), ("Sharp 4x", 4, 0.0f) })
+        {
+            var chip = CreateSegmentChip(lbl, AccentBlue);
+            anisoGroup.Add((chip, aniso));
             chip.Click += (_, _) =>
             {
                 _maxAnisotropy = aniso;
                 _mipBias = mb;
-                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
-                MarkCustomProfile();
+                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}";
+                RefreshAnisoChips();
+                MarkCustomProfile(RefreshProfileChips);
             };
-            anisoRow.AddView(chip);
+            anisoTrack.AddView(chip);
         }
-        renderCard.AddView(anisoRow);
+        renderCard.AddView(anisoTrack);
+        RefreshAnisoChips();
 
-        var distLbl = AddLabel(renderCard, $"Viewing Distance: {_viewingDistance} m", "#E2E8F0", 12.5f);
+        // Texture Compression & Max Size
+        string TexModeLabel(int m) => m == 2 ? "ETC2 Hardware" : (m == 1 ? "16-bit Compact" : "Full RGBA");
+        var texModeLbl = AddLabel(renderCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px", TextPrimary, 12.5f);
+        var texModeTrack = CreateSegmentedTrack();
+        var texModeGroup = new List<(Button Btn, int Val)>();
+        void RefreshTexModeChips()
+        {
+            foreach (var (b, v) in texModeGroup)
+                StyleSegmentChip(b, _textureMode == v, AccentRose);
+        }
+        foreach (var (lbl, mVal) in new[] { ("ETC2 (4x-8x)", 2), ("16-bit (2x)", 1), ("Full 32-bit", 0) })
+        {
+            var chip = CreateSegmentChip(lbl, AccentRose);
+            texModeGroup.Add((chip, mVal));
+            chip.Click += (_, _) =>
+            {
+                _textureMode = mVal;
+                texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+                RefreshTexModeChips();
+                MarkCustomProfile(RefreshProfileChips);
+            };
+            texModeTrack.AddView(chip);
+        }
+        renderCard.AddView(texModeTrack);
+        RefreshTexModeChips();
+
+        var texSzTrack = CreateSegmentedTrack();
+        var texSzGroup = new List<(Button Btn, int Val)>();
+        void RefreshTexSzChips()
+        {
+            foreach (var (b, v) in texSzGroup)
+                StyleSegmentChip(b, _maxTextureSize == v, AccentBlue);
+        }
+        foreach (var sz in new[] { 512, 1024, 2048 })
+        {
+            var chip = CreateSegmentChip($"Max {sz}px", AccentBlue);
+            texSzGroup.Add((chip, sz));
+            chip.Click += (_, _) =>
+            {
+                _maxTextureSize = sz;
+                texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+                RefreshTexSzChips();
+                MarkCustomProfile(RefreshProfileChips);
+            };
+            texSzTrack.AddView(chip);
+        }
+        renderCard.AddView(texSzTrack);
+        RefreshTexSzChips();
+
+        // LRU Budget & Forest Density
+        var budgetLbl = AddLabel(renderCard, $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%", TextPrimary, 12.5f);
+        var budgetTrack = CreateSegmentedTrack();
+        var budgetGroup = new List<(Button Btn, int Val)>();
+        void RefreshBudgetChips()
+        {
+            foreach (var (b, v) in budgetGroup)
+                StyleSegmentChip(b, _textureBudgetMb == v, AccentBlue);
+        }
+        foreach (var mb in new[] { 256, 384, 500, 1024 })
+        {
+            var chip = CreateSegmentChip($"{mb} MB", AccentBlue);
+            budgetGroup.Add((chip, mb));
+            chip.Click += (_, _) =>
+            {
+                _textureBudgetMb = mb;
+                budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshBudgetChips();
+                MarkCustomProfile(RefreshProfileChips);
+            };
+            budgetTrack.AddView(chip);
+        }
+        renderCard.AddView(budgetTrack);
+        RefreshBudgetChips();
+
+        var forestTrack = CreateSegmentedTrack();
+        var forestGroup = new List<(Button Btn, float Val)>();
+        void RefreshForestChips()
+        {
+            foreach (var (b, v) in forestGroup)
+                StyleSegmentChip(b, Math.Abs(_forestDensity - v) < 0.05f, AccentGreen);
+        }
+        foreach (var (lbl, fd) in new[] { ("Trees 45%", 0.45f), ("Trees 75%", 0.75f), ("Trees 100%", 1.0f) })
+        {
+            var chip = CreateSegmentChip(lbl, AccentGreen);
+            forestGroup.Add((chip, fd));
+            chip.Click += (_, _) =>
+            {
+                _forestDensity = fd;
+                budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshForestChips();
+                MarkCustomProfile(RefreshProfileChips);
+            };
+            forestTrack.AddView(chip);
+        }
+        renderCard.AddView(forestTrack);
+        RefreshForestChips();
+
+        // Viewing Distance & Density & LOD Sliders
+        var distLbl = AddLabel(renderCard, $"Viewing Distance: {_viewingDistance} m", TextPrimary, 12.5f);
         var distSeek = CreateStyledSeekBar(4800, _viewingDistance - 200);
+        var distGroup = new List<(Button Btn, int Val)>();
+        void RefreshDistChips()
+        {
+            foreach (var (b, v) in distGroup)
+                StyleSegmentChip(b, Math.Abs(_viewingDistance - v) < 40, AccentBlue);
+        }
         distSeek.ProgressChanged += (_, e) =>
         {
             _viewingDistance = 200 + e.Progress;
             distLbl.Text = $"Viewing Distance: {_viewingDistance} m";
-            if (!_applyingProfile) MarkCustomProfile();
+            RefreshDistChips();
+            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
         };
         renderCard.AddView(distSeek);
 
-        var presetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        presetRow.SetPadding(0, Dp(4), 0, Dp(8));
-        foreach (var (lbl, dist) in new[] { ("200m", 200), ("500m", 500), ("1500m", 1500), ("3000m", 3000), ("5000m", 5000) })
+        var distTrack = CreateSegmentedTrack();
+        foreach (var dist in new[] { 200, 500, 1500, 3000, 5000 })
         {
-            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            var chip = CreateSegmentChip($"{dist}m", AccentBlue);
+            distGroup.Add((chip, dist));
             chip.Click += (_, _) =>
             {
                 _viewingDistance = dist;
                 distSeek.Progress = dist - 200;
             };
-            presetRow.AddView(chip);
+            distTrack.AddView(chip);
         }
-        renderCard.AddView(presetRow);
+        renderCard.AddView(distTrack);
+        RefreshDistChips();
 
-        var densityLbl = AddLabel(renderCard, $"World Object Density: {_worldObjectDensity}%", "#E2E8F0", 12.5f);
+        var densityLbl = AddLabel(renderCard, $"World Object Density: {_worldObjectDensity}%", TextPrimary, 12.5f);
         var densitySeek = CreateStyledSeekBar(100, _worldObjectDensity);
         densitySeek.ProgressChanged += (_, e) =>
         {
             _worldObjectDensity = e.Progress;
             densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
-            if (!_applyingProfile) MarkCustomProfile();
+            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
         };
         renderCard.AddView(densitySeek);
 
-        var lodLbl = AddLabel(renderCard, $"Distant Object Detail (LOD Bias): {_lodBias}% (negative = blurry/fast far, sharp near)", "#E2E8F0", 12f);
+        var lodLbl = AddLabel(renderCard, $"Distant Object Detail (LOD Bias): {_lodBias}%", TextPrimary, 12.5f);
         var lodSeek = CreateStyledSeekBar(180, Math.Clamp(_lodBias + 80, 0, 180));
         lodSeek.ProgressChanged += (_, e) =>
         {
             _lodBias = e.Progress - 80;
-            lodLbl.Text = $"Distant Object Detail (LOD Bias): {_lodBias}% (negative = blurry/fast far, sharp near)";
-            if (!_applyingProfile) MarkCustomProfile();
+            lodLbl.Text = $"Distant Object Detail (LOD Bias): {_lodBias}%";
+            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
         };
         renderCard.AddView(lodSeek);
 
-        string TexModeLabel(int m) => m == 2 ? "ETC2 Hardware (4x-8x Less RAM)" : (m == 1 ? "16-bit Compact (2x)" : "Full 32-bit RGBA");
-        var texModeLbl = AddLabel(renderCard, $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px", "#E2E8F0", 12f);
-        var texModeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        texModeRow.SetPadding(0, Dp(2), 0, Dp(6));
-        foreach (var (lbl, mVal) in new[] { ("ETC2 (Rec)", 2), ("16-bit", 1), ("Full RGBA", 0) })
-        {
-            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
-            chip.Click += (_, _) =>
-            {
-                _textureMode = mVal;
-                texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-                MarkCustomProfile();
-            };
-            texModeRow.AddView(chip);
-        }
-        foreach (var (lbl, sz) in new[] { ("512px", 512), ("1024px", 1024), ("2048px", 2048) })
-        {
-            var chip = CreatePillButton(lbl, "#0F4C81", 11f, 4);
-            chip.Click += (_, _) =>
-            {
-                _maxTextureSize = sz;
-                texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-                MarkCustomProfile();
-            };
-            texModeRow.AddView(chip);
-        }
-        renderCard.AddView(texModeRow);
-
-        var budgetLbl = AddLabel(renderCard, $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%", "#E2E8F0", 12f);
-        var budgetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        budgetRow.SetPadding(0, Dp(2), 0, Dp(8));
-        foreach (var mb in new[] { 256, 384, 500, 1024 })
-        {
-            var chip = CreatePillButton($"{mb}MB", "#1E293B", 11f, 4);
-            chip.Click += (_, _) =>
-            {
-                _textureBudgetMb = mb;
-                budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
-                MarkCustomProfile();
-            };
-            budgetRow.AddView(chip);
-        }
-        foreach (var (lbl, fd) in new[] { ("Trees 45%", 0.45f), ("75%", 0.75f), ("100%", 1.0f) })
-        {
-            var chip = CreatePillButton(lbl, "#14532D", 11f, 4);
-            chip.Click += (_, _) =>
-            {
-                _forestDensity = fd;
-                budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
-                MarkCustomProfile();
-            };
-            budgetRow.AddView(chip);
-        }
-        renderCard.AddView(budgetRow);
-
-        var swShadows = AddSwitch(renderCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swDistantMtn = AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-scale for 30+ FPS)", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(); });
-        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (couplers/animations >75m)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(); });
-        AddSwitch(renderCard, "Lock Display to 60 Hz (saves battery & heat)", _lock60Hz, v => _lock60Hz = v);
-        AddSwitch(renderCard, "Show Telemetry HUD (FPS / ms / RAM / Thermal)", _showTelemetry, v => _showTelemetry = v);
+        AddHairlineDivider(renderCard);
+        var swShadows = AddSwitch(renderCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swDistantMtn = AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-target 30+ FPS)", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (>75m couplers/anim)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
+        AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
         void ApplyProfile(string name, float rs, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
         {
@@ -597,10 +719,10 @@ public class LauncherActivity : Activity
             _performanceTuner = tuner;
             _cullTrainDetails = cullTrain;
 
-            resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
-            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
-            texModeLbl.Text = $"Texture Compression & Cache: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-            budgetLbl.Text = $"LRU Texture RAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
+            resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
+            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}";
+            texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
+            budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
             distSeek.Progress = Math.Clamp(dist - 200, 0, 4800);
             densitySeek.Progress = Math.Clamp(density, 0, 100);
             lodSeek.Progress = Math.Clamp(lod + 80, 0, 180);
@@ -612,20 +734,74 @@ public class LauncherActivity : Activity
             swPerfTuner.Checked = tuner;
             swCullTrain.Checked = cullTrain;
             if (_profileBadge != null)
-                _profileBadge.Text = $"Active Profile: {_graphicsProfile} (tweak any control below for Custom)";
+                _profileBadge.Text = $"Profile: {_graphicsProfile}  (adjust any control below for Custom)";
+            RefreshProfileChips();
+            RefreshResChips();
+            RefreshAnisoChips();
+            RefreshTexModeChips();
+            RefreshTexSzChips();
+            RefreshBudgetChips();
+            RefreshForestChips();
+            RefreshDistChips();
             _applyingProfile = false;
         }
 
         btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, 2, 512, 256, 0.45f, false, false, false, false, true, true, true);
         btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, 2, 1024, 500, 0.75f, false, false, false, false, true, true, true);
         btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
+
+        // GUI & HUD Card
+        var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
+        var guiLbl = AddLabel(guiCard, $"OR HUD / Confirmation Bar Scale: {_guiScale:F1}x", TextPrimary, 12.5f);
+        var guiSeek = CreateStyledSeekBar(17, (int)Math.Round((_guiScale - 0.8f) * 10f));
+        guiSeek.ProgressChanged += (_, e) =>
+        {
+            _guiScale = 0.8f + e.Progress * 0.1f;
+            guiLbl.Text = $"OR HUD / Confirmation Bar Scale: {_guiScale:F1}x";
+        };
+        guiCard.AddView(guiSeek);
+
+        var guiTrack = CreateSegmentedTrack();
+        foreach (var scale in new[] { 1.0f, 1.3f, 1.6f, 2.0f, 2.4f })
+        {
+            var chip = CreateSegmentChip($"{scale:F1}x", AccentBlue);
+            chip.Click += (_, _) =>
+            {
+                _guiScale = scale;
+                guiSeek.Progress = (int)Math.Round((scale - 0.8f) * 10f);
+            };
+            guiTrack.AddView(chip);
+        }
+        guiCard.AddView(guiTrack);
+
+        var ovScaleLbl = AddLabel(guiCard, $"Touch Cab Overlay Size: {(int)Math.Round(_overlayScale * 100)}%", TextPrimary, 12.5f);
+        var ovScaleSeek = CreateStyledSeekBar(65, (int)Math.Round((_overlayScale - 0.75f) * 100f));
+        ovScaleSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayScale = 0.75f + e.Progress / 100f;
+            ovScaleLbl.Text = $"Touch Cab Overlay Size: {(int)Math.Round(_overlayScale * 100)}%";
+        };
+        guiCard.AddView(ovScaleSeek);
+
+        var ovOpLbl = AddLabel(guiCard, $"Touch Cab Overlay Opacity: {_overlayOpacity}%", TextPrimary, 12.5f);
+        var ovOpSeek = CreateStyledSeekBar(60, _overlayOpacity - 40);
+        ovOpSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayOpacity = 40 + e.Progress;
+            ovOpLbl.Text = $"Touch Cab Overlay Opacity: {_overlayOpacity}%";
+        };
+        guiCard.AddView(ovOpSeek);
+
+        AddHairlineDivider(guiCard);
+        AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
+        AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
         panelStack.AddView(gfxPanel);
 
-        // TAB 2: SIMULATION & AUDIO
+        // ---------------- TAB 2: SIMULATION & AUDIO ----------------
         var simPanel = CreateTabPanel();
-        var audioCard = CreateCard(simPanel, "AUDIO");
-        var volLbl = AddLabel(audioCard, $"Master Sound Volume: {_soundVolume}%", "#E2E8F0", 12.5f);
-        var volSeek = new SeekBar(this) { Max = 100, Progress = _soundVolume };
+        var audioCard = CreateGlassCard(simPanel, "AUDIO");
+        var volLbl = AddLabel(audioCard, $"Master Sound Volume: {_soundVolume}%", TextPrimary, 12.5f);
+        var volSeek = CreateStyledSeekBar(100, _soundVolume);
         volSeek.ProgressChanged += (_, e) =>
         {
             _soundVolume = e.Progress;
@@ -633,55 +809,38 @@ public class LauncherActivity : Activity
         };
         audioCard.AddView(volSeek);
 
-        var physCard = CreateCard(simPanel, "SIMULATION & UNITS");
+        var physCard = CreateGlassCard(simPanel, "SIMULATION & UNITS");
         AddSwitch(physCard, "Advanced Adhesion Model (Wheel Slip)", _advancedAdhesion, v => _advancedAdhesion = v);
         AddSwitch(physCard, "Cab Vigilance / Alerter", _alerter, v => _alerter = v);
         AddSwitch(physCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
-        AddLabel(physCard, "Speed & Distance Units", "#93C5FD", 12f);
-        _unitsSpinner = CreateDarkSpinner();
-        _unitsSpinner.Adapter = CreateDarkAdapter(UnitsValues);
+        AddLabel(physCard, "Speed & Distance Units", TextSecondary, 11.5f);
+        _unitsSpinner = CreateFrostedSpinner();
+        _unitsSpinner.Adapter = new DarkSpinnerAdapter(this, UnitsValues);
         _unitsSpinner.SetSelection(Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1));
         _unitsSpinner.ItemSelected += (_, e) => _unitsIdx = e.Position;
         physCard.AddView(_unitsSpinner);
         panelStack.AddView(simPanel);
 
-        // TAB 3: STORAGE
+        // ---------------- TAB 3: STORAGE ----------------
         var storagePanel = CreateTabPanel();
-        var storCard = CreateCard(storagePanel, "IN-PLACE PC CONTENT FOLDERS");
-        _foldersText = AddLabel(storCard, "", "#CBD5E1", 12f);
+        var storCard = CreateGlassCard(storagePanel, "IN-PLACE PC CONTENT FOLDERS");
+        _foldersText = AddLabel(storCard, "", TextSecondary, 12f);
 
         var storRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        storRow.SetPadding(0, Dp(8), 0, 0);
-        _grantStorageBtn = CreatePillButton("Grant All Files Access", "#B45309");
+        storRow.SetPadding(0, Dp(10), 0, 0);
+        _grantStorageBtn = CreateCapsuleChip("Grant All Files", true, AccentAmber, 0, 36);
         _grantStorageBtn.Click += (_, _) => AndroidStorageHelper.RequestAllFilesAccess(this);
         storRow.AddView(_grantStorageBtn);
 
-        var addFolderBtn = CreatePillButton("+ Add Folder", "#0F4C81");
+        var addFolderBtn = CreateCapsuleChip("+ Add Folder", true, AccentBlue, 0, 36);
         addFolderBtn.Click += (_, _) => AndroidStorageHelper.OpenFolderPicker(this);
         storRow.AddView(addFolderBtn);
 
-        var rescanBtn = CreatePillButton("Rescan", "#334155");
+        var rescanBtn = CreateCapsuleChip("Rescan", false, AccentBlue, 0, 36);
         rescanBtn.Click += (_, _) => ScanContent();
         storRow.AddView(rescanBtn);
 
-        var clearLogBtn = CreatePillButton("Clear Log", "#7F1D1D");
-        clearLogBtn.Click += (_, _) =>
-        {
-            try
-            {
-                const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
-                if (File.Exists(logPath)) File.WriteAllText(logPath, string.Empty);
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Debug log cleared.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#94A3B8"));
-                }
-            }
-            catch { }
-        };
-        storRow.AddView(clearLogBtn);
-
-        var clearCacheBtn = CreatePillButton("Clear Tex Cache", "#4C1D95");
+        var clearCacheBtn = CreateCapsuleChip("Clear Tex Cache", false, AccentRose, 0, 36);
         clearCacheBtn.Click += (_, _) =>
         {
             try
@@ -692,12 +851,29 @@ public class LauncherActivity : Activity
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "Texture disk cache cleared.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#94A3B8"));
+                    _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
                 }
             }
             catch { }
         };
         storRow.AddView(clearCacheBtn);
+
+        var clearLogBtn = CreateCapsuleChip("Clear Log", false, AccentRose, 0, 36);
+        clearLogBtn.Click += (_, _) =>
+        {
+            try
+            {
+                const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
+                if (File.Exists(logPath)) File.WriteAllText(logPath, string.Empty);
+                if (_statusBanner != null)
+                {
+                    _statusBanner.Text = "Debug log cleared.";
+                    _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
+                }
+            }
+            catch { }
+        };
+        storRow.AddView(clearLogBtn);
 
         storCard.AddView(storRow);
         panelStack.AddView(storagePanel);
@@ -710,6 +886,34 @@ public class LauncherActivity : Activity
         SelectTab(0);
     }
 
+    private void UpdateHeroBanner()
+    {
+        if (_heroTitle == null || _heroSubtitle == null) return;
+        int rIdx = _routeSpinner?.SelectedItemPosition ?? -1;
+        int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
+        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
+
+        _heroTitle.Text = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "No Route Selected";
+        string pathName = (pIdx >= 0 && pIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[pIdx]) ?? "—" : "—";
+        string conName = (cIdx >= 0 && cIdx < _consists.Count) ? IOPath.GetFileNameWithoutExtension(_consists[cIdx]) ?? "—" : "—";
+        string timeStr = TimeLabels[Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1)];
+        string seasonStr = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
+        string weatherStr = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
+        _heroSubtitle.Text = $"{conName}  •  {pathName}\n{timeStr}  •  {seasonStr}  •  {weatherStr}  •  {_graphicsProfile}";
+    }
+
+    private void MarkCustomProfile(Action refreshChips)
+    {
+        if (_graphicsProfile != "Custom")
+        {
+            _graphicsProfile = "Custom";
+            if (_profileBadge != null)
+                _profileBadge.Text = "Profile: Custom  (manual settings)";
+            refreshChips();
+            UpdateHeroBanner();
+        }
+    }
+
     private void AddNavTab(LinearLayout rail, string label, int index)
     {
         var btn = new Button(this)
@@ -718,11 +922,11 @@ public class LauncherActivity : Activity
             TextSize = 12.5f,
             Gravity = GravityFlags.Left | GravityFlags.CenterVertical
         };
-        btn.SetTextColor(Color.White);
+        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
         btn.SetAllCaps(false);
-        btn.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(42));
-        lp.SetMargins(0, 0, 0, Dp(6));
+        btn.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40));
+        lp.SetMargins(0, 0, 0, Dp(5));
         btn.LayoutParameters = lp;
         btn.Click += (_, _) => SelectTab(index);
         _navButtons.Add(btn);
@@ -738,12 +942,13 @@ public class LauncherActivity : Activity
         {
             bool active = i == index;
             var bg = new GradientDrawable();
-            bg.SetColor(Color.ParseColor(active ? "#1E293B" : "#0F172A"));
-            bg.SetCornerRadius(Dp(8));
-            if (active)
-                bg.SetStroke(Dp(1), Color.ParseColor("#38BDF8"));
-            _navButtons[i].Background = bg;
-            _navButtons[i].SetTextColor(Color.ParseColor(active ? "#38BDF8" : "#CBD5E1"));
+            bg.SetColor(active ? Color.Argb(42, 250, 45, 72) : Color.Transparent);
+            bg.SetCornerRadius(Dp(11));
+            _navButtons[i].Background = OperatingSystem.IsAndroidVersionAtLeast(21)
+                ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(55, 250, 45, 72)), bg, null)
+                : bg;
+            _navButtons[i].SetTextColor(Color.ParseColor(active ? "#FF6482" : TextSecondary));
+            _navButtons[i].SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
         }
     }
 
@@ -758,29 +963,190 @@ public class LauncherActivity : Activity
         return panel;
     }
 
-    private void MarkCustomProfile()
+    private LinearLayout CreateGlassCard(LinearLayout parent, string header)
     {
-        if (_graphicsProfile != "Custom")
+        var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.ParseColor(BgCard));
+        bg.SetCornerRadius(Dp(18));
+        bg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        card.Background = bg;
+
+        card.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
+        card.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
-            _graphicsProfile = "Custom";
-            if (_profileBadge != null)
-                _profileBadge.Text = "Active Profile: Custom (manual settings)";
-        }
+            BottomMargin = Dp(12)
+        };
+
+        var hdr = new TextView(this) { Text = header, TextSize = 11f };
+        hdr.SetTextColor(Color.ParseColor("#A1A1AA"));
+        hdr.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        hdr.SetPadding(0, 0, 0, Dp(8));
+        card.AddView(hdr);
+
+        parent.AddView(card);
+        return card;
     }
 
-    private Switch AddSwitch(LinearLayout parent, string label, bool initial, Action<bool> onChanged, string textColor = "#E2E8F0")
+    private LinearLayout CreateSegmentedTrack()
     {
-        var sw = new Switch(this) { Text = label, Checked = initial };
-        sw.SetTextColor(Color.ParseColor(textColor));
-        sw.SetPadding(0, Dp(4), 0, Dp(4));
+        var track = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.ParseColor(BgTrack));
+        bg.SetCornerRadius(Dp(12));
+        bg.SetStroke(Dp(1), Color.Argb(18, 255, 255, 255));
+        track.Background = bg;
+        int p = Dp(3);
+        track.SetPadding(p, p, p, p);
+        track.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = Dp(2),
+            BottomMargin = Dp(10)
+        };
+        return track;
+    }
+
+    private Button CreateSegmentChip(string text, string accentHex)
+    {
+        var btn = new Button(this)
+        {
+            Text = text,
+            TextSize = 11.5f
+        };
+        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
+        btn.SetAllCaps(false);
+        btn.SetPadding(Dp(11), Dp(4), Dp(11), Dp(4));
+        btn.MinHeight = 0;
+        btn.SetMinHeight(Dp(30));
+        btn.MinWidth = 0;
+        btn.SetMinWidth(Dp(48));
+        btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(30))
+        {
+            RightMargin = Dp(3)
+        };
+        StyleSegmentChip(btn, false, accentHex);
+        return btn;
+    }
+
+    private void StyleSegmentChip(Button btn, bool active, string accentHex)
+    {
+        var bg = new GradientDrawable();
+        bg.SetColor(active ? Color.ParseColor(accentHex) : Color.Transparent);
+        bg.SetCornerRadius(Dp(9));
+        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
+            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(65, 255, 255, 255)), bg, null)
+            : bg;
+        btn.SetTextColor(Color.ParseColor(active ? "#FFFFFF" : TextSecondary));
+        btn.SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+    }
+
+    private Button CreateGradientPillButton(string text, string startHex, string endHex, float textSize, int widthDp, int heightDp)
+    {
+        var btn = new Button(this)
+        {
+            Text = text,
+            TextSize = textSize
+        };
+        btn.SetTextColor(Color.White);
+        btn.SetAllCaps(false);
+        var bg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.ParseColor(startHex), Color.ParseColor(endHex) });
+        bg.SetCornerRadius(Dp(heightDp / 2));
+        bg.SetStroke(Dp(1), Color.Argb(55, 255, 255, 255));
+        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
+            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null)
+            : bg;
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+            btn.Elevation = Dp(4);
+        btn.LayoutParameters = new LinearLayout.LayoutParams(Dp(widthDp), Dp(heightDp));
+        return btn;
+    }
+
+    private Button CreateCapsuleChip(string text, bool filled, string colorHex, int widthDp, int heightDp)
+    {
+        var btn = new Button(this)
+        {
+            Text = text,
+            TextSize = 11.5f
+        };
+        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
+        btn.SetTextColor(Color.White);
+        btn.SetAllCaps(false);
+        btn.SetPadding(Dp(12), 0, Dp(12), 0);
+        btn.MinHeight = 0;
+        btn.SetMinHeight(Dp(heightDp));
+        var bg = new GradientDrawable();
+        bg.SetColor(filled ? Color.ParseColor(colorHex) : Color.ParseColor(BgControl));
+        bg.SetCornerRadius(Dp(heightDp / 2));
+        bg.SetStroke(Dp(1), Color.Argb(32, 255, 255, 255));
+        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
+            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(75, 255, 255, 255)), bg, null)
+            : bg;
+        int w = widthDp > 0 ? Dp(widthDp) : ViewGroup.LayoutParams.WrapContent;
+        btn.LayoutParameters = new LinearLayout.LayoutParams(w, Dp(heightDp)) { RightMargin = Dp(6) };
+        return btn;
+    }
+
+    private TextView CreateSidebarPill(string text, string fgHex)
+    {
+        var tv = new TextView(this) { Text = text, TextSize = 10.5f };
+        tv.SetTextColor(Color.ParseColor(fgHex));
+        tv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
+        tv.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.ParseColor("#1B1B24"));
+        bg.SetCornerRadius(Dp(10));
+        bg.SetStroke(Dp(1), Color.Argb(20, 255, 255, 255));
+        tv.Background = bg;
+        tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        return tv;
+    }
+
+    private Spinner CreateFrostedSpinner()
+    {
+        var sp = new Spinner(this);
+        var bg = new GradientDrawable();
+        bg.SetColor(Color.ParseColor("#22222E"));
+        bg.SetCornerRadius(Dp(12));
+        bg.SetStroke(Dp(1), Color.Argb(28, 255, 255, 255));
+        sp.Background = bg;
+        sp.SetPadding(Dp(10), Dp(7), Dp(10), Dp(7));
+        sp.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = Dp(2),
+            BottomMargin = Dp(10)
+        };
+        return sp;
+    }
+
+    private Switch AddSwitch(LinearLayout parent, string label, bool initial, Action<bool> onChanged)
+    {
+        var sw = new Switch(this) { Text = label, Checked = initial, TextSize = 12.5f };
+        sw.SetTextColor(Color.ParseColor(TextPrimary));
+        sw.SetPadding(0, Dp(6), 0, Dp(6));
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
-            sw.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#38BDF8"));
-            sw.TrackTintList = ColorStateList.ValueOf(Color.ParseColor("#334155"));
+            sw.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#F8FAFC"));
+            sw.TrackTintList = new ColorStateList(
+                new[] { new[] { global::Android.Resource.Attribute.StateChecked }, Array.Empty<int>() },
+                new[] { Color.ParseColor(AccentGreen).ToArgb(), Color.ParseColor("#3F3F46").ToArgb() });
         }
         sw.CheckedChange += (_, e) => onChanged(e.IsChecked);
         parent.AddView(sw);
         return sw;
+    }
+
+    private void AddHairlineDivider(LinearLayout parent)
+    {
+        var line = new View(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1))
+            {
+                TopMargin = Dp(6),
+                BottomMargin = Dp(6)
+            }
+        };
+        line.SetBackgroundColor(Color.Argb(22, 255, 255, 255));
+        parent.AddView(line);
     }
 
     private SeekBar CreateStyledSeekBar(int max, int progress)
@@ -788,15 +1154,11 @@ public class LauncherActivity : Activity
         var sb = new SeekBar(this) { Max = max, Progress = progress };
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
-            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor("#38BDF8"));
-            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#7DD3FC"));
+            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRoseBright));
+            sb.ThumbTintList = ColorStateList.ValueOf(Color.White);
         }
+        sb.SetPadding(Dp(4), Dp(4), Dp(4), Dp(6));
         return sb;
-    }
-
-    private ArrayAdapter<string> CreateDarkAdapter(IList<string> items)
-    {
-        return new DarkSpinnerAdapter(this, items);
     }
 
     private sealed class DarkSpinnerAdapter : ArrayAdapter<string>
@@ -807,107 +1169,29 @@ public class LauncherActivity : Activity
         public override View GetView(int position, View? convertView, ViewGroup parent)
         {
             var v = (TextView)base.GetView(position, convertView, parent);
-            v.SetTextColor(Color.ParseColor("#F8FAFC"));
+            v.SetTextColor(Color.ParseColor(TextPrimary));
             v.TextSize = 13f;
+            v.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
             return v;
         }
 
         public override View GetDropDownView(int position, View? convertView, ViewGroup parent)
         {
             var v = (TextView)base.GetDropDownView(position, convertView, parent);
-            v.SetBackgroundColor(Color.ParseColor("#1E293B"));
-            v.SetTextColor(Color.ParseColor("#F8FAFC"));
+            v.SetBackgroundColor(Color.ParseColor("#1E1E28"));
+            v.SetTextColor(Color.ParseColor(TextPrimary));
             v.TextSize = 13f;
-            int p = (int)(10 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
+            int p = (int)(12 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
             v.SetPadding(p, p, p, p);
             return v;
         }
     }
 
-    private TextView CreateBadge(string text, string bgHex, string fgHex)
-    {
-        var tv = new TextView(this) { Text = text, TextSize = 11f };
-        tv.SetTextColor(Color.ParseColor(fgHex));
-        tv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        tv.SetPadding(Dp(8), Dp(4), Dp(8), Dp(4));
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor(bgHex));
-        bg.SetCornerRadius(Dp(8));
-        bg.SetStroke(Dp(1), Color.ParseColor("#334155"));
-        tv.Background = bg;
-        tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        return tv;
-    }
-
-    private Spinner CreateDarkSpinner()
-    {
-        var sp = new Spinner(this);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#1E293B"));
-        bg.SetCornerRadius(Dp(8));
-        bg.SetStroke(Dp(1), Color.ParseColor("#334155"));
-        sp.Background = bg;
-        sp.SetPadding(Dp(8), Dp(6), Dp(8), Dp(6));
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        lp.SetMargins(0, Dp(2), 0, Dp(8));
-        sp.LayoutParameters = lp;
-        return sp;
-    }
-
-    private Button CreatePillButton(string text, string hexColor, float textSize = 12f, int padV = 6)
-    {
-        var btn = new Button(this)
-        {
-            Text = text,
-            TextSize = textSize
-        };
-        btn.SetTextColor(Color.White);
-        btn.SetAllCaps(false);
-        btn.SetPadding(Dp(10), Dp(padV), Dp(10), Dp(padV));
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor(hexColor));
-        bg.SetCornerRadius(Dp(9));
-        bg.SetStroke(Dp(1), Color.Argb(75, 255, 255, 255));
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-            btn.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(85, 255, 255, 255)), bg, null);
-        else
-            btn.Background = bg;
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
-        lp.SetMargins(0, 0, Dp(6), 0);
-        btn.LayoutParameters = lp;
-        return btn;
-    }
-
-    private LinearLayout CreateCard(LinearLayout parent, string header)
-    {
-        var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#131C2E"));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.ParseColor("#26344D"));
-        card.Background = bg;
-
-        int p = Dp(12);
-        card.SetPadding(p, p, p, p);
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        lp.SetMargins(0, 0, 0, Dp(10));
-        card.LayoutParameters = lp;
-
-        var hdr = new TextView(this) { Text = header, TextSize = 11.5f };
-        hdr.SetTextColor(Color.ParseColor("#38BDF8"));
-        hdr.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        hdr.SetPadding(0, 0, 0, Dp(6));
-        card.AddView(hdr);
-
-        parent.AddView(card);
-        return card;
-    }
-
-    private TextView AddLabel(LinearLayout parent, string text, string hexColor = "#E2E8F0", float size = 13f)
+    private TextView AddLabel(LinearLayout parent, string text, string hexColor = TextPrimary, float size = 13f)
     {
         var tv = new TextView(this) { Text = text, TextSize = size };
         tv.SetTextColor(Color.ParseColor(hexColor));
-        tv.SetPadding(0, Dp(2), 0, Dp(2));
+        tv.SetPadding(0, Dp(3), 0, Dp(3));
         parent.AddView(tv);
         return tv;
     }
@@ -921,7 +1205,7 @@ public class LauncherActivity : Activity
                 var mi = new ActivityManager.MemoryInfo();
                 am.GetMemoryInfo(mi);
                 double gb = mi.TotalMem / (1024.0 * 1024.0 * 1024.0);
-                return $"RAM: {gb:F1} GB";
+                return $"Memory: {gb:F1} GB";
             }
         }
         catch { }
@@ -935,8 +1219,8 @@ public class LauncherActivity : Activity
         bool hasAll = AndroidStorageHelper.HasAllFilesAccess();
         if (_storageBadge != null)
         {
-            _storageBadge.Text = hasAll ? "All Files: OK" : "All Files: Needed";
-            _storageBadge.SetTextColor(Color.ParseColor(hasAll ? "#86EFAC" : "#FCD34D"));
+            _storageBadge.Text = hasAll ? "All Files Access: OK" : "All Files: Tap Storage";
+            _storageBadge.SetTextColor(Color.ParseColor(hasAll ? AccentGreen : AccentAmber));
         }
 
         if (_grantStorageBtn != null)
@@ -986,16 +1270,17 @@ public class LauncherActivity : Activity
         if (_routeSpinner != null)
         {
             var names = _routes.Count > 0 ? _routes.Select(r => r.Name).ToList() : new List<string> { "(No routes found)" };
-            _routeSpinner.Adapter = CreateDarkAdapter(names);
+            _routeSpinner.Adapter = new DarkSpinnerAdapter(this, names);
         }
 
         if (_consistSpinner != null)
         {
             var names = _consists.Count > 0 ? _consists.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No consists found)" };
-            _consistSpinner.Adapter = CreateDarkAdapter(names!);
+            _consistSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
         }
 
         RefreshRoutePaths();
+        UpdateHeroBanner();
     }
 
     private void RefreshRoutePaths()
@@ -1015,8 +1300,9 @@ public class LauncherActivity : Activity
         if (_pathSpinner != null)
         {
             var names = _paths.Count > 0 ? _paths.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
-            _pathSpinner.Adapter = CreateDarkAdapter(names!);
+            _pathSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
         }
+        UpdateHeroBanner();
     }
 
     private void LaunchBlankTest()
@@ -1038,7 +1324,7 @@ public class LauncherActivity : Activity
         {
             if (_statusBanner != null)
             {
-                _statusBanner.Text = "Select a valid content folder in Storage containing ROUTES, PATHS, and TRAINS/CONSISTS first.";
+                _statusBanner.Text = "Select a valid content folder in Library & Files containing ROUTES, PATHS, and TRAINS/CONSISTS.";
                 _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
             }
             SelectTab(3);
