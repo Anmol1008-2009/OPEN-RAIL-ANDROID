@@ -204,11 +204,14 @@ namespace Orts.Viewer3D.Processes
             HostProcess.Stop();
         }
 
+        public event Action AndroidGameExiting;
+
         [ThreadName("Render")]
         void Game_Exiting(object sender, EventArgs e)
         {
             while (State != null)
                 PopState();
+            AndroidGameExiting?.Invoke();
         }
 
         [CallOnThread("Loader")]

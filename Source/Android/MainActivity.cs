@@ -66,7 +66,7 @@ public class MainActivity : AndroidGameActivity
                 };
 
                 var orGame = new Orts.Viewer3D.Processes.Game(settings);
-                orGame.Exiting += (_, _) => RunOnUiThread(() => Finish());
+                orGame.AndroidGameExiting += () => RunOnUiThread(() => Finish());
                 orGame.PushState(new GameStateRunActivity(args));
                 _game = orGame;
                 Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");
