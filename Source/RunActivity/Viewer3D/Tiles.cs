@@ -360,7 +360,8 @@ namespace Orts.Viewer3D
             Size = 1 << (15 - (int)zoom);
 
             var fileName = filePath + TileName.FromTileXZ(tileX, tileZ, zoom);
-            if (!File.Exists(fileName + ".t"))
+            var tFile = FileSystemCompat.ResolvePath(fileName + ".t");
+            if (!File.Exists(tFile))
             {
                 // Many tiles adjacent to the visible tile may not be modelled, so a warning is not helpful;
                 // ignore a missing .t file unless it is the currently visible tile.
@@ -372,15 +373,15 @@ namespace Orts.Viewer3D
             // T and Y files are expected to exist; F files are optional.
             try
             {
-                TFile = new TerrainFile(fileName + ".t");
+                TFile = new TerrainFile(tFile);
             }
             catch (Exception error)
             {
-                Trace.WriteLine(new FileLoadException(fileName + ".t", error));
+                Trace.WriteLine(new FileLoadException(tFile, error));
             }
             try
             {
-                YFile = new TerrainAltitudeFile(fileName + "_y.raw", SampleCount);
+                YFile = new TerrainAltitudeFile(FileSystemCompat.ResolvePath(fileName + "_y.raw"), SampleCount);
             }
             catch (Exception error)
             {
@@ -388,8 +389,9 @@ namespace Orts.Viewer3D
             }
             try
             {
-                if (File.Exists(fileName + "_f.raw"))
-                    FFile = new TerrainFlagsFile(fileName + "_f.raw", SampleCount);
+                var fFile = FileSystemCompat.ResolvePath(fileName + "_f.raw");
+                if (File.Exists(fFile))
+                    FFile = new TerrainFlagsFile(fFile, SampleCount);
             }
             catch (Exception error)
             {

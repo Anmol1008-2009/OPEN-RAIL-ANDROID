@@ -704,6 +704,7 @@ namespace Orts.Viewer3D
         /// <returns>True if success</returns>
         private bool ParseWAV(string n)
         {
+            n = ORTS.Common.FileSystemCompat.ResolvePath(n);
             pFile = File.Open(n, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (pFile == null)
                 return false;

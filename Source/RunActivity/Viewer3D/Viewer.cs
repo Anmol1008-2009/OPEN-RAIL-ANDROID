@@ -349,19 +349,19 @@ namespace Orts.Viewer3D
             ContentPath = Game.ContentPath;
             ENVFile = new EnvironmentFile(Simulator.RoutePath + @"/ENVFILES/" + Simulator.TRK.Tr_RouteFile.Environment.ENVFileName(Simulator.Season, Simulator.WeatherType));
 
-            if (File.Exists(ORfilepath + @"/sigcfg.dat"))
+            if (File.Exists(FileSystemCompat.ResolvePath(ORfilepath + @"/sigcfg.dat")))
             {
-                SIGCFG = new SignalConfigurationFile(ORfilepath + @"/sigcfg.dat", true);
+                SIGCFG = new SignalConfigurationFile(FileSystemCompat.ResolvePath(ORfilepath + @"/sigcfg.dat"), true);
             }
             else
             {
-                SIGCFG = new SignalConfigurationFile(Simulator.RoutePath + @"/sigcfg.dat", false);
+                SIGCFG = new SignalConfigurationFile(FileSystemCompat.ResolvePath(Simulator.RoutePath + @"/sigcfg.dat"), false);
             }
 
-            TrackTypes = new TrackTypesFile(Simulator.RoutePath + @"/TTYPE.DAT");
+            TrackTypes = new TrackTypesFile(FileSystemCompat.ResolvePath(Simulator.RoutePath + @"/TTYPE.DAT"));
 
-            Tiles = new TileManager(Simulator.RoutePath + @"/TILES/", false);
-            LoTiles = new TileManager(Simulator.RoutePath + @"/LO_TILES/", true);
+            Tiles = new TileManager(FileSystemCompat.ResolvePath(Simulator.RoutePath + @"/TILES") + "/", false);
+            LoTiles = new TileManager(FileSystemCompat.ResolvePath(Simulator.RoutePath + @"/LO_TILES") + "/", true);
             MilepostUnitsMetric = Simulator.TRK.Tr_RouteFile.MilepostUnitsMetric;
 
             Simulator.AllowedSpeedRaised += (object sender, EventArgs e) =>
@@ -383,10 +383,10 @@ namespace Orts.Viewer3D
             // so it is opened only in activity mode
             if (Simulator.ActivityRun != null && Simulator.Activity.Tr_Activity.Tr_Activity_File.ActivityRestrictedSpeedZones != null)
             {
-                var speedpostDatFile = Simulator.RoutePath + @"/speedpost.dat";
+                var speedpostDatFile = FileSystemCompat.ResolvePath(Simulator.RoutePath + @"/speedpost.dat");
                 if (File.Exists(speedpostDatFile))
                 {
-                    SpeedpostDatFile = new SpeedpostDatFile(Simulator.RoutePath + @"/speedpost.dat", Simulator.RoutePath + @"/shapes/");
+                    SpeedpostDatFile = new SpeedpostDatFile(speedpostDatFile, Simulator.RoutePath + @"/shapes/");
                 }
             }
 

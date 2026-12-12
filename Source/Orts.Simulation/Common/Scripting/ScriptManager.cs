@@ -35,6 +35,7 @@ namespace Orts.Common.Scripting
     public class ScriptManager
     {
         readonly IDictionary<string, Assembly> Scripts = new Dictionary<string, Assembly>();
+#if !ANDROID
         static readonly string[] ReferenceAssemblies = new[]
         {
             typeof(System.Object).Assembly.Location,
@@ -47,6 +48,7 @@ namespace Orts.Common.Scripting
         static CSharpCompilationOptions CompilationOptions = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary,
             optimizationLevel: Debugger.IsAttached ? OptimizationLevel.Debug : OptimizationLevel.Release);
+#endif
 
         [CallOnThread("Loader")]
         internal ScriptManager()
@@ -81,6 +83,10 @@ namespace Orts.Common.Scripting
 
         private static Assembly CompileScript(string[] path)
         {
+#if ANDROID
+            Trace.TraceWarning("Custom C# scripting is disabled on Android for {0}", path.Length > 0 ? path[0] : "");
+            return null;
+#else
             var scriptPath = path.Length > 1 ? Path.GetDirectoryName(path[0]) : path[0];
             var scriptName = Path.GetFileName(scriptPath);
             var symbolsName = Path.ChangeExtension(scriptName, "pdb");
@@ -154,6 +160,7 @@ namespace Orts.Common.Scripting
                     Trace.TraceWarning("Ignored missing script {0}", scriptPath);
                 return null;
             }
+#endif
         }
 
         public Assembly LoadFolder(string path)
