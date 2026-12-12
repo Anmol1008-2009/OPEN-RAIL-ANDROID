@@ -682,9 +682,9 @@ public class LauncherActivity : Activity
         _consistSearchInput = new EditText(this)
         {
             Hint = "Filter consists (e.g. BNSF, Dash9)...",
-            TextSize = 12f,
-            SingleLine = true
+            TextSize = 12f
         };
+        _consistSearchInput.SetSingleLine(true);
         _consistSearchInput.SetTextColor(Color.ParseColor(TextPrimary));
         _consistSearchInput.SetHintTextColor(Color.ParseColor(TextMuted));
         var searchBg = new GradientDrawable();
@@ -1461,9 +1461,9 @@ public class LauncherActivity : Activity
         {
             Text = "Custom Consist",
             Hint = "Consist Name (e.g. BNSF Heavy Freight)",
-            TextSize = 13f,
-            SingleLine = true
+            TextSize = 13f
         };
+        _builderNameInput.SetSingleLine(true);
         _builderNameInput.SetTextColor(Color.ParseColor(TextPrimary));
         _builderNameInput.SetHintTextColor(Color.ParseColor(TextMuted));
         var bldNameBg = new GradientDrawable();
@@ -1514,9 +1514,9 @@ public class LauncherActivity : Activity
         _builderStockSearch = new EditText(this)
         {
             Hint = "Search rolling stock (e.g. ES44AC, Coal, Coach)...",
-            TextSize = 12f,
-            SingleLine = true
+            TextSize = 12f
         };
+        _builderStockSearch.SetSingleLine(true);
         _builderStockSearch.SetTextColor(Color.ParseColor(TextPrimary));
         _builderStockSearch.SetHintTextColor(Color.ParseColor(TextMuted));
         var bldSrchBg = new GradientDrawable();
