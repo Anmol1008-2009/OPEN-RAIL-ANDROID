@@ -93,7 +93,7 @@ public class LauncherActivity : Activity
     private bool _showTelemetry = true;
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
-    private int _textureMode = 2;
+    private int _textureMode = 0;
     private int _maxTextureSize = 1024;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
@@ -200,7 +200,7 @@ public class LauncherActivity : Activity
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
-        _textureMode = p.GetInt("textureMode", 2);
+        _textureMode = p.GetInt("textureMode", 0);
         _maxTextureSize = p.GetInt("maxTextureSize", 1024);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
@@ -746,8 +746,8 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, 2, 512, 256, 0.45f, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, 2, 1024, 500, 0.75f, false, false, false, false, true, true, true);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, 1, 512, 256, 0.45f, false, false, false, false, true, true, true);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, 0, 1024, 500, 0.75f, false, false, false, false, true, true, true);
         btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
 
         // GUI & HUD Card

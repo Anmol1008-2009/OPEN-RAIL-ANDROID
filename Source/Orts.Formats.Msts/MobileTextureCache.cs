@@ -21,7 +21,7 @@ namespace Orts.Formats.Msts
     /// </summary>
     public static class MobileTextureCache
     {
-        public static MobileTextureMode TextureMode { get; set; } = MobileTextureMode.Etc2Hardware;
+        public static MobileTextureMode TextureMode { get; set; } = MobileTextureMode.FullRgba;
         public static int MaxTextureSize { get; set; } = 1024;
         public static string CacheDirectory { get; set; } = string.Empty;
 
@@ -44,8 +44,8 @@ namespace Orts.Formats.Msts
         {
             return TextureMode switch
             {
-                MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
-                MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Bgra4444 : SurfaceFormat.Bgr565,
+                MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Rgb8Etc2,
+                MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
                 _ => SurfaceFormat.Color
             };
         }
@@ -67,7 +67,7 @@ namespace Orts.Formats.Msts
             if (string.IsNullOrEmpty(CacheDirectory) || string.IsNullOrEmpty(sourcePath))
                 return null;
             using var sha = SHA256.Create();
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v1");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v2");
             var hash = sha.ComputeHash(raw);
             return Path.Combine(CacheDirectory, BitConverter.ToString(hash, 0, 12).Replace("-", "") + ".otc");
         }
