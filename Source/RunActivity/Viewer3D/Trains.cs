@@ -126,7 +126,7 @@ namespace Orts.Viewer3D
         public void LoadPrep()
         {
             var visibleCars = new List<TrainCar>();
-            var removeDistance = Viewer.Settings.ViewingDistance * 1.5f;
+            var removeDistance = Viewer.Settings.ViewingDistance * 1.1f;
             visibleCars.Add(Viewer.PlayerLocomotive);
             foreach (var train in Viewer.Simulator.Trains)
                 foreach (var car in train.Cars)
@@ -140,11 +140,20 @@ namespace Orts.Viewer3D
         public void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
             var cars = Cars;
+            float maxDist = Viewer.Settings.ViewingDistance;
             foreach (var car in cars.Values)
+            {
+                if (car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    continue;
                 car.PrepareFrame(frame, elapsedTime);
+            }
             // Do the lights separately for proper alpha sorting
             foreach (var car in cars.Values)
+            {
+                if (car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    continue;
                 car.lightDrawer?.PrepareFrame(frame, elapsedTime);
+            }
         }
 
         TrainCarViewer LoadCar(TrainCar car)
