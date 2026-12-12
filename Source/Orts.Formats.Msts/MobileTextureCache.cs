@@ -44,7 +44,6 @@ namespace Orts.Formats.Msts
         {
             return TextureMode switch
             {
-                MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Rgb8Etc2,
                 MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
                 _ => SurfaceFormat.Color
             };
@@ -67,7 +66,7 @@ namespace Orts.Formats.Msts
             if (string.IsNullOrEmpty(CacheDirectory) || string.IsNullOrEmpty(sourcePath))
                 return null;
             using var sha = SHA256.Create();
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v2");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v3");
             var hash = sha.ComputeHash(raw);
             return Path.Combine(CacheDirectory, BitConverter.ToString(hash, 0, 12).Replace("-", "") + ".otc");
         }

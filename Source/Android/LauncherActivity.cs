@@ -86,7 +86,7 @@ public class LauncherActivity : Activity
     private bool _simpleControls = false;
     private float _renderScale = 0.75f;
     private int _maxAnisotropy = 2;
-    private float _mipBias = 0.5f;
+    private float _mipBias = 0.0f;
     private bool _modelInstancing = true;
     private bool _performanceTuner = true;
     private bool _lock60Hz = true;
@@ -94,7 +94,7 @@ public class LauncherActivity : Activity
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
     private int _textureMode = 0;
-    private int _maxTextureSize = 1024;
+    private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
     private string _graphicsProfile = "Medium";
@@ -193,7 +193,7 @@ public class LauncherActivity : Activity
         _simpleControls = p.GetBoolean("simpleControls", false);
         _renderScale = p.GetFloat("renderScale", 0.75f);
         _maxAnisotropy = p.GetInt("maxAnisotropy", 2);
-        _mipBias = p.GetFloat("mipBias", 0.5f);
+        _mipBias = p.GetFloat("mipBias", 0.0f);
         _modelInstancing = p.GetBoolean("modelInstancing", true);
         _performanceTuner = p.GetBoolean("performanceTuner", true);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
@@ -201,7 +201,8 @@ public class LauncherActivity : Activity
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
         _textureMode = p.GetInt("textureMode", 0);
-        _maxTextureSize = p.GetInt("maxTextureSize", 1024);
+        if (_textureMode == 2) _textureMode = 0;
+        _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
@@ -519,7 +520,7 @@ public class LauncherActivity : Activity
             foreach (var (b, v) in anisoGroup)
                 StyleSegmentChip(b, _maxAnisotropy == v, AccentBlue);
         }
-        foreach (var (lbl, aniso, mb) in new[] { ("Fast 1x", 1, 1.0f), ("Balanced 2x", 2, 0.5f), ("Sharp 4x", 4, 0.0f) })
+        foreach (var (lbl, aniso, mb) in new[] { ("Fast 1x", 1, 0.3f), ("Balanced 2x", 2, 0.0f), ("Sharp 4x", 4, 0.0f) })
         {
             var chip = CreateSegmentChip(lbl, AccentBlue);
             anisoGroup.Add((chip, aniso));
@@ -537,7 +538,7 @@ public class LauncherActivity : Activity
         RefreshAnisoChips();
 
         // Texture Compression & Max Size
-        string TexModeLabel(int m) => m == 2 ? "ETC2 Hardware" : (m == 1 ? "16-bit Compact" : "Full RGBA");
+        string TexModeLabel(int m) => m == 1 ? "16-bit Opaque (2x Less RAM)" : "Full 32-bit RGBA (Sharp)";
         var texModeLbl = AddLabel(renderCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px", TextPrimary, 12.5f);
         var texModeTrack = CreateSegmentedTrack();
         var texModeGroup = new List<(Button Btn, int Val)>();
@@ -546,7 +547,7 @@ public class LauncherActivity : Activity
             foreach (var (b, v) in texModeGroup)
                 StyleSegmentChip(b, _textureMode == v, AccentRose);
         }
-        foreach (var (lbl, mVal) in new[] { ("ETC2 (4x-8x)", 2), ("16-bit (2x)", 1), ("Full 32-bit", 0) })
+        foreach (var (lbl, mVal) in new[] { ("Full 32-bit (Rec)", 0), ("16-bit Opaque", 1) })
         {
             var chip = CreateSegmentChip(lbl, AccentRose);
             texModeGroup.Add((chip, mVal));
@@ -746,8 +747,8 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 1.0f, 500, 50, -60, 1, 512, 256, 0.45f, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.5f, 2000, 85, -35, 0, 1024, 500, 0.75f, false, false, false, false, true, true, true);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 0.3f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, true, true);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
         btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
 
         // GUI & HUD Card

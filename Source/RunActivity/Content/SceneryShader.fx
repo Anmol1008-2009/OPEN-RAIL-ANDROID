@@ -462,7 +462,7 @@ void _PSSceneryFade(inout float4 Color, in VERTEX_OUTPUT In)
 float4 _PSSampleImageBias(in VERTEX_OUTPUT In)
 {
 	float dist = length(In.RelPosition.xyz);
-	float mipBias = clamp((dist - 120.0) * 0.003, 0.0, 4.0);
+	float mipBias = clamp((dist - 200.0) * 0.002, 0.0, 2.5);
 	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
 }
 

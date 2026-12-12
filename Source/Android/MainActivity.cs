@@ -66,7 +66,7 @@ public class MainActivity : AndroidGameActivity
                 float guiScale = Intent?.GetFloatExtra("guiScale", 1.6f) ?? 1.6f;
                 float renderScale = Intent?.GetFloatExtra("renderScale", 0.75f) ?? 0.75f;
                 int maxAniso = Intent?.GetIntExtra("maxAnisotropy", 2) ?? 2;
-                float mipBias = Intent?.GetFloatExtra("mipBias", 0.5f) ?? 0.5f;
+                float mipBias = Intent?.GetFloatExtra("mipBias", 0.0f) ?? 0.0f;
                 bool modelInstancing = Intent?.GetBooleanExtra("modelInstancing", true) ?? true;
                 bool perfTuner = Intent?.GetBooleanExtra("performanceTuner", true) ?? true;
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;

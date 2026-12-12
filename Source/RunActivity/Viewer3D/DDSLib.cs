@@ -1260,7 +1260,7 @@ namespace Orts.Viewer3D
                     }
                     var targetFmt = Orts.Formats.Msts.MobileTextureCache.TextureMode == Orts.Formats.Msts.MobileTextureMode.FullRgba
                         ? SurfaceFormat.Color
-                        : Orts.Formats.Msts.MobileTextureCache.ChooseTargetFormat(dxtAceCode != 0x12);
+                        : Orts.Formats.Msts.MobileTextureCache.ChooseTargetFormat(true);
                     int tempLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(effWidth, effHeight), 2))) : 1;
                     int uploadCount = tempLevels;
                     var encodedMips = new byte[uploadCount][];
