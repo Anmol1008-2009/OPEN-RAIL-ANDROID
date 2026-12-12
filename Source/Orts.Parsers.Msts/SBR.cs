@@ -37,6 +37,7 @@ namespace Orts.Parsers.Msts
 
         public static SBR Open(string filename)
         {
+            filename = ORTS.Common.FileSystemCompat.ResolvePath(filename);
             Stream fb = new FileStream(filename, FileMode.Open, FileAccess.Read);
 
             byte[] buffer = new byte[34];

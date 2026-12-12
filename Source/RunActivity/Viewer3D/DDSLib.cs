@@ -618,6 +618,7 @@ namespace Orts.Viewer3D
         /// <param name="loadMipMap">If true it will load the mip-map chain for this texture.</param>
         public static void DDSFromFile(string fileName, GraphicsDevice device, bool loadMipMap, out Texture2D texture)
         {
+            fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
             Stream stream = File.OpenRead(fileName);
             Texture tex;
             InternalDDSFromStream(stream, device, 0, loadMipMap, out tex);
@@ -643,6 +644,7 @@ namespace Orts.Viewer3D
         /// <param name="loadMipMap">If true it will load the mip-map chain for this texture.</param>
         public static void DDSFromFile(string fileName, GraphicsDevice device, bool loadMipMap, out TextureCube texture)
         {
+            fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
             Stream stream = File.OpenRead(fileName);
             Texture tex;
             InternalDDSFromStream(stream, device, 0, loadMipMap, out tex);
@@ -668,6 +670,7 @@ namespace Orts.Viewer3D
         /// <param name="loadMipMap">If true it will load the mip-map chain for this texture.</param>
         public static void DDSFromFile(string fileName, GraphicsDevice device, bool loadMipMap, out Texture3D texture)
         {
+            fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
             Stream stream = File.OpenRead(fileName);
             Texture tex;
             InternalDDSFromStream(stream, device, 0, loadMipMap, out tex);

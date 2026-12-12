@@ -313,25 +313,25 @@ namespace Orts.Simulation
             UseSuperElevation = false;
 #endif
 
-            TDB = new TrackDatabaseFile(RoutePath + @"/" + TRK.Tr_RouteFile.FileName + ".tdb");
+            TDB = new TrackDatabaseFile(FileSystemCompat.ResolvePath(RoutePath + @"/" + TRK.Tr_RouteFile.FileName + ".tdb"));
 
-            if (File.Exists(ORfilepath + @"/sigcfg.dat"))
+            if (File.Exists(FileSystemCompat.ResolvePath(ORfilepath + @"/sigcfg.dat")))
             {
-                SIGCFG = new SignalConfigurationFile(ORfilepath + @"/sigcfg.dat", true);
+                SIGCFG = new SignalConfigurationFile(FileSystemCompat.ResolvePath(ORfilepath + @"/sigcfg.dat"), true);
             }
             else
             {
-                SIGCFG = new SignalConfigurationFile(RoutePath + @"/sigcfg.dat", false);
+                SIGCFG = new SignalConfigurationFile(FileSystemCompat.ResolvePath(RoutePath + @"/sigcfg.dat"), false);
             }
 
-            if (Directory.Exists(RoutePath + @"/Openrails") && File.Exists(RoutePath + @"/Openrails/TSECTION.DAT"))
-                TSectionDat = new TrackSectionsFile(RoutePath + @"/Openrails/TSECTION.DAT");
-            else if (Directory.Exists(RoutePath + @"/GLOBAL") && File.Exists(RoutePath + @"/GLOBAL/TSECTION.DAT"))
-                TSectionDat = new TrackSectionsFile(RoutePath + @"/GLOBAL/TSECTION.DAT");
+            if (Directory.Exists(FileSystemCompat.ResolvePath(RoutePath + @"/Openrails")) && File.Exists(FileSystemCompat.ResolvePath(RoutePath + @"/Openrails/TSECTION.DAT")))
+                TSectionDat = new TrackSectionsFile(FileSystemCompat.ResolvePath(RoutePath + @"/Openrails/TSECTION.DAT"));
+            else if (Directory.Exists(FileSystemCompat.ResolvePath(RoutePath + @"/GLOBAL")) && File.Exists(FileSystemCompat.ResolvePath(RoutePath + @"/GLOBAL/TSECTION.DAT")))
+                TSectionDat = new TrackSectionsFile(FileSystemCompat.ResolvePath(RoutePath + @"/GLOBAL/TSECTION.DAT"));
             else
-                TSectionDat = new TrackSectionsFile(BasePath + @"/GLOBAL/TSECTION.DAT");
-            if (File.Exists(RoutePath + @"/TSECTION.DAT"))
-                TSectionDat.AddRouteTSectionDatFile(RoutePath + @"/TSECTION.DAT");
+                TSectionDat = new TrackSectionsFile(FileSystemCompat.ResolvePath(BasePath + @"/GLOBAL/TSECTION.DAT"));
+            if (File.Exists(FileSystemCompat.ResolvePath(RoutePath + @"/TSECTION.DAT")))
+                TSectionDat.AddRouteTSectionDatFile(FileSystemCompat.ResolvePath(RoutePath + @"/TSECTION.DAT"));
 
 #if ACTIVITY_EDITOR
             //  Where we try to load OR's specific data description (Station, connectors, etc...)
@@ -339,7 +339,7 @@ namespace Orts.Simulation
             orRouteConfig.SetTraveller(TSectionDat, TDB);
 #endif
 
-            var rdbFile = RoutePath + @"/" + TRK.Tr_RouteFile.FileName + ".rdb";
+            var rdbFile = FileSystemCompat.ResolvePath(RoutePath + @"/" + TRK.Tr_RouteFile.FileName + ".rdb");
             if (File.Exists(rdbFile))
             {
                 RDB = new RoadDatabaseFile(rdbFile);
@@ -1316,14 +1316,14 @@ namespace Orts.Simulation
             // add wagons
             foreach (Wagon wagon in conFile.Train.TrainCfg.WagonList)
             {
-                string wagonFolder = BasePath + @"/trains/trainset/" + wagon.Folder;
-                string wagonFilePath = wagonFolder + @"/" + wagon.Name + ".wag"; ;
+                string wagonFolder = FileSystemCompat.ResolvePath(BasePath + @"/trains/trainset/" + wagon.Folder);
+                string wagonFilePath = FileSystemCompat.ResolvePath(wagonFolder + @"/" + wagon.Name + ".wag");
                 if (wagon.IsEngine)
-                    wagonFilePath = Path.ChangeExtension(wagonFilePath, ".eng");
+                    wagonFilePath = FileSystemCompat.ResolvePath(Path.ChangeExtension(wagonFilePath, ".eng"));
                 else if (wagon.IsEOT)
                 {
-                    wagonFolder = BasePath + @"/trains/orts_eot/" + wagon.Folder;
-                    wagonFilePath = wagonFolder + @"/" + wagon.Name + ".eot";
+                    wagonFolder = FileSystemCompat.ResolvePath(BasePath + @"/trains/orts_eot/" + wagon.Folder);
+                    wagonFilePath = FileSystemCompat.ResolvePath(wagonFolder + @"/" + wagon.Name + ".eot");
                 }
 
                 if (!File.Exists(wagonFilePath))

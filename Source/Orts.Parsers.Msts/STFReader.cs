@@ -174,7 +174,7 @@ namespace Orts.Parsers.Msts
         /// </summary>
         public static string NormalizePathSeparators(string path)
         {
-            return string.IsNullOrEmpty(path) ? path : path.Replace('\\', '/');
+            return ORTS.Common.FileSystemCompat.ResolvePath(path);
         }
 
         /// <summary>Open a file, reader the header line, and prepare for STF parsing

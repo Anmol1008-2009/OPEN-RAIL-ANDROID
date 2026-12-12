@@ -33,6 +33,7 @@ namespace Orts.Formats.Msts
     {
         public static Texture2D Texture2DFromFile(GraphicsDevice graphicsDevice, string fileName)
         {
+            fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
             using (var stream = File.OpenRead(fileName))
                 return Texture2DFromStream(graphicsDevice, stream);
         }

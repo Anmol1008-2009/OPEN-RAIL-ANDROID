@@ -345,7 +345,7 @@ namespace Orts.Viewer3D.Processes
 #else
                         var productName = ApplicationInfo.ProductName + " " + VersionInfo.VersionOrBuild;
                         Console.Error.WriteLine(productName);
-                        Console.Error.WriteLine(error.GetType().FullName + ": " + error.Message);
+                        Console.Error.WriteLine(error.ToString());
                         if (error is FileNotFoundException fnf)
                             Console.Error.WriteLine("Missing file: " + fnf.FileName);
 #endif

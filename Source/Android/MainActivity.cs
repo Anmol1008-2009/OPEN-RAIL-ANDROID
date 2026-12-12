@@ -167,32 +167,60 @@ public class MainActivity : AndroidGameActivity
     {
         private readonly string _tag;
         private readonly System.Text.StringBuilder _buffer = new();
-        public LogcatTextWriter(string tag) => _tag = tag;
+        private readonly object _lock = new();
+        private static readonly string DebugLogPath = "/storage/emulated/0/OpenRails/android_debug.log";
+
+        public LogcatTextWriter(string tag)
+        {
+            _tag = tag;
+            try
+            {
+                System.IO.Directory.CreateDirectory("/storage/emulated/0/OpenRails");
+                System.IO.File.WriteAllText(DebugLogPath, $"=== Open Rails Android Log {DateTime.Now:O} ===\n");
+            }
+            catch { }
+        }
+
         public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+
         public override void Write(char value)
         {
-            if (value == '\n') FlushLine();
-            else if (value != '\r') _buffer.Append(value);
+            lock (_lock)
+            {
+                if (value == '\n') FlushLine();
+                else if (value != '\r') _buffer.Append(value);
+            }
         }
+
+        public override void Write(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return;
+            lock (_lock)
+            {
+                foreach (char c in value)
+                {
+                    if (c == '\n') FlushLine();
+                    else if (c != '\r') _buffer.Append(c);
+                }
+            }
+        }
+
         public override void WriteLine(string? value)
         {
-            if (_buffer.Length > 0)
+            lock (_lock)
             {
-                _buffer.Append(value);
+                if (value != null) _buffer.Append(value);
                 FlushLine();
             }
-            else if (!string.IsNullOrEmpty(value))
-            {
-                Log.Info(_tag, value);
-            }
         }
+
         private void FlushLine()
         {
-            if (_buffer.Length > 0)
-            {
-                Log.Info(_tag, _buffer.ToString());
-                _buffer.Clear();
-            }
+            if (_buffer.Length == 0) return;
+            string line = _buffer.ToString();
+            _buffer.Clear();
+            Log.Info(_tag, line);
+            try { System.IO.File.AppendAllText(DebugLogPath, line + "\n"); } catch { }
         }
     }
 }
