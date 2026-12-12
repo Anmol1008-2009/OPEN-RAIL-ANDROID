@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
+using Android.OS;
 using Android.Views;
 using Android.Widget;
 using Microsoft.Xna.Framework.Input;
@@ -39,13 +40,17 @@ public sealed class TouchControlsOverlay : FrameLayout
     private readonly float _uiScale;
     private readonly int _btnAlpha;
     private readonly int _panelAlpha;
+    private readonly AndroidPerformanceManager? _perfManager;
+    private readonly TextView? _telemetryPill;
+    private readonly Handler? _telemetryHandler;
 
-    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80) : base(context)
+    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80, AndroidPerformanceManager? perfManager = null) : base(context)
     {
         _uiScale = Math.Clamp(uiScale, 0.7f, 1.45f);
         int op = Math.Clamp(opacityPercent, 35, 100);
         _btnAlpha = (int)Math.Round(op * 2.35);
         _panelAlpha = (int)Math.Round(op * 2.0);
+        _perfManager = perfManager;
         _hudLayer = new FrameLayout(context)
         {
             LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
@@ -194,6 +199,51 @@ public sealed class TouchControlsOverlay : FrameLayout
         var kbLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.CenterHorizontal);
         kbLp.SetMargins(m, m, m, m);
         AddView(_keyboardOverlay, kbLp);
+
+        // 8. Live Telemetry Pill (FPS | ms | RAM | Thermal) below top-left HUD bar
+        if (_perfManager != null && Looper.MainLooper != null)
+        {
+            _telemetryPill = new TextView(context)
+            {
+                Text = "-- FPS",
+                TextSize = 10.5f
+            };
+            _telemetryPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
+            _telemetryPill.SetTextColor(Color.ParseColor("#86EFAC"));
+            _telemetryPill.SetPadding(Dp(7), Dp(3), Dp(7), Dp(3));
+            var tBg = new GradientDrawable();
+            tBg.SetColor(Color.Argb(165, 9, 14, 23));
+            tBg.SetCornerRadius(Dp(7));
+            tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
+            _telemetryPill.Background = tBg;
+
+            var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
+            telLp.SetMargins(m, Dp(48), m, m);
+            _hudLayer.AddView(_telemetryPill, telLp);
+
+            _telemetryHandler = new Handler(Looper.MainLooper);
+            ScheduleTelemetryTick();
+        }
+    }
+
+    private void ScheduleTelemetryTick()
+    {
+        if (_telemetryHandler == null || _perfManager == null || _telemetryPill == null)
+            return;
+
+        _telemetryHandler.PostDelayed(() =>
+        {
+            if (IsAttachedToWindow)
+            {
+                float fps = _perfManager.LatestFps;
+                float ms = _perfManager.LatestFrameMs;
+                long ramMb = AndroidPerformanceManager.GetProcessRamMb();
+                string thermal = _perfManager.GetThermalLabel();
+                _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {ramMb}MB • {thermal}";
+                _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
+                ScheduleTelemetryTick();
+            }
+        }, 500);
     }
 
     private void ToggleKeyboard()

@@ -761,6 +761,8 @@ namespace Orts.Viewer3D
             DepthBufferFunction = CompareFunction.Less,
         };
         private static readonly Dictionary<TextureAddressMode, Dictionary<float, SamplerState>> SamplerStates = new Dictionary<TextureAddressMode, Dictionary<float, SamplerState>>();
+        public static int AndroidMaxAnisotropy { get; set; } = 2;
+        public static float AndroidMipBias { get; set; } = 0.5f;
 
         public SceneryMaterial(Viewer viewer, string texturePath, SceneryMaterialOptions options, float mipMapBias)
             : base(viewer, String.Format("{0}:{1:X}:{2}", texturePath, options, mipMapBias))
@@ -1032,6 +1034,20 @@ namespace Orts.Viewer3D
             if (!SamplerStates.ContainsKey(textureAddressMode))
                 SamplerStates.Add(textureAddressMode, new Dictionary<float, SamplerState>());
 
+#if ANDROID
+            float effectiveBias = mipMapBias + AndroidMipBias;
+            if (!SamplerStates[textureAddressMode].ContainsKey(effectiveBias))
+                SamplerStates[textureAddressMode].Add(effectiveBias, new SamplerState
+                {
+                    AddressU = textureAddressMode,
+                    AddressV = textureAddressMode,
+                    Filter = AndroidMaxAnisotropy <= 1 ? TextureFilter.Linear : TextureFilter.Anisotropic,
+                    MaxAnisotropy = Math.Clamp(AndroidMaxAnisotropy, 1, 16),
+                    MipMapLevelOfDetailBias = effectiveBias
+                });
+
+            return SamplerStates[textureAddressMode][effectiveBias];
+#else
             if (!SamplerStates[textureAddressMode].ContainsKey(mipMapBias))
                 SamplerStates[textureAddressMode].Add(mipMapBias, new SamplerState
                 {
@@ -1043,6 +1059,7 @@ namespace Orts.Viewer3D
                 });
 
             return SamplerStates[textureAddressMode][mipMapBias];
+#endif
 
         }
 

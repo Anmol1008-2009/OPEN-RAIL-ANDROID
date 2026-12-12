@@ -33,6 +33,10 @@ namespace Orts.Viewer3D.Processes
     {
         public const int ShadowMapCountMaximum = 4;
 
+        public static float AndroidRenderScale { get; set; } = 0.75f;
+        public static Action<long, float, float> AndroidFrameHook;
+        long _androidDrawStartTicks;
+
         public Point DisplaySize { get; private set; }
         public GraphicsDevice GraphicsDevice { get { return Game.GraphicsDevice; } }
         public bool IsActive { get { return Game.IsActive; } }
@@ -156,8 +160,13 @@ namespace Orts.Viewer3D.Processes
             if (pp.IsFullScreen)
             {
                 var displayMode = e.GraphicsDeviceInformation.Adapter.CurrentDisplayMode;
+#if ANDROID
+                pp.BackBufferWidth = Math.Max(640, (int)Math.Round(displayMode.Width * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
+                pp.BackBufferHeight = Math.Max(360, (int)Math.Round(displayMode.Height * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
+#else
                 pp.BackBufferWidth = displayMode.Width;
                 pp.BackBufferHeight = displayMode.Height;
+#endif
             }
             else
             {
@@ -316,6 +325,7 @@ namespace Orts.Viewer3D.Processes
             if (Game.State == null)
                 return;
 
+            _androidDrawStartTicks = Stopwatch.GetTimestamp();
             Profiler.Start();
             WatchdogToken.Ping();
 
@@ -374,6 +384,16 @@ namespace Orts.Viewer3D.Processes
             GraphicsDevice.DepthStencilState = DepthStencilState.None;
 
             Profiler.Stop();
+
+#if ANDROID
+            var hook = AndroidFrameHook;
+            if (hook != null && _androidDrawStartTicks != 0)
+            {
+                long elapsedTicks = Stopwatch.GetTimestamp() - _androidDrawStartTicks;
+                long elapsedNs = (long)(elapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+                hook(elapsedNs, FrameRate.SmoothedValue, FrameTime.SmoothedValue * 1000f);
+            }
+#endif
         }
 
         internal void Stop()

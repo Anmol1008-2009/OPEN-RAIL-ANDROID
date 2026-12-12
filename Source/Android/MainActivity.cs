@@ -7,6 +7,7 @@ using Android.OS;
 using Android.Util;
 using Android.Views;
 using Microsoft.Xna.Framework;
+using Orts.Viewer3D;
 using Orts.Viewer3D.Popups;
 using Orts.Viewer3D.Processes;
 using ORTS.Settings;
@@ -29,6 +30,7 @@ public class MainActivity : AndroidGameActivity
 
     private Microsoft.Xna.Framework.Game? _game;
     private View? _view;
+    private AndroidPerformanceManager? _perfManager;
 
     protected override void OnCreate(Bundle? bundle)
     {
@@ -61,8 +63,24 @@ public class MainActivity : AndroidGameActivity
                 bool windowGlass = Intent?.GetBooleanExtra("windowGlass", true) ?? true;
                 string units = Intent?.GetStringExtra("units") ?? "Player";
                 float guiScale = Intent?.GetFloatExtra("guiScale", 1.6f) ?? 1.6f;
+                float renderScale = Intent?.GetFloatExtra("renderScale", 0.75f) ?? 0.75f;
+                int maxAniso = Intent?.GetIntExtra("maxAnisotropy", 2) ?? 2;
+                float mipBias = Intent?.GetFloatExtra("mipBias", 0.5f) ?? 0.5f;
+                bool modelInstancing = Intent?.GetBooleanExtra("modelInstancing", true) ?? true;
+                bool perfTuner = Intent?.GetBooleanExtra("performanceTuner", true) ?? true;
+                int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
+                bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
+                RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
+                SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
+                SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
+
+                if (lock60Hz)
+                    AndroidPerformanceManager.TryLock60HzDisplay(this);
+
+                _perfManager = new AndroidPerformanceManager(this);
+                RenderProcess.AndroidFrameHook = _perfManager.OnRenderFrame;
 
                 var args = new[]
                 {
@@ -89,6 +107,9 @@ public class MainActivity : AndroidGameActivity
                     SuppressConfirmations = suppressConfirmations,
                     WindowGlass = windowGlass,
                     Units = units,
+                    ModelInstancing = modelInstancing,
+                    PerformanceTuner = perfTuner,
+                    PerformanceTunerTarget = perfTarget,
                     FullScreen = true
                 };
 
@@ -96,7 +117,7 @@ public class MainActivity : AndroidGameActivity
                 orGame.AndroidGameExiting += () => RunOnUiThread(() => Finish());
                 orGame.PushState(new GameStateRunActivity(args));
                 _game = orGame;
-                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}, guiScale={guiScale}");
+                Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}, renderScale={renderScale}, aniso={maxAniso}, instancing={modelInstancing}");
             }
             else
             {
@@ -116,9 +137,10 @@ public class MainActivity : AndroidGameActivity
             {
                 float overlayScale = Intent?.GetFloatExtra("overlayScale", 1.0f) ?? 1.0f;
                 int overlayOpacity = Intent?.GetIntExtra("overlayOpacity", 80) ?? 80;
+                bool showTelemetry = Intent?.GetBooleanExtra("showTelemetry", true) ?? true;
                 var container = new global::Android.Widget.FrameLayout(this);
                 container.AddView(_view);
-                container.AddView(new TouchControlsOverlay(this, overlayScale, overlayOpacity));
+                container.AddView(new TouchControlsOverlay(this, overlayScale, overlayOpacity, showTelemetry ? _perfManager : null));
                 SetContentView(container);
             }
             else

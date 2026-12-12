@@ -64,6 +64,13 @@ public class LauncherActivity : Activity
     private bool _advancedAdhesion = true;
     private bool _alerter = false;
     private bool _simpleControls = false;
+    private float _renderScale = 0.75f;
+    private int _maxAnisotropy = 2;
+    private float _mipBias = 0.5f;
+    private bool _modelInstancing = true;
+    private bool _performanceTuner = true;
+    private bool _lock60Hz = true;
+    private bool _showTelemetry = true;
     private int _timeIdx = 1;    // 12:00
     private int _seasonIdx = 1;  // Summer
     private int _weatherIdx = 0; // Clear
@@ -155,6 +162,13 @@ public class LauncherActivity : Activity
         _advancedAdhesion = p.GetBoolean("advancedAdhesion", true);
         _alerter = p.GetBoolean("alerter", false);
         _simpleControls = p.GetBoolean("simpleControls", false);
+        _renderScale = p.GetFloat("renderScale", 0.75f);
+        _maxAnisotropy = p.GetInt("maxAnisotropy", 2);
+        _mipBias = p.GetFloat("mipBias", 0.5f);
+        _modelInstancing = p.GetBoolean("modelInstancing", true);
+        _performanceTuner = p.GetBoolean("performanceTuner", true);
+        _lock60Hz = p.GetBoolean("lock60Hz", true);
+        _showTelemetry = p.GetBoolean("showTelemetry", true);
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
         _weatherIdx = p.GetInt("weatherIdx", 0);
@@ -180,6 +194,13 @@ public class LauncherActivity : Activity
         e.PutBoolean("advancedAdhesion", _advancedAdhesion);
         e.PutBoolean("alerter", _alerter);
         e.PutBoolean("simpleControls", _simpleControls);
+        e.PutFloat("renderScale", _renderScale);
+        e.PutInt("maxAnisotropy", _maxAnisotropy);
+        e.PutFloat("mipBias", _mipBias);
+        e.PutBoolean("modelInstancing", _modelInstancing);
+        e.PutBoolean("performanceTuner", _performanceTuner);
+        e.PutBoolean("lock60Hz", _lock60Hz);
+        e.PutBoolean("showTelemetry", _showTelemetry);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
         e.PutInt("weatherIdx", _weatherIdx);
@@ -226,6 +247,10 @@ public class LauncherActivity : Activity
         _storageBadge = CreateBadge("Checking...", "#1E293B", "#CBD5E1");
         ((LinearLayout.LayoutParams)_storageBadge.LayoutParameters!).TopMargin = Dp(6);
         rail.AddView(_storageBadge);
+
+        var ramBadge = CreateBadge(GetDeviceRamText(), "#1E293B", "#94A3B8");
+        ((LinearLayout.LayoutParams)ramBadge.LayoutParameters!).TopMargin = Dp(6);
+        rail.AddView(ramBadge);
 
         root.AddView(rail);
 
@@ -372,7 +397,38 @@ public class LauncherActivity : Activity
         AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
         AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
 
-        var renderCard = CreateCard(gfxPanel, "RENDERING & PERFORMANCE");
+        var renderCard = CreateCard(gfxPanel, "RENDERING & MALI/ADRENO PERFORMANCE");
+        var resLbl = AddLabel(renderCard, $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%", "#E2E8F0", 12.5f);
+        var resRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        resRow.SetPadding(0, Dp(2), 0, Dp(8));
+        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("75% (Rec)", 0.75f), ("85%", 0.85f), ("100%", 1.00f) })
+        {
+            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _renderScale = rs;
+                resLbl.Text = $"Render Resolution Scale: {(int)Math.Round(_renderScale * 100)}%";
+            };
+            resRow.AddView(chip);
+        }
+        renderCard.AddView(resRow);
+
+        var anisoLbl = AddLabel(renderCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}", "#E2E8F0", 12.5f);
+        var anisoRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        anisoRow.SetPadding(0, Dp(2), 0, Dp(8));
+        foreach (var (lbl, aniso, mb) in new[] { ("Fast (1x, +1.0)", 1, 1.0f), ("Balanced (2x, +0.5)", 2, 0.5f), ("Sharp (4x, 0.0)", 4, 0.0f) })
+        {
+            var chip = CreatePillButton(lbl, "#1E293B", 11f, 4);
+            chip.Click += (_, _) =>
+            {
+                _maxAnisotropy = aniso;
+                _mipBias = mb;
+                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias: {_mipBias:F1}";
+            };
+            anisoRow.AddView(chip);
+        }
+        renderCard.AddView(anisoRow);
+
         var distLbl = AddLabel(renderCard, $"Viewing Distance: {_viewingDistance} m", "#E2E8F0", 12.5f);
         var distSeek = new SeekBar(this) { Max = 4800, Progress = _viewingDistance - 200 };
         distSeek.ProgressChanged += (_, e) =>
@@ -409,19 +465,32 @@ public class LauncherActivity : Activity
         var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => _shadowAllShapes = v);
         AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => _distantMountains = v);
         var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => _particlesEnabled = v);
-        AddSwitch(renderCard, "Low-End Mode Preset (500m, Shadows & Particles OFF)", false, v =>
+        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => _modelInstancing = v);
+        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-scale for 30+ FPS)", _performanceTuner, v => _performanceTuner = v);
+        AddSwitch(renderCard, "Lock Display to 60 Hz (saves battery & heat)", _lock60Hz, v => _lock60Hz = v);
+        AddSwitch(renderCard, "Show Telemetry HUD (FPS / ms / RAM / Thermal)", _showTelemetry, v => _showTelemetry = v);
+        AddSwitch(renderCard, "Low-End Mode Preset (50% Res, 500m, Fast Filter)", false, v =>
         {
             if (!v) return;
+            _renderScale = 0.50f;
+            _maxAnisotropy = 1;
+            _mipBias = 1.0f;
             _viewingDistance = 500;
             _shadowsEnabled = false;
             _shadowAllShapes = false;
             _particlesEnabled = false;
             _worldObjectDensity = 50;
+            _modelInstancing = true;
+            _performanceTuner = true;
+            resLbl.Text = "Render Resolution Scale: 50%";
+            anisoLbl.Text = "Texture Filtering: Fast Linear • Mip Bias: 1.0";
             distSeek.Progress = 300;
             densitySeek.Progress = 50;
             swShadows.Checked = false;
             swShadowAll.Checked = false;
             swParticles.Checked = false;
+            swInstancing.Checked = true;
+            swPerfTuner.Checked = true;
         }, "#FCD34D");
         panelStack.AddView(gfxPanel);
 
@@ -639,6 +708,22 @@ public class LauncherActivity : Activity
         return tv;
     }
 
+    private string GetDeviceRamText()
+    {
+        try
+        {
+            if (GetSystemService(ActivityService) is ActivityManager am)
+            {
+                var mi = new ActivityManager.MemoryInfo();
+                am.GetMemoryInfo(mi);
+                double gb = mi.TotalMem / (1024.0 * 1024.0 * 1024.0);
+                return $"RAM: {gb:F1} GB";
+            }
+        }
+        catch { }
+        return "ARM64 Device";
+    }
+
     private int Dp(int dp) => (int)(dp * (Resources?.DisplayMetrics?.Density ?? 2f));
 
     private void RefreshStorageStatus()
@@ -779,6 +864,14 @@ public class LauncherActivity : Activity
         intent.PutExtra("guiScale", _guiScale);
         intent.PutExtra("overlayScale", _overlayScale);
         intent.PutExtra("overlayOpacity", _overlayOpacity);
+        intent.PutExtra("renderScale", _renderScale);
+        intent.PutExtra("maxAnisotropy", _maxAnisotropy);
+        intent.PutExtra("mipBias", _mipBias);
+        intent.PutExtra("modelInstancing", _modelInstancing);
+        intent.PutExtra("performanceTuner", _performanceTuner);
+        intent.PutExtra("performanceTarget", 30);
+        intent.PutExtra("lock60Hz", _lock60Hz);
+        intent.PutExtra("showTelemetry", _showTelemetry);
         StartActivity(intent);
     }
 }
