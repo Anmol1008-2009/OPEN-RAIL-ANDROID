@@ -65,6 +65,8 @@ public class MainActivity : AndroidGameActivity
                 string units = Intent?.GetStringExtra("units") ?? "Player";
                 float guiScale = Intent?.GetFloatExtra("guiScale", 1.6f) ?? 1.6f;
                 float renderScale = Intent?.GetFloatExtra("renderScale", 0.75f) ?? 0.75f;
+                int upscaleMode = Intent?.GetIntExtra("upscaleMode", 2) ?? 2;
+                float fsrSharpness = Intent?.GetFloatExtra("fsrSharpness", 0.75f) ?? 0.75f;
                 int maxAniso = Intent?.GetIntExtra("maxAnisotropy", 2) ?? 2;
                 float mipBias = Intent?.GetFloatExtra("mipBias", 0.0f) ?? 0.0f;
                 bool modelInstancing = Intent?.GetBooleanExtra("modelInstancing", true) ?? true;
@@ -73,22 +75,24 @@ public class MainActivity : AndroidGameActivity
                 int lodBias = Intent?.GetIntExtra("lodBias", -35) ?? -35;
                 bool cullTrainDetails = Intent?.GetBooleanExtra("cullTrainDetails", true) ?? true;
                 int texMode = Intent?.GetIntExtra("textureMode", (int)MobileTextureMode.FullRgba) ?? (int)MobileTextureMode.FullRgba;
-                int maxTexSize = Intent?.GetIntExtra("maxTextureSize", 1024) ?? 1024;
+                int maxTexSize = Intent?.GetIntExtra("maxTextureSize", 2048) ?? 2048;
                 int texBudgetMb = Intent?.GetIntExtra("textureBudgetMb", 500) ?? 500;
                 float forestDensity = Intent?.GetFloatExtra("forestDensity", 0.75f) ?? 0.75f;
                 bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
+                RenderProcess.AndroidUpscaleMode = Math.Clamp(upscaleMode, 0, 2);
+                RenderProcess.AndroidFsrSharpness = Math.Clamp(fsrSharpness, 0.0f, 1.0f);
                 SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
                 SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;
 
-                MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode)
+                MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode) && texMode != (int)MobileTextureMode.Etc2Hardware
                     ? (MobileTextureMode)texMode
-                    : MobileTextureMode.Etc2Hardware;
+                    : MobileTextureMode.FullRgba;
                 MobileTextureCache.MaxTextureSize = Math.Clamp(maxTexSize, 256, 4096);
                 MobileTextureCache.CacheDirectory = System.IO.Path.Combine(CacheDir?.AbsolutePath ?? ApplicationContext?.FilesDir?.AbsolutePath ?? "/data/local/tmp", "tex_cache");
 

@@ -307,10 +307,10 @@ namespace Orts.Viewer3D.Popups
         public TrackMonitor(int width, int height, WindowManager owner)
             : base(0, 0, width, height)
         {
-            if (SignalAspects == null)
+            if (SignalAspects == null || SignalAspects.IsDisposed)
                 // TODO: This should happen on the loader thread.
                 SignalAspects = SharedTextureManager.LoadInternal(owner.Viewer.RenderProcess.GraphicsDevice, System.IO.Path.Combine(owner.Viewer.ContentPath, "SignalAspects.png"));
-            if (TrackMonitorImages == null)
+            if (TrackMonitorImages == null || TrackMonitorImages.IsDisposed)
                 // TODO: This should happen on the loader thread.
                 TrackMonitorImages = SharedTextureManager.LoadInternal(owner.Viewer.RenderProcess.GraphicsDevice, System.IO.Path.Combine(owner.Viewer.ContentPath, "TrackMonitorImages.png"));
 

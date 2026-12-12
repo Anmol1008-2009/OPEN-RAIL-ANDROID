@@ -34,6 +34,8 @@ namespace Orts.Viewer3D.Processes
         public const int ShadowMapCountMaximum = 4;
 
         public static float AndroidRenderScale { get; set; } = 0.75f;
+        public static int AndroidUpscaleMode { get; set; } = 2;
+        public static float AndroidFsrSharpness { get; set; } = 0.75f;
         public static Action<long, float, float> AndroidFrameHook;
         long _androidDrawStartTicks;
 
@@ -161,8 +163,16 @@ namespace Orts.Viewer3D.Processes
             {
                 var displayMode = e.GraphicsDeviceInformation.Adapter.CurrentDisplayMode;
 #if ANDROID
-                pp.BackBufferWidth = Math.Max(640, (int)Math.Round(displayMode.Width * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
-                pp.BackBufferHeight = Math.Max(360, (int)Math.Round(displayMode.Height * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
+                if (AndroidUpscaleMode > 0)
+                {
+                    pp.BackBufferWidth = displayMode.Width;
+                    pp.BackBufferHeight = displayMode.Height;
+                }
+                else
+                {
+                    pp.BackBufferWidth = Math.Max(640, (int)Math.Round(displayMode.Width * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
+                    pp.BackBufferHeight = Math.Max(360, (int)Math.Round(displayMode.Height * Math.Clamp(AndroidRenderScale, 0.4f, 1.0f)));
+                }
 #else
                 pp.BackBufferWidth = displayMode.Width;
                 pp.BackBufferHeight = displayMode.Height;

@@ -85,6 +85,8 @@ public class LauncherActivity : Activity
     private bool _alerter = false;
     private bool _simpleControls = false;
     private float _renderScale = 0.75f;
+    private int _upscaleMode = 2;
+    private float _fsrSharpness = 0.75f;
     private int _maxAnisotropy = 2;
     private float _mipBias = 0.0f;
     private bool _modelInstancing = true;
@@ -192,6 +194,8 @@ public class LauncherActivity : Activity
         _alerter = p.GetBoolean("alerter", false);
         _simpleControls = p.GetBoolean("simpleControls", false);
         _renderScale = p.GetFloat("renderScale", 0.75f);
+        _upscaleMode = p.GetInt("upscaleMode", 2);
+        _fsrSharpness = p.GetFloat("fsrSharpness", 0.75f);
         _maxAnisotropy = p.GetInt("maxAnisotropy", 2);
         _mipBias = p.GetFloat("mipBias", 0.0f);
         _modelInstancing = p.GetBoolean("modelInstancing", true);
@@ -232,6 +236,8 @@ public class LauncherActivity : Activity
         e.PutBoolean("alerter", _alerter);
         e.PutBoolean("simpleControls", _simpleControls);
         e.PutFloat("renderScale", _renderScale);
+        e.PutInt("upscaleMode", _upscaleMode);
+        e.PutFloat("fsrSharpness", _fsrSharpness);
         e.PutInt("maxAnisotropy", _maxAnisotropy);
         e.PutFloat("mipBias", _mipBias);
         e.PutBoolean("modelInstancing", _modelInstancing);
@@ -511,6 +517,32 @@ public class LauncherActivity : Activity
         renderCard.AddView(resTrack);
         RefreshResChips();
 
+        // Upscaler (AMD FSR 1.0) segmented bar
+        string UpscaleLabel(int m) => m == 2 ? "FSR 1.0 Full (EASU + RCAS)" : (m == 1 ? "FSR 1.0 RCAS (Fast Sharp)" : "Hardware Bilinear");
+        var fsrLbl = AddLabel(renderCard, $"Upscaler: {UpscaleLabel(_upscaleMode)}", TextPrimary, 12.5f);
+        var fsrTrack = CreateSegmentedTrack();
+        var fsrGroup = new List<(Button Btn, int Val)>();
+        void RefreshFsrChips()
+        {
+            foreach (var (b, v) in fsrGroup)
+                StyleSegmentChip(b, _upscaleMode == v, AccentRose);
+        }
+        foreach (var (lbl, m) in new[] { ("HW Fast", 0), ("FSR RCAS", 1), ("FSR 1.0 Full", 2) })
+        {
+            var chip = CreateSegmentChip(lbl, AccentRose);
+            fsrGroup.Add((chip, m));
+            chip.Click += (_, _) =>
+            {
+                _upscaleMode = m;
+                fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
+                RefreshFsrChips();
+                MarkCustomProfile(RefreshProfileChips);
+            };
+            fsrTrack.AddView(chip);
+        }
+        renderCard.AddView(fsrTrack);
+        RefreshFsrChips();
+
         // Texture Filtering segmented bar
         var anisoLbl = AddLabel(renderCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}", TextPrimary, 12.5f);
         var anisoTrack = CreateSegmentedTrack();
@@ -698,11 +730,12 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
-        void ApplyProfile(string name, float rs, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
+        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
             _renderScale = rs;
+            _upscaleMode = upscale;
             _maxAnisotropy = aniso;
             _mipBias = mb;
             _viewingDistance = dist;
@@ -721,6 +754,7 @@ public class LauncherActivity : Activity
             _cullTrainDetails = cullTrain;
 
             resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
+            fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
             anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}";
             texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
             budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
@@ -738,6 +772,7 @@ public class LauncherActivity : Activity
                 _profileBadge.Text = $"Profile: {_graphicsProfile}  (adjust any control below for Custom)";
             RefreshProfileChips();
             RefreshResChips();
+            RefreshFsrChips();
             RefreshAnisoChips();
             RefreshTexModeChips();
             RefreshTexSzChips();
@@ -747,9 +782,9 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 1, 0.3f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
-        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.3f, 500, 50, -60, 1, 1024, 384, 0.45f, false, false, false, false, true, true, true);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
+        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 0, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
@@ -1353,6 +1388,8 @@ public class LauncherActivity : Activity
         intent.PutExtra("overlayScale", _overlayScale);
         intent.PutExtra("overlayOpacity", _overlayOpacity);
         intent.PutExtra("renderScale", _renderScale);
+        intent.PutExtra("upscaleMode", _upscaleMode);
+        intent.PutExtra("fsrSharpness", _fsrSharpness);
         intent.PutExtra("maxAnisotropy", _maxAnisotropy);
         intent.PutExtra("mipBias", _mipBias);
         intent.PutExtra("modelInstancing", _modelInstancing);

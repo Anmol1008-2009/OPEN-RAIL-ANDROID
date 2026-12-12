@@ -388,7 +388,16 @@ namespace Orts.Viewer3D
         Vector3[] ShadowMapCenter;
 
         internal RenderTarget2D RenderSurface;
+        RenderTarget2D FsrIntermediateSurface;
         SpriteBatchMaterial RenderSurfaceMaterial;
+        FsrShader FsrShader;
+        static readonly VertexPositionTexture[] FsrQuadVertices =
+        {
+            new VertexPositionTexture(new Vector3(-1,  1, 0), new Vector2(0, 0)),
+            new VertexPositionTexture(new Vector3(-1, -1, 0), new Vector2(0, 1)),
+            new VertexPositionTexture(new Vector3( 1,  1, 0), new Vector2(1, 0)),
+            new VertexPositionTexture(new Vector3( 1, -1, 0), new Vector2(1, 1)),
+        };
 
         readonly Material DummyBlendedMaterial;
 		readonly Dictionary<Material, RenderItemCollection>[] RenderItems = new Dictionary<Material, RenderItemCollection>[(int)RenderPrimitiveSequence.Sentinel];
@@ -451,18 +460,55 @@ namespace Orts.Viewer3D
             ScreenChanged();
         }
 
+        static void GetDesiredRenderSurfaceSize(GraphicsDevice gd, out int width, out int height)
+        {
+            int backW = gd.PresentationParameters.BackBufferWidth;
+            int backH = gd.PresentationParameters.BackBufferHeight;
+            if (Processes.RenderProcess.AndroidUpscaleMode > 0)
+            {
+                float scale = MathHelper.Clamp(Processes.RenderProcess.AndroidRenderScale, 0.4f, 1.0f);
+                width = Math.Max(640, (int)Math.Round(backW * scale));
+                height = Math.Max(360, (int)Math.Round(backH * scale));
+            }
+            else
+            {
+                width = backW;
+                height = backH;
+            }
+        }
+
         void ScreenChanged()
         {
+            var gd = Game.RenderProcess.GraphicsDevice;
+            GetDesiredRenderSurfaceSize(gd, out int targetW, out int targetH);
+
+            RenderSurface?.Dispose();
             RenderSurface = new RenderTarget2D(
-                Game.RenderProcess.GraphicsDevice,
-                Game.RenderProcess.GraphicsDevice.PresentationParameters.BackBufferWidth,
-                Game.RenderProcess.GraphicsDevice.PresentationParameters.BackBufferHeight,
+                gd,
+                targetW,
+                targetH,
                 false,
-                Game.RenderProcess.GraphicsDevice.PresentationParameters.BackBufferFormat,
-                Game.RenderProcess.GraphicsDevice.PresentationParameters.DepthStencilFormat,
-                Game.RenderProcess.GraphicsDevice.PresentationParameters.MultiSampleCount,
+                gd.PresentationParameters.BackBufferFormat,
+                gd.PresentationParameters.DepthStencilFormat,
+                gd.PresentationParameters.MultiSampleCount,
                 RenderTargetUsage.PreserveContents
             );
+
+            FsrIntermediateSurface?.Dispose();
+            FsrIntermediateSurface = null;
+            if (Processes.RenderProcess.AndroidUpscaleMode == 2 && targetW < gd.PresentationParameters.BackBufferWidth)
+            {
+                FsrIntermediateSurface = new RenderTarget2D(
+                    gd,
+                    gd.PresentationParameters.BackBufferWidth,
+                    gd.PresentationParameters.BackBufferHeight,
+                    false,
+                    gd.PresentationParameters.BackBufferFormat,
+                    DepthFormat.None,
+                    0,
+                    RenderTargetUsage.DiscardContents
+                );
+            }
         }
 
         public void Clear()
@@ -511,6 +557,8 @@ namespace Orts.Viewer3D
                 ShadowMapMaterial = (ShadowMapMaterial)viewer.MaterialManager.Load("ShadowMap");
             if (SceneryShader == null)
                 SceneryShader = viewer.MaterialManager.SceneryShader;
+            if (FsrShader == null)
+                FsrShader = viewer.MaterialManager.FsrShader;
         }
 
         public void SetCamera(Camera camera)
@@ -712,7 +760,9 @@ namespace Orts.Viewer3D
         [CallOnThread("Render")]
         public void Draw(GraphicsDevice graphicsDevice)
         {
-            if (RenderSurface.Width != graphicsDevice.PresentationParameters.BackBufferWidth || RenderSurface.Height != graphicsDevice.PresentationParameters.BackBufferHeight)
+            GetDesiredRenderSurfaceSize(graphicsDevice, out int desiredW, out int desiredH);
+            bool needIntermediate = Processes.RenderProcess.AndroidUpscaleMode == 2 && desiredW < graphicsDevice.PresentationParameters.BackBufferWidth;
+            if (RenderSurface == null || RenderSurface.Width != desiredW || RenderSurface.Height != desiredH || (needIntermediate && FsrIntermediateSurface == null))
                 ScreenChanged();
 
 #if DEBUG_RENDER_STATE
@@ -816,6 +866,7 @@ namespace Orts.Viewer3D
         /// <param name="logging"></param>
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
+            bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
             if (RenderSurfaceMaterial != null)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);
@@ -829,35 +880,87 @@ namespace Orts.Viewer3D
                 if (logging) Console.WriteLine("  }");
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1, 0);
-                DrawSequences(graphicsDevice, logging);
+                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
             else
             {
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                DrawSequences(graphicsDevice, logging);
+                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
 
             if (RenderSurfaceMaterial != null)
             {
-                graphicsDevice.SetRenderTarget(null);
-                graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                RenderSurfaceMaterial.SetState(graphicsDevice, null);
-                RenderSurfaceMaterial.SpriteBatch.Draw(RenderSurface, Vector2.Zero, Color.White);
-                RenderSurfaceMaterial.ResetState(graphicsDevice);
+                if (useFsr)
+                {
+                    ResolveFsr(graphicsDevice);
+                    graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+                    graphicsDevice.BlendState = BlendState.Opaque;
+                    graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+                    DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
+                    DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
+                }
+                else
+                {
+                    graphicsDevice.SetRenderTarget(null);
+                    graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+                    RenderSurfaceMaterial.SetState(graphicsDevice, null);
+                    RenderSurfaceMaterial.SpriteBatch.Draw(RenderSurface, new Rectangle(0, 0, graphicsDevice.PresentationParameters.BackBufferWidth, graphicsDevice.PresentationParameters.BackBufferHeight), Color.White);
+                    RenderSurfaceMaterial.ResetState(graphicsDevice);
+                }
+            }
+        }
+
+        void ResolveFsr(GraphicsDevice gd)
+        {
+            int backW = gd.PresentationParameters.BackBufferWidth;
+            int backH = gd.PresentationParameters.BackBufferHeight;
+            float sharpness = Processes.RenderProcess.AndroidFsrSharpness;
+
+            gd.RasterizerState = RasterizerState.CullNone;
+            gd.DepthStencilState = DepthStencilState.None;
+            gd.BlendState = BlendState.Opaque;
+
+            if (Processes.RenderProcess.AndroidUpscaleMode == 2 && FsrIntermediateSurface != null && RenderSurface.Width < backW)
+            {
+                gd.SetRenderTarget(FsrIntermediateSurface);
+                FsrShader.SetEasu(RenderSurface);
+                FsrShader.CurrentTechnique.Passes[0].Apply();
+                gd.SamplerStates[0] = SamplerState.LinearClamp;
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
+
+                gd.SetRenderTarget(null);
+                FsrShader.SetRcas(FsrIntermediateSurface, backW, backH, sharpness);
+                FsrShader.CurrentTechnique.Passes[0].Apply();
+                gd.SamplerStates[0] = SamplerState.LinearClamp;
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
+            }
+            else
+            {
+                gd.SetRenderTarget(null);
+                FsrShader.SetRcas(RenderSurface, RenderSurface.Width, RenderSurface.Height, sharpness);
+                FsrShader.CurrentTechnique.Passes[0].Apply();
+                gd.SamplerStates[0] = SamplerState.LinearClamp;
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
             }
         }
 
         void DrawSequences(GraphicsDevice graphicsDevice, bool logging)
+        {
+            DrawSequencesRange(graphicsDevice, logging, 0, (int)RenderPrimitiveSequence.Sentinel);
+        }
+
+        void DrawSequencesRange(GraphicsDevice graphicsDevice, bool logging, int startSeq, int endSeq)
         {
             if (Game.Settings.DynamicShadows && (RenderProcess.ShadowMapCount > 0) && SceneryShader != null)
                 SceneryShader.SetShadowMap(ShadowMapLightViewProjShadowProj, ShadowMap, RenderProcess.ShadowMapLimit);
 
             var renderItems = RenderItemsSequence;
             renderItems.Clear();
-            for (var i = 0; i < (int)RenderPrimitiveSequence.Sentinel; i++)
+            for (var i = startSeq; i < endSeq; i++)
             {
                 if (logging) Console.WriteLine("    {0} {{", (RenderPrimitiveSequence)i);
                 var sequence = RenderItems[i];

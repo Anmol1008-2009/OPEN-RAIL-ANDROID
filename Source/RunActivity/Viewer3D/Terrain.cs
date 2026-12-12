@@ -522,8 +522,8 @@ namespace Orts.Viewer3D
             var level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
             shader.CurrentTechnique = shader.Techniques[level9_3 ? "TerrainLevel9_3" : "TerrainLevel9_1"];
             if (ShaderPasses == null) ShaderPasses = shader.Techniques[level9_3 ? "TerrainLevel9_3" : "TerrainLevel9_1"].Passes.GetEnumerator();
-            shader.ImageTexture = PatchTexture;
-            shader.OverlayTexture = PatchTextureOverlay;
+            shader.ImageTexture = (PatchTexture != null && !PatchTexture.IsDisposed) ? PatchTexture : SharedMaterialManager.MissingTexture;
+            shader.OverlayTexture = (PatchTextureOverlay != null && !PatchTextureOverlay.IsDisposed) ? PatchTextureOverlay : SharedMaterialManager.MissingTexture;
             shader.OverlayScale = OverlayScale;
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;

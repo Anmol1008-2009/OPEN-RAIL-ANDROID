@@ -50,7 +50,7 @@ namespace Orts.Viewer3D.Popups
         protected internal override void Initialize()
         {
             base.Initialize();
-            if (SwitchStates == null)
+            if (SwitchStates == null || SwitchStates.IsDisposed)
                 // TODO: This should happen on the loader thread.
                 SwitchStates = SharedTextureManager.LoadInternal(Owner.Viewer.RenderProcess.GraphicsDevice, System.IO.Path.Combine(Owner.Viewer.ContentPath, "SwitchStates.png"));
         }

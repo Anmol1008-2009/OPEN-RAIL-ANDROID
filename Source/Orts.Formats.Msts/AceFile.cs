@@ -134,10 +134,11 @@ namespace Orts.Formats.Msts
                 aceInfo.AlphaBits = 1;
 
 #if ANDROID
+            bool isCabTexture = !string.IsNullOrEmpty(sourcePath) && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
             int skipMips = 0;
             int effWidth = width;
             int effHeight = height;
-            if ((options & SimisAceFormatOptions.MipMaps) != 0)
+            if (!isCabTexture && (options & SimisAceFormatOptions.MipMaps) != 0)
             {
                 while ((effWidth > MobileTextureCache.MaxTextureSize || effHeight > MobileTextureCache.MaxTextureSize)
                        && (skipMips + 1 < imageCount) && effWidth >= 8 && effHeight >= 8)
@@ -147,7 +148,7 @@ namespace Orts.Formats.Msts
                     effHeight /= 2;
                 }
             }
-            if (decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
+            if (!isCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
                 textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
 #endif
 
@@ -194,7 +195,20 @@ namespace Orts.Formats.Msts
                     }
                     else
                     {
-                        keptMips[dstIdx] = (byte[])buffer.Clone();
+                        var w = Math.Max(1, imageWidth);
+                        var h = Math.Max(1, imageHeight);
+                        int bpp = textureFormat == SurfaceFormat.Bgr565 || textureFormat == SurfaceFormat.Bgra5551 || textureFormat == SurfaceFormat.Bgra4444 ? 2 : 4;
+                        int expectedLen = w * h * bpp;
+                        if (buffer.Length > expectedLen)
+                        {
+                            var trimmed = new byte[expectedLen];
+                            Buffer.BlockCopy(buffer, 0, trimmed, 0, expectedLen);
+                            keptMips[dstIdx] = trimmed;
+                        }
+                        else
+                        {
+                            keptMips[dstIdx] = (byte[])buffer.Clone();
+                        }
                     }
                 }
                 var finalFormat = textureFormat;

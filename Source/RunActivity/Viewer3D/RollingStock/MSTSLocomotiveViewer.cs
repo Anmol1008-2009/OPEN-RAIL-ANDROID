@@ -872,6 +872,32 @@ namespace Orts.Viewer3D.RollingStock
         private static Dictionary<string, Texture2D[]> PNightTextures = new Dictionary<string, Texture2D[]>();
         private static Dictionary<string, Texture2D[]> PLightTextures = new Dictionary<string, Texture2D[]>();
 
+        public static void Reset()
+        {
+            foreach (var arr in PDayTextures.Values)
+                DisposeFrames(arr);
+            foreach (var arr in PNightTextures.Values)
+                DisposeFrames(arr);
+            foreach (var arr in PLightTextures.Values)
+                DisposeFrames(arr);
+            DayTextures.Clear();
+            NightTextures.Clear();
+            LightTextures.Clear();
+            PDayTextures.Clear();
+            PNightTextures.Clear();
+            PLightTextures.Clear();
+        }
+
+        static void DisposeFrames(Texture2D[] frames)
+        {
+            if (frames == null) return;
+            foreach (var f in frames)
+            {
+                if (f != null && !f.IsDisposed && f != SharedMaterialManager.MissingTexture)
+                    try { f.Dispose(); } catch { }
+            }
+        }
+
         /// <summary>
         /// Loads a texture, day night and cablight
         /// </summary>
@@ -882,18 +908,18 @@ namespace Orts.Viewer3D.RollingStock
             if (string.IsNullOrEmpty(FileName))
                 return false;
 
-            if (DayTextures.Keys.Contains(FileName))
+            if (DayTextures.TryGetValue(FileName, out var existing) && existing != null && !existing.IsDisposed)
                 return false;
 
-            DayTextures.Add(FileName, viewer.TextureManager.Get(FileName, true));
+            DayTextures[FileName] = viewer.TextureManager.Get(FileName, true);
 
             var nightpath = Path.Combine(Path.Combine(Path.GetDirectoryName(FileName), "night"), Path.GetFileName(FileName));
-            NightTextures.Add(FileName, viewer.TextureManager.Get(nightpath));
+            NightTextures[FileName] = viewer.TextureManager.Get(nightpath);
 
             var lightdirectory = Path.Combine(Path.GetDirectoryName(FileName), "cablight");
             var lightpath = Path.Combine(lightdirectory, Path.GetFileName(FileName));
             var lightTexture = viewer.TextureManager.Get(lightpath);
-            LightTextures.Add(FileName, lightTexture);
+            LightTextures[FileName] = lightTexture;
             return Directory.Exists(lightdirectory);
         }
 
@@ -905,14 +931,26 @@ namespace Orts.Viewer3D.RollingStock
                 return new Texture2D[0];
             }
 
-            var frameSize = new Point(texture.Width / frameGrid.X, texture.Height / frameGrid.Y);
             var frames = new Texture2D[frameCount];
             var frameIndex = 0;
+
+            if (texture == null || texture.IsDisposed || texture == SharedMaterialManager.MissingTexture)
+            {
+                while (frameIndex < frameCount)
+                    frames[frameIndex++] = SharedMaterialManager.MissingTexture;
+                return frames;
+            }
+
+            var frameSize = new Point(texture.Width / frameGrid.X, texture.Height / frameGrid.Y);
 
             if (frameCount > frameGrid.X * frameGrid.Y)
                 Trace.TraceWarning("Cab control frame count {1} is larger than the number of frames {2}*{3}={4} (some frames will be blank) for {0}", fileName, frameCount, frameGrid.X, frameGrid.Y, frameGrid.X * frameGrid.Y);
 
-            if (texture.Format != SurfaceFormat.Color && texture.Format != SurfaceFormat.Dxt1)
+            if (frameSize.X < 1 || frameSize.Y < 1)
+            {
+                Trace.TraceWarning("Cab control texture {0} ({1}x{2}) is too small for grid {3}x{4}.", fileName, texture.Width, texture.Height, frameGrid.X, frameGrid.Y);
+            }
+            else if (texture.Format != SurfaceFormat.Color && texture.Format != SurfaceFormat.Dxt1)
             {
                 Trace.TraceWarning("Cab control texture {0} has unsupported format {1}; only Color and Dxt1 are supported.", fileName, texture.Format);
             }

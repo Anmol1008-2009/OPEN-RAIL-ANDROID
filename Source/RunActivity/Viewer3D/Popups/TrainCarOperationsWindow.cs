@@ -213,7 +213,7 @@ namespace Orts.Viewer3D.Popups
             // Reset window size
             if (Visible) UpdateWindowSize();
 
-            if (Coupler == null)
+            if (Coupler == null || Coupler.IsDisposed)
             {
                 var GraphicsDeviceRender = Owner.Viewer.RenderProcess.GraphicsDevice;
                 var TrainOperationsPath = System.IO.Path.Combine(Owner.Viewer.ContentPath, "TrainOperations/TrainOperationsMap.png");

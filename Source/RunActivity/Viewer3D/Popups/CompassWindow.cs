@@ -93,7 +93,7 @@ namespace Orts.Viewer3D.Popups
 
         internal override void Draw(SpriteBatch spriteBatch, Point offset)
         {
-            if (CompassTexture == null)
+            if (CompassTexture == null || CompassTexture.IsDisposed)
             {
                 CompassTexture = new Texture2D(spriteBatch.GraphicsDevice, 1, 1, false, SurfaceFormat.Color);
                 CompassTexture.SetData(new[] { Color.White });

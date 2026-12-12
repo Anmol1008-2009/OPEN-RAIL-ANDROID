@@ -291,9 +291,9 @@ namespace Orts.Viewer3D
             TextureLastUsed[key] = ++LruClock;
             TotalTextureBytes += bytes;
 
-            if (TotalTextureBytes > AndroidTextureBudgetBytes)
-                EvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85));
-
+            // Only evict off-tile (unmarked) textures during Sweep() after Mark() completes.
+            // Never forcefully dispose actively referenced textures while World.Load() is loading,
+            // as Materials retain direct Texture2D references and disposed handles turn tracks grey and terrain black.
             return texture;
         }
 
@@ -320,6 +320,9 @@ namespace Orts.Viewer3D
 
         void EvictLruTextures(long targetBytes)
         {
+            if (TextureMarks.Count == 0)
+                return;
+
             var candidates = TextureLastUsed
                 .OrderBy(kvp => kvp.Value)
                 .Select(kvp => kvp.Key)
@@ -332,17 +335,6 @@ namespace Orts.Viewer3D
                 if (TextureMarks.TryGetValue(key, out var marked) && marked)
                     continue;
                 RemoveTrackedTexture(key, dispose: true);
-            }
-            if (TotalTextureBytes > targetBytes)
-            {
-                foreach (var key in candidates)
-                {
-                    if (TotalTextureBytes <= targetBytes)
-                        break;
-                    if (!Textures.ContainsKey(key))
-                        continue;
-                    RemoveTrackedTexture(key, dispose: true);
-                }
             }
         }
 
@@ -390,6 +382,7 @@ namespace Orts.Viewer3D
         public readonly SkyShader SkyShader;
         public readonly DebugShader DebugShader;
         public readonly CabShader CabShader;
+        public readonly FsrShader FsrShader;
 
         public static Texture2D MissingTexture;
         public static Texture2D DefaultSnowTexture;
@@ -399,6 +392,10 @@ namespace Orts.Viewer3D
         public SharedMaterialManager(Viewer viewer)
         {
             Viewer = viewer;
+#if ANDROID
+            RollingStock.CABTextureManager.Reset();
+            SceneryMaterial.ClearSamplerStates();
+#endif
             // TODO: Move to Loader process.
             LightConeShader = new LightConeShader(viewer.RenderProcess.GraphicsDevice);
             LightGlowShader = new LightGlowShader(viewer.RenderProcess.GraphicsDevice);
@@ -431,6 +428,13 @@ namespace Orts.Viewer3D
             SkyShader = new SkyShader(viewer.RenderProcess.GraphicsDevice);
             DebugShader = new DebugShader(viewer.RenderProcess.GraphicsDevice);
             CabShader = new CabShader(viewer.RenderProcess.GraphicsDevice, Vector4.One, Vector4.One, Vector3.One, Vector3.One);
+#if ANDROID
+            try
+            {
+                FsrShader = new FsrShader(viewer.RenderProcess.GraphicsDevice);
+            }
+            catch { }
+#endif
 
             MissingTexture = SharedTextureManager.GetInternalMissingTexture(viewer.RenderProcess.GraphicsDevice);
 
@@ -904,6 +908,11 @@ namespace Orts.Viewer3D
         private static readonly Dictionary<TextureAddressMode, Dictionary<float, SamplerState>> SamplerStates = new Dictionary<TextureAddressMode, Dictionary<float, SamplerState>>();
         public static int AndroidMaxAnisotropy { get; set; } = 2;
         public static float AndroidMipBias { get; set; } = 0.5f;
+
+        internal static void ClearSamplerStates()
+        {
+            SamplerStates.Clear();
+        }
 
         public SceneryMaterial(Viewer viewer, string texturePath, SceneryMaterialOptions options, float mipMapBias)
             : base(viewer, String.Format("{0}:{1:X}:{2}", texturePath, options, mipMapBias))
@@ -1402,7 +1411,7 @@ namespace Orts.Viewer3D
 
     public class YellowMaterial : Material
     {
-        static BasicEffect basicEffect;
+        BasicEffect basicEffect;
 
         public YellowMaterial(Viewer viewer)
             : base(viewer, null)

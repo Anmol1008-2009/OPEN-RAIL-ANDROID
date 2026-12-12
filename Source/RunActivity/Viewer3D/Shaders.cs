@@ -740,4 +740,40 @@ namespace Orts.Viewer3D
             worldViewProjection.SetValue(matrix * viewproj);
         }
     }
+
+    [CallOnThread("Render")]
+    public class FsrShader : Shader
+    {
+        readonly EffectParameter inputTexture;
+        readonly EffectParameter inputSize;
+        readonly EffectParameter inputInvSize;
+        readonly EffectParameter outputInvSize;
+        readonly EffectParameter sharpness;
+
+        public FsrShader(GraphicsDevice graphicsDevice)
+            : base(graphicsDevice, "FsrShader")
+        {
+            inputTexture = Parameters["InputTexture"];
+            inputSize = Parameters["InputSize"];
+            inputInvSize = Parameters["InputInvSize"];
+            outputInvSize = Parameters["OutputInvSize"];
+            sharpness = Parameters["Sharpness"];
+        }
+
+        public void SetEasu(Texture2D source)
+        {
+            CurrentTechnique = Techniques["FsrEasu"];
+            inputTexture.SetValue(source);
+            inputSize.SetValue(new Vector2(source.Width, source.Height));
+            inputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));
+        }
+
+        public void SetRcas(Texture2D source, float stepWidth, float stepHeight, float sharpnessFactor)
+        {
+            CurrentTechnique = Techniques["FsrRcas"];
+            inputTexture.SetValue(source);
+            outputInvSize.SetValue(new Vector2(1.0f / stepWidth, 1.0f / stepHeight));
+            sharpness.SetValue(MathHelper.Clamp(sharpnessFactor, 0.0f, 1.0f));
+        }
+    }
 }
