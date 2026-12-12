@@ -438,11 +438,24 @@ namespace Orts.Viewer3D
             //}
             int[] attribs = new int[0];
             IntPtr device = alcOpenDevice(null);
+            if (device == IntPtr.Zero)
+            {
+                Trace.TraceWarning("OpenAL: alcOpenDevice(null) returned IntPtr.Zero; continuing without audio.");
+                return;
+            }
             IntPtr context = alcCreateContext(device, attribs);
+            if (context == IntPtr.Zero)
+            {
+                Trace.TraceWarning("OpenAL: alcCreateContext returned IntPtr.Zero; continuing without audio.");
+                return;
+            }
             alcMakeContextCurrent(context);
 
             // Note: Must use custom marshalling here because the returned strings must NOT be automatically deallocated by runtime.
-            Trace.TraceInformation("Initialized OpenAL {0}; device '{1}' by '{2}'", Marshal.PtrToStringAnsi(alGetString(AL_VERSION)), Marshal.PtrToStringAnsi(alGetString(AL_RENDERER)), Marshal.PtrToStringAnsi(alGetString(AL_VENDOR)));
+            Trace.TraceInformation("Initialized OpenAL {0}; device '{1}' by '{2}'",
+                Marshal.PtrToStringAnsi(alGetString(AL_VERSION)) ?? "?",
+                Marshal.PtrToStringAnsi(alGetString(AL_RENDERER)) ?? "?",
+                Marshal.PtrToStringAnsi(alGetString(AL_VENDOR)) ?? "?");
         }
 
         /// <summary>

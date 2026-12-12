@@ -34,6 +34,7 @@ namespace Orts.Formats.Msts
 
         public ShapeDescriptorFile(string filename)
         {
+            filename = ORTS.Common.FileSystemCompat.ResolvePath(filename);
             var shapeDescriptorPath = filename.ToLowerInvariant();
 
             if (Cache.ContainsKey(shapeDescriptorPath))

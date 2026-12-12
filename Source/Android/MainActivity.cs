@@ -16,8 +16,8 @@ namespace Orts.Android;
     Name = "org.openrails.android.MainActivity",
     Label = "@string/app_name",
     MainLauncher = false,
-    AlwaysRetainTaskState = true,
-    LaunchMode = LaunchMode.SingleInstance,
+    AlwaysRetainTaskState = false,
+    LaunchMode = LaunchMode.Standard,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.ScreenSize | ConfigChanges.UiMode
 )]
@@ -66,6 +66,7 @@ public class MainActivity : AndroidGameActivity
                 };
 
                 var orGame = new Orts.Viewer3D.Processes.Game(settings);
+                orGame.Exiting += (_, _) => RunOnUiThread(() => Finish());
                 orGame.PushState(new GameStateRunActivity(args));
                 _game = orGame;
                 Log.Info("OpenRails", $"Launching RunActivity: path={path}, consist={consist}, dist={viewingDistance}");

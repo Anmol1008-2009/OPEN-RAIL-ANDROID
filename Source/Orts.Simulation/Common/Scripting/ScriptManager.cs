@@ -69,13 +69,14 @@ namespace Orts.Common.Scripting
             if (path == null || path == "")
                 return null;
             
-            path = path.ToLowerInvariant();
+            var resolvedPath = FileSystemCompat.ResolvePath(path);
+            var key = resolvedPath.ToLowerInvariant();
 
-            var type = String.Format("{0}.{1}", nameSpace, Path.GetFileNameWithoutExtension(path).Replace('-', '_'));
+            var type = String.Format("{0}.{1}", nameSpace, Path.GetFileNameWithoutExtension(resolvedPath).Replace('-', '_'));
 
-            if (!Scripts.ContainsKey(path))
-                Scripts[path] = CompileScript(new string[] { path });
-            return Scripts[path]?.CreateInstance(type, true);
+            if (!Scripts.ContainsKey(key))
+                Scripts[key] = CompileScript(new string[] { resolvedPath });
+            return Scripts[key]?.CreateInstance(type, true);
         }
 
         private static Assembly CompileScript(string[] path)
