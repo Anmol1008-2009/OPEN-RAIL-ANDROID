@@ -8,9 +8,10 @@ using Android.OS;
 using Android.Views;
 using Android.Widget;
 using Microsoft.Xna.Framework.Input;
-using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
+using Orts.Simulation.RollingStocks;
 using Orts.Viewer3D;
 using ORTS.Common.Input;
+using ORTS.Scripting.Api;
 
 namespace Orts.Android;
 
@@ -290,7 +291,7 @@ public sealed class TouchControlsOverlay : FrameLayout
         _thrBarTrack.LayoutParameters = barLp;
 
         _thrBarFill = new View(context);
-        var fillBg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.Argb(210, 245, 158, 11), Color.Argb(220, 251, 191, 36) });
+        var fillBg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.Argb(210, 245, 158, 11).ToArgb(), Color.Argb(220, 251, 191, 36).ToArgb() });
         fillBg.SetCornerRadius(Dp(6));
         _thrBarFill.Background = fillBg;
         _thrBarFill.LayoutParameters = new LayoutParams(0, ViewGroup.LayoutParams.MatchParent, GravityFlags.Left);
@@ -507,8 +508,8 @@ public sealed class TouchControlsOverlay : FrameLayout
                                 }
                                 var fBg = new GradientDrawable(GradientDrawable.Orientation.LeftRight,
                                     isDyn
-                                        ? new[] { Color.Argb(215, 14, 165, 233), Color.Argb(230, 56, 189, 248) }
-                                        : new[] { Color.Argb(215, 245, 158, 11), Color.Argb(230, 251, 191, 36) });
+                                        ? new[] { Color.Argb(215, 14, 165, 233).ToArgb(), Color.Argb(230, 56, 189, 248).ToArgb() }
+                                        : new[] { Color.Argb(215, 245, 158, 11).ToArgb(), Color.Argb(230, 251, 191, 36).ToArgb() });
                                 fBg.SetCornerRadius(Dp(6));
                                 _thrBarFill.Background = fBg;
                                 _thrBarLabel.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
@@ -540,21 +541,24 @@ public sealed class TouchControlsOverlay : FrameLayout
                             bool lgt = loco.Headlight > 0;
                             if (lgt != _lastLightState) { _lastLightState = lgt; UpdateTileGlow(_lightBtn, lgt, "#FBBF24", "#1E2433"); }
 
-                            bool snd = loco.Sander;
-                            if (snd != _lastSandState) { _lastSandState = snd; UpdateTileGlow(_sandBtn, snd, "#38BDF8", "#1E2433"); }
+                            if (loco is MSTSLocomotive mstsLoco)
+                            {
+                                bool snd = mstsLoco.Sander;
+                                if (snd != _lastSandState) { _lastSandState = snd; UpdateTileGlow(_sandBtn, snd, "#38BDF8", "#1E2433"); }
 
-                            bool bel = loco.Bell;
-                            if (bel != _lastBellState) { _lastBellState = bel; UpdateTileGlow(_bellBtn, bel, "#F59E0B", "#1E2433"); }
+                                bool bel = mstsLoco.Bell;
+                                if (bel != _lastBellState) { _lastBellState = bel; UpdateTileGlow(_bellBtn, bel, "#F59E0B", "#1E2433"); }
 
-                            bool wpr = loco.Wiper;
-                            if (wpr != _lastWiperState) { _lastWiperState = wpr; UpdateTileGlow(_wiperBtn, wpr, "#38BDF8", "#1E2433"); }
+                                bool wpr = mstsLoco.Wiper;
+                                if (wpr != _lastWiperState) { _lastWiperState = wpr; UpdateTileGlow(_wiperBtn, wpr, "#38BDF8", "#1E2433"); }
 
-                            bool pantoUp = loco.Pantographs != null &&
-                                (loco.Pantographs.State == PantographState.Up || loco.Pantographs.State == PantographState.Raising);
-                            if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; UpdateTileGlow(_pantoHeroBtn, pantoUp, "#38BDF8", "#1C2434"); }
+                                bool pantoUp = mstsLoco.Pantographs != null &&
+                                    (mstsLoco.Pantographs.State == PantographState.Up || mstsLoco.Pantographs.State == PantographState.Raising);
+                                if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; UpdateTileGlow(_pantoHeroBtn, pantoUp, "#38BDF8", "#1C2434"); }
 
-                            bool battOn = loco.LocomotivePowerSupply?.BatterySwitch?.On ?? false;
-                            if (battOn != _lastBattState) { _lastBattState = battOn; UpdateTileGlow(_battHeroBtn, battOn, "#34D399", "#1C2434"); }
+                                bool battOn = mstsLoco.LocomotivePowerSupply?.BatterySwitch?.On ?? false;
+                                if (battOn != _lastBattState) { _lastBattState = battOn; UpdateTileGlow(_battHeroBtn, battOn, "#34D399", "#1C2434"); }
+                            }
                         }
                     }
                     catch { }
