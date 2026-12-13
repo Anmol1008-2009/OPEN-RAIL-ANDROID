@@ -64,6 +64,9 @@ public class LauncherActivity : Activity
     private Spinner? _builderStockSpinner;
     private TextView? _builderSummaryView;
     private LinearLayout? _builderItemsContainer;
+    private ImageView? _builderPreviewImage;
+    private TextView? _builderPreviewTitle;
+    private int _selectedPreviewIndex = -1;
     private Spinner? _pathSpinner;
     private Spinner? _activitySpinner;
     private Spinner? _timetableSetSpinner;
@@ -217,6 +220,7 @@ public class LauncherActivity : Activity
         public string BaseName { get; init; } = "";
         public string FolderName { get; init; } = "";
         public string RootDir { get; init; } = "";
+        public string ShapeFilePath { get; init; } = "";  // Path to .s file for preview
         public bool IsEngine { get; init; }
     }
     private sealed class BuilderCarItem
@@ -225,6 +229,7 @@ public class LauncherActivity : Activity
         public string BaseName { get; init; } = "";
         public string FolderName { get; init; } = "";
         public string RootDir { get; init; } = "";
+        public string ShapeFilePath { get; init; } = "";  // Path to .s file for preview
         public bool IsEngine { get; init; }
         public bool Flip { get; set; }
     }
@@ -1659,6 +1664,29 @@ public class LauncherActivity : Activity
         addStockScroll.AddView(addStockRow);
         bldPickCard.AddView(addStockScroll);
 
+        // Preview Panel for selected car
+        var bldPreviewCard = CreateGlassCard(builderPanel, "CAR PREVIEW");
+        var previewLayout = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        previewLayout.SetPadding(Dp(12), Dp(12), Dp(12), Dp(12));
+        previewLayout.SetGravity(GravityFlags.Center);
+        
+        _builderPreviewImage = new ImageView(this);
+        _builderPreviewImage.SetScaleType(ImageView.ScaleType.FitCenter);
+        _builderPreviewImage.LayoutParameters = new LinearLayout.LayoutParams(Dp(200), Dp(150)) { BottomMargin = Dp(8) };
+        _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#F0F0F0"));
+        previewLayout.AddView(_builderPreviewImage);
+        
+        _builderPreviewTitle = new TextView(this)
+        {
+            Text = "Select a car to preview",
+            TextSize = 12f,
+            Gravity = GravityFlags.Center
+        };
+        _builderPreviewTitle.SetTextColor(Color.ParseColor(TextMuted));
+        previewLayout.AddView(_builderPreviewTitle);
+        
+        bldPreviewCard.AddView(previewLayout);
+
         var bldListCard = CreateGlassCard(builderPanel, "CONSIST SEQUENCE (FRONT TO REAR)");
         _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         bldListCard.AddView(_builderItemsContainer);
@@ -2199,12 +2227,29 @@ public class LauncherActivity : Activity
                             var friendly = ExtractMstsQuotedValue(ReadMstsText(file), "Name");
                             if (string.IsNullOrWhiteSpace(friendly)) friendly = baseName;
                             var tag = ext == ".eng" ? "[LOCO]" : "[CAR]";
+                            
+                            // Extract shape file path for preview
+                            string shapeFilePath = "";
+                            var fileText = ReadMstsText(file);
+                            var shapeMatch = Regex.Match(fileText, @"Shape\s*\(\s*([^)]+)\s*\)", RegexOptions.IgnoreCase);
+                            if (shapeMatch.Success)
+                            {
+                                string shapeFile = shapeMatch.Groups[1].Value.Trim().Trim('"', '\'');
+                                shapeFilePath = FileSystemCompat.ResolvePath(IOPath.Combine(stockDir, shapeFile));
+                                if (!File.Exists(shapeFilePath))
+                                {
+                                    // Try relative to root TRAINS/TRAINSET
+                                    shapeFilePath = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET", folderName, shapeFile));
+                                }
+                            }
+                            
                             _allStock.Add(new StockEntry
                             {
                                 DisplayName = $"{tag} {friendly}",
                                 BaseName = baseName,
                                 FolderName = folderName,
                                 RootDir = root,
+                                ShapeFilePath = shapeFilePath,
                                 IsEngine = ext == ".eng"
                             });
                         }
@@ -2277,6 +2322,7 @@ public class LauncherActivity : Activity
                 BaseName = st.BaseName,
                 FolderName = st.FolderName,
                 RootDir = st.RootDir,
+                ShapeFilePath = st.ShapeFilePath,
                 IsEngine = st.IsEngine,
                 Flip = flip
             });
@@ -2296,7 +2342,30 @@ public class LauncherActivity : Activity
         if (_builderCars.Count == 0)
         {
             AddLabel(_builderItemsContainer, "Consist is empty — add at least one Locomotive first, or tap 'Load Selected .con'.", TextMuted, 12f);
+            
+            // Reset preview when list is empty
+            if (_builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetImageBitmap(null);
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#F0F0F0"));
+            }
+            if (_builderPreviewTitle != null)
+                _builderPreviewTitle.Text = "Select a car to preview";
+            _selectedPreviewIndex = -1;
             return;
+        }
+
+        // Reset preview if selected index is out of bounds
+        if (_selectedPreviewIndex >= _builderCars.Count)
+        {
+            _selectedPreviewIndex = -1;
+            if (_builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetImageBitmap(null);
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#F0F0F0"));
+            }
+            if (_builderPreviewTitle != null)
+                _builderPreviewTitle.Text = "Select a car to preview";
         }
 
         for (int i = 0; i < _builderCars.Count; i++)
@@ -2312,6 +2381,10 @@ public class LauncherActivity : Activity
             rBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
             row.Background = rBg;
             row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
+
+            // Make row clickable for preview
+            int previewIndex = i;
+            row.Click += (_, _) => UpdateCarPreview(previewIndex);
 
             string revBadge = car.Flip ? " ⇄ REV" : "";
             var tv = new TextView(this)
@@ -2361,6 +2434,178 @@ public class LauncherActivity : Activity
         }
     }
 
+    private void UpdateCarPreview(int index)
+    {
+        _selectedPreviewIndex = index;
+        if (index < 0 || index >= _builderCars.Count)
+        {
+            if (_builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetImageBitmap(null);
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#F0F0F0"));
+            }
+            if (_builderPreviewTitle != null)
+                _builderPreviewTitle.Text = "Select a car to preview";
+            return;
+        }
+
+        var car = _builderCars[index];
+        if (_builderPreviewTitle != null)
+            _builderPreviewTitle.Text = $"#{index + 1}  {car.DisplayName}";
+
+        // Load preview from shape file
+        if (!string.IsNullOrEmpty(car.ShapeFilePath) && File.Exists(car.ShapeFilePath))
+        {
+            LoadShapePreviewAsync(car.ShapeFilePath);
+        }
+        else
+        {
+            // Show placeholder based on type
+            if (_builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetImageBitmap(null);
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor(car.IsEngine ? "#E0F2FE" : "#FEF3C7"));
+            }
+        }
+    }
+
+    private async void LoadShapePreviewAsync(string shapeFilePath)
+    {
+        if (_builderPreviewImage == null) return;
+
+        try
+        {
+            // Show loading state
+            _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#E5E7EB"));
+
+            // Extract first texture from shape file as preview
+            Bitmap? preview = await Task.Run(() => ExtractShapePreview(shapeFilePath));
+
+            if (preview != null && _builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetImageBitmap(preview);
+                _builderPreviewImage.SetBackgroundColor(Color.Transparent);
+            }
+            else if (_builderPreviewImage != null)
+            {
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#FEF3C7"));
+            }
+        }
+        catch
+        {
+            if (_builderPreviewImage != null)
+                _builderPreviewImage.SetBackgroundColor(Color.ParseColor("#FEF3C7"));
+        }
+    }
+
+    private Bitmap? ExtractShapePreview(string shapeFilePath)
+    {
+        try
+        {
+            // Read shape file to find texture references
+            string shapeText = File.ReadAllText(shapeFilePath);
+            
+            // Look for texture references in the shape file
+            var textureMatches = Regex.Matches(shapeText, @"Texture\s*\(\s*([^)]+)\s*\)", RegexOptions.IgnoreCase);
+            
+            foreach (Match match in textureMatches)
+            {
+                string textureName = match.Groups[1].Value.Trim().Trim('"', '\'');
+                if (textureName.EndsWith(".ace", StringComparison.OrdinalIgnoreCase) || 
+                    textureName.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase) ||
+                    textureName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Try to find the texture file
+                    string texturePath = FindTextureFile(textureName, shapeFilePath);
+                    if (!string.IsNullOrEmpty(texturePath) && File.Exists(texturePath))
+                    {
+                        // For .ace files, we can't easily load them without the ACE loader
+                        // For now, return a generated placeholder based on the rolling stock type
+                        return GeneratePlaceholderBitmap(textureName);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore errors
+        }
+        return null;
+    }
+
+    private string FindTextureFile(string textureName, string shapeFilePath)
+    {
+        try
+        {
+            string shapeDir = IOPath.GetDirectoryName(shapeFilePath) ?? "";
+            
+            // Check common texture locations
+            string[] searchPaths = {
+                IOPath.Combine(shapeDir, textureName),
+                IOPath.Combine(shapeDir, "TEXTURES", textureName),
+                IOPath.Combine(shapeDir, "..", "TEXTURES", textureName),
+                IOPath.Combine(shapeDir, "..", "..", "TEXTURES", textureName),
+            };
+            
+            foreach (string path in searchPaths)
+            {
+                string fullPath = FileSystemCompat.ResolvePath(path);
+                if (File.Exists(fullPath))
+                    return fullPath;
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    private Bitmap GeneratePlaceholderBitmap(string textureName)
+    {
+        try
+        {
+            int width = 200;
+            int height = 150;
+            Bitmap bitmap = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888);
+            using (Canvas canvas = new Canvas(bitmap))
+            {
+                // Draw gradient background
+                using (Paint paint = new Paint())
+                {
+                    paint.SetShader(new Android.Graphics.LinearGradient(
+                        0, 0, width, height,
+                        new int[] { Color.ParseColor("#E0E7FF"), Color.ParseColor("#FEF3C7") },
+                        null, Android.Graphics.Shader.TileMode.Clamp));
+                    canvas.DrawRect(0, 0, width, height, paint);
+                }
+                
+                // Draw texture name
+                using (Paint textPaint = new Paint())
+                {
+                    textPaint.Color = Color.ParseColor("#64748B");
+                    textPaint.TextSize = 24f;
+                    textPaint.TextAlign = Paint.Align.Center;
+                    textPaint.AntiAlias = true;
+                    
+                    string shortName = textureName.Length > 30 ? textureName.Substring(0, 27) + "..." : textureName;
+                    canvas.DrawText(shortName, width / 2f, height / 2f + 8, textPaint);
+                }
+                
+                // Draw icon indicator
+                using (Paint paint = new Paint())
+                {
+                    paint.Color = Color.ParseColor("#94A3B8");
+                    paint.Style = Paint.Style.Stroke;
+                    paint.StrokeWidth = 3f;
+                    canvas.DrawCircle(width / 2f, height / 2f - 30, 25, paint);
+                }
+            }
+            return bitmap;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private void LoadSelectedConsistIntoBuilder()
     {
         int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
@@ -2395,6 +2640,7 @@ public class LauncherActivity : Activity
                         BaseName = w.Name,
                         FolderName = w.Folder,
                         RootDir = match?.RootDir ?? inferredRoot,
+                        ShapeFilePath = match?.ShapeFilePath ?? "",
                         IsEngine = w.IsEngine,
                         Flip = w.Flip
                     });
