@@ -116,6 +116,18 @@ public class MainActivity : AndroidGameActivity
                 int texBudgetMb = Intent?.GetIntExtra("textureBudgetMb", 500) ?? 500;
                 float forestDensity = Intent?.GetFloatExtra("forestDensity", 0.75f) ?? 0.75f;
                 bool lock60Hz = Intent?.GetBooleanExtra("lock60Hz", true) ?? true;
+                
+                // New mobile GPU optimization parameters
+                int shadowMapCount = Intent?.GetIntExtra("shadowMapCount", 2) ?? 2;
+                int shadowMapDistance = Intent?.GetIntExtra("shadowMapDistance", 1500) ?? 1500;
+                int shadowMapResolution = Intent?.GetIntExtra("shadowMapResolution", 1024) ?? 1024;
+                int particleLimit = Intent?.GetIntExtra("particleLimit", 60) ?? 60;
+                bool aggressiveTrainCulling = Intent?.GetBooleanExtra("aggressiveTrainCulling", false) ?? false;
+                int trainCullDistance = Intent?.GetIntExtra("trainCullDistance", 75) ?? 75;
+                int maxDrawCallsPerFrame = Intent?.GetIntExtra("maxDrawCallsPerFrame", 2000) ?? 2000;
+                bool disableWaterReflections = Intent?.GetBooleanExtra("disableWaterReflections", false) ?? false;
+                bool simplifyShaderVariants = Intent?.GetBooleanExtra("simplifyShaderVariants", false) ?? false;
+                int maxDynamicLights = Intent?.GetIntExtra("maxDynamicLights", 4) ?? 4;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
@@ -133,6 +145,18 @@ public class MainActivity : AndroidGameActivity
                     : MobileTextureMode.FullRgba;
                 MobileTextureCache.MaxTextureSize = Math.Clamp(maxTexSize, 256, 4096);
                 MobileTextureCache.CacheDirectory = System.IO.Path.Combine(CacheDir?.AbsolutePath ?? ApplicationContext?.FilesDir?.AbsolutePath ?? "/data/local/tmp", "tex_cache");
+
+                // Apply new mobile GPU optimization parameters
+                RenderProcess.ShadowMapCount = Math.Clamp(shadowMapCount, 0, 4);
+                // ShadowMapDistance is handled via UserSettings
+                // ShadowMapResolution is handled via UserSettings
+                ParticleEmitterViewer.AndroidParticleLimit = Math.Clamp(particleLimit, 10, 500);
+                TrainDrawer.AndroidAggressiveTrainCulling = aggressiveTrainCulling;
+                TrainDrawer.AndroidTrainCullDistance = Math.Clamp(trainCullDistance, 25, 200);
+                RenderProcess.AndroidMaxDrawCallsPerFrame = Math.Clamp(maxDrawCallsPerFrame, 500, 5000);
+                WaterPrimitive.AndroidDisableReflections = disableWaterReflections;
+                SceneryMaterial.AndroidSimplifyVariants = simplifyShaderVariants;
+                LightManager.AndroidMaxDynamicLights = Math.Clamp(maxDynamicLights, 1, 8);
 
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);

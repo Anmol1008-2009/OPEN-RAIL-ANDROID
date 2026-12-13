@@ -175,6 +175,19 @@ public class LauncherActivity : Activity
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
+    
+    // New mobile GPU optimization parameters
+    private int _shadowMapCount = 2;
+    private int _shadowMapDistance = 1500;
+    private int _shadowMapResolution = 1024;
+    private int _particleLimit = 60;
+    private bool _aggressiveTrainCulling = false;
+    private int _trainCullDistance = 75;  // meters - cull couplers/anim beyond this
+    private int _maxDrawCallsPerFrame = 2000;
+    private bool _disableWaterReflections = false;
+    private bool _simplifyShaderVariants = false;
+    private int _maxDynamicLights = 4;
+    
     private string _graphicsProfile = "Medium";
     private bool _applyingProfile = false;
     private TextView? _profileBadge;
@@ -354,6 +367,18 @@ public class LauncherActivity : Activity
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
+        
+        // New mobile GPU optimization parameters
+        _shadowMapCount = p.GetInt("shadowMapCount", 2);
+        _shadowMapDistance = p.GetInt("shadowMapDistance", 1500);
+        _shadowMapResolution = p.GetInt("shadowMapResolution", 1024);
+        _particleLimit = p.GetInt("particleLimit", 60);
+        _aggressiveTrainCulling = p.GetBoolean("aggressiveTrainCulling", false);
+        _maxDrawCallsPerFrame = p.GetInt("maxDrawCallsPerFrame", 2000);
+        _disableWaterReflections = p.GetBoolean("disableWaterReflections", false);
+        _simplifyShaderVariants = p.GetBoolean("simplifyShaderVariants", false);
+        _maxDynamicLights = p.GetInt("maxDynamicLights", 4);
+        
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
@@ -430,6 +455,18 @@ public class LauncherActivity : Activity
         e.PutInt("maxTextureSize", _maxTextureSize);
         e.PutInt("textureBudgetMb", _textureBudgetMb);
         e.PutFloat("forestDensity", _forestDensity);
+        
+        // New mobile GPU optimization parameters
+        e.PutInt("shadowMapCount", _shadowMapCount);
+        e.PutInt("shadowMapDistance", _shadowMapDistance);
+        e.PutInt("shadowMapResolution", _shadowMapResolution);
+        e.PutInt("particleLimit", _particleLimit);
+        e.PutBoolean("aggressiveTrainCulling", _aggressiveTrainCulling);
+        e.PutInt("maxDrawCallsPerFrame", _maxDrawCallsPerFrame);
+        e.PutBoolean("disableWaterReflections", _disableWaterReflections);
+        e.PutBoolean("simplifyShaderVariants", _simplifyShaderVariants);
+        e.PutInt("maxDynamicLights", _maxDynamicLights);
+        
         e.PutString("graphicsProfile", _graphicsProfile);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
@@ -847,15 +884,18 @@ public class LauncherActivity : Activity
             foreach (var (b, k) in profileGroup)
                 StyleSegmentChip(b, string.Equals(_graphicsProfile, k, StringComparison.OrdinalIgnoreCase), AccentRose);
         }
-        var btnLow = CreateSegmentChip("Low-End", AccentRose);
+        var btnUltra = CreateSegmentChip("Ultra", AccentRose);
+        var btnHigh = CreateSegmentChip("High", AccentRose);
         var btnMed = CreateSegmentChip("Medium (Rec)", AccentRose);
-        var btnHigh = CreateSegmentChip("High-End", AccentRose);
-        profileGroup.Add((btnLow, "Low-End"));
+        var btnLow = CreateSegmentChip("Low-End", AccentRose);
+        profileGroup.Add((btnUltra, "Ultra"));
+        profileGroup.Add((btnHigh, "High"));
         profileGroup.Add((btnMed, "Medium"));
-        profileGroup.Add((btnHigh, "High-End"));
-        profileTrack.AddView(btnLow);
-        profileTrack.AddView(btnMed);
+        profileGroup.Add((btnLow, "Low-End"));
+        profileTrack.AddView(btnUltra);
         profileTrack.AddView(btnHigh);
+        profileTrack.AddView(btnMed);
+        profileTrack.AddView(btnLow);
         renderCard.AddView(profileTrack);
         RefreshProfileChips();
 
@@ -1151,7 +1191,8 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
-        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
+        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
+            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int drawCalls, bool simpleWater, bool simpleShader, int maxLights)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -1173,6 +1214,17 @@ public class LauncherActivity : Activity
             _modelInstancing = instancing;
             _performanceTuner = tuner;
             _cullTrainDetails = cullTrain;
+            
+            // New mobile GPU optimization parameters
+            _shadowMapCount = shadowCount;
+            _shadowMapDistance = shadowDist;
+            _shadowMapResolution = shadowRes;
+            _particleLimit = particleLim;
+            _aggressiveTrainCulling = aggroTrainCull;
+            _maxDrawCallsPerFrame = drawCalls;
+            _disableWaterReflections = simpleWater;
+            _simplifyShaderVariants = simpleShader;
+            _maxDynamicLights = maxLights;
 
             resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
             fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
@@ -1203,9 +1255,25 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.3f, 500, 50, -60, 1, 1024, 384, 0.45f, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
-        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 0, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
+        // Ultra: No optimizations - maximum quality, desktop-like
+        btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, 
+            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false);
+
+        // High: Subtle optimizations - barely visible
+        // 0.9 render scale + FSR RCAS only, 8x aniso, slight mip bias, 4500m distance, shadows on but fewer maps
+        btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 4500, 100, -10, 0, 2048, 1024, 0.9f,
+            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false);
+
+        // Medium: Balanced - some visible optimizations
+        // 0.75 render scale + FSR 1.0 Full, 2x aniso, moderate LOD bias, 2000m distance, train culling on
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f,
+            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false);
+
+        // Low-End: Aggressive - maximum performance
+        // 0.5 render scale + FSR 1.0 Full, 1x aniso (linear), heavy mip bias, 500m distance, 
+        // no shadows, train culling aggressive, particle limits, reduced texture budget
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f,
+            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");

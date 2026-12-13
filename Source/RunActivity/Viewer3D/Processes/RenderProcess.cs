@@ -37,6 +37,7 @@ namespace Orts.Viewer3D.Processes
         public static int AndroidUpscaleMode { get; set; } = 2;
         public static float AndroidFsrSharpness { get; set; } = 0.75f;
         public static Action<long, float, float> AndroidFrameHook;
+        public static int AndroidMaxDrawCallsPerFrame { get; set; } = 2000;
         long _androidDrawStartTicks;
 
         public Point DisplaySize { get; private set; }

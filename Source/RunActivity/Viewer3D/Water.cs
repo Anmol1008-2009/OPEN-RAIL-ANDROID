@@ -32,6 +32,8 @@ namespace Orts.Viewer3D
     {
         static KeyValuePair<float, Material>[] WaterLayers;
 
+        public static bool AndroidDisableReflections { get; set; } = false;
+
         readonly Viewer Viewer;
         readonly int TileX, TileZ, Size;
         readonly VertexBuffer VertexBuffer;
@@ -50,7 +52,7 @@ namespace Orts.Viewer3D
 
             if (Viewer.ENVFile.WaterLayers != null)
             WaterLayers = Viewer.ENVFile.WaterLayers.Select(layer => new KeyValuePair<float, Material>(layer.Height, Viewer.MaterialManager.Load("Water", Viewer.Simulator.RoutePath + @"/envfiles/textures/" + layer.TextureName))).ToArray();
-  
+   
             LoadGeometry(Viewer.GraphicsDevice, tile, out PrimitiveCount, out IndexBuffer, out VertexBuffer);
 
             VertexBufferBindings = new[] { new VertexBufferBinding(VertexBuffer), new VertexBufferBinding(GetDummyVertexBuffer(viewer.GraphicsDevice)) };
@@ -59,6 +61,10 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         public void PrepareFrame(RenderFrame frame)
         {
+            // Skip water entirely on low-end to save fill rate
+            if (AndroidDisableReflections)
+                return;
+                
             var dTileX = TileX - Viewer.Camera.TileX;
             var dTileZ = TileZ - Viewer.Camera.TileZ;
             var mstsLocation = new Vector3(dTileX * 2048 - 1024 + 1024 * Size, 0, dTileZ * 2048 - 1024 + 1024 * Size);

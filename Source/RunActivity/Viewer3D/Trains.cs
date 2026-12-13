@@ -33,6 +33,8 @@ namespace Orts.Viewer3D
     public class TrainDrawer
     {
         public static bool AndroidCullDistantTrainDetails { get; set; } = true;
+        public static bool AndroidAggressiveTrainCulling { get; set; } = false;
+        public static int AndroidTrainCullDistance { get; set; } = 75; // meters
 
         readonly Viewer Viewer;
 
@@ -130,6 +132,10 @@ namespace Orts.Viewer3D
         {
             var visibleCars = new List<TrainCar>();
             var removeDistance = Viewer.Settings.ViewingDistance * (AndroidCullDistantTrainDetails ? 1.1f : 1.5f);
+            // Aggressive culling: use shorter distance for non-player cars
+            if (AndroidAggressiveTrainCulling)
+                removeDistance = Math.Min(removeDistance, AndroidTrainCullDistance);
+            
             visibleCars.Add(Viewer.PlayerLocomotive);
             foreach (var train in Viewer.Simulator.Trains)
                 foreach (var car in train.Cars)
@@ -146,12 +152,24 @@ namespace Orts.Viewer3D
             float maxDist = Viewer.Settings.ViewingDistance;
             int camTileX = Viewer.Camera.TileX;
             int camTileZ = Viewer.Camera.TileZ;
+            
+            // Aggressive culling distance - entire cars beyond this are skipped
+            float aggressiveCullDist = AndroidAggressiveTrainCulling ? AndroidTrainCullDistance : maxDist;
+            
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar)
+                if (car.Car != PlayerCar)
                 {
-                    if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    float dist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation);
+                    
+                    // Aggressive culling: skip entire car if beyond cull distance
+                    if (AndroidAggressiveTrainCulling && dist > aggressiveCullDist)
                         continue;
+                    
+                    // Standard culling: cull details beyond viewing distance
+                    if (AndroidCullDistantTrainDetails && dist > maxDist)
+                        continue;
+                    
                     var dTileX = car.Car.WorldPosition.TileX - camTileX;
                     var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
                     var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
@@ -163,10 +181,18 @@ namespace Orts.Viewer3D
             // Do the lights separately for proper alpha sorting
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar)
+                if (car.Car != PlayerCar)
                 {
-                    if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    float dist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation);
+                    
+                    // Aggressive culling: skip lights if beyond cull distance
+                    if (AndroidAggressiveTrainCulling && dist > aggressiveCullDist)
                         continue;
+                    
+                    // Standard culling: cull lights beyond viewing distance
+                    if (AndroidCullDistantTrainDetails && dist > maxDist)
+                        continue;
+                    
                     var dTileX = car.Car.WorldPosition.TileX - camTileX;
                     var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
                     var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);

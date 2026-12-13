@@ -207,8 +207,15 @@ namespace Orts.Viewer3D
             lightVector_ZFar.SetValue(new Vector4(sunDirection.X, sunDirection.Y, sunDirection.Z, zFar));
         }
 
+        public static int AndroidMaxDynamicLights { get; set; } = 4;
+        private static int _activeLightCount = 0;
+        
         public void SetHeadlight(ref Vector3 position, ref Vector3 direction, float distance, float minDotProduct, float fadeTime, float fadeDuration, float clampValue, ref Vector4 color)
         {
+            if (_activeLightCount >= AndroidMaxDynamicLights)
+                return;
+                
+            _activeLightCount++;
             var lighting = fadeTime / fadeDuration * clampValue;
             if (fadeDuration < 0) lighting = 1 + lighting;
             headlightPosition.SetValue(new Vector4(position, MathHelper.Clamp(lighting, 0, clampValue)));
@@ -220,6 +227,7 @@ namespace Orts.Viewer3D
         public void SetHeadlightOff()
         {
             headlightPosition.SetValue(Vector4.Zero);
+            _activeLightCount = 0;
         }
 
         public float SignalLightIntensity { set { signalLightIntensity.SetValue(value); } }

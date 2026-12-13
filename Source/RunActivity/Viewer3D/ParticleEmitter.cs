@@ -41,6 +41,7 @@ namespace Orts.Viewer3D
         public const float MaxParticlesPerSecond = 50f;
         public const float MaxParticleDuration = 50f;
         public static bool AndroidParticlesEnabled { get; set; } = true;
+        public static int AndroidParticleLimit { get; set; } = 60; // Max active particles per emitter on mobile
 
         readonly Viewer Viewer;
         readonly float EmissionHoleM2 = 1;
@@ -219,7 +220,9 @@ namespace Orts.Viewer3D
             this.viewer = viewer;
             this.graphicsDevice = viewer.GraphicsDevice;
 
-            MaxParticles = (int)(ParticleEmitterViewer.MaxParticlesPerSecond * ParticleEmitterViewer.MaxParticleDuration);
+            int baseMaxParticles = (int)(ParticleEmitterViewer.MaxParticlesPerSecond * ParticleEmitterViewer.MaxParticleDuration);
+            // Apply mobile particle limit to cap GPU work
+            MaxParticles = Math.Min(baseMaxParticles, ParticleEmitterViewer.AndroidParticleLimit);
             Vertices = new ParticleVertex[MaxParticles * VerticiesPerParticle];
             (VertexDeclaration, VertexBuffer, IndexBuffer) = GraphicsMarshal.Run(() =>
             {
