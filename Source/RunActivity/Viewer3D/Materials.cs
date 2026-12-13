@@ -1438,8 +1438,29 @@ namespace Orts.Viewer3D
 #else
                 8;
 #endif
+
+#if ANDROID
+            // Cap 3D cab screen render target resolution to reduce fill rate on mobile GPUs
+            // Screens are small in view, so 512px max dimension is visually indistinguishable
+            const int MaxScreenDimension = 512;
+            float aspectRatio = (float)ScreenRenderer.Control.Width / ScreenRenderer.Control.Height;
+            int targetWidth, targetHeight;
+            if (ScreenRenderer.Control.Width > ScreenRenderer.Control.Height)
+            {
+                targetWidth = Math.Min((int)ScreenRenderer.Control.Width, MaxScreenDimension);
+                targetHeight = Math.Max(1, (int)(targetWidth / aspectRatio));
+            }
+            else
+            {
+                targetHeight = Math.Min((int)ScreenRenderer.Control.Height, MaxScreenDimension);
+                targetWidth = Math.Max(1, (int)(targetHeight * aspectRatio));
+            }
+            Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
+                targetWidth, targetHeight, false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
+#else
             Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
                 Math.Max(1, (int)ScreenRenderer.Control.Width), Math.Max(1, (int)ScreenRenderer.Control.Height), false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
+#endif
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
