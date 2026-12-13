@@ -41,6 +41,19 @@ namespace Orts.Viewer3D
         public WorldPosition WorldPosition;
         public DynamicTrackPrimitive Primitive;
 
+#if ANDROID
+        /// <summary>
+        /// Maximum number of LOD levels to render for track.
+        /// Set by graphics profile: Ultra=all, High=3, Medium=2, Low-End=1
+        /// </summary>
+        public static int AndroidMaxTrackLODs { get; set; } = int.MaxValue;
+        
+        /// <summary>
+        /// Use tighter frustum culling for track (InFovTight vs InFov)
+        /// </summary>
+        public static bool AndroidTightTrackCulling { get; set; } = true;
+#endif
+
         public DynamicTrackViewer(Viewer viewer)
         {
             Viewer = viewer;
@@ -86,7 +99,15 @@ namespace Orts.Viewer3D
             Primitive.MSTSLODCenter = new Vector3(xnaLODCenter.X, xnaLODCenter.Y, -xnaLODCenter.Z);
 
             // Ignore any mesh not in field-of-view
-            if (!Viewer.Camera.InFov(Primitive.MSTSLODCenter, Primitive.ObjectRadius)) return;
+#if ANDROID
+            // Use tighter frustum culling for track on mobile
+            bool inFov = AndroidTightTrackCulling
+                ? Viewer.Camera.InFovTight(Primitive.MSTSLODCenter, Primitive.ObjectRadius)
+                : Viewer.Camera.InFov(Primitive.MSTSLODCenter, Primitive.ObjectRadius);
+#else
+            bool inFov = Viewer.Camera.InFov(Primitive.MSTSLODCenter, Primitive.ObjectRadius);
+#endif
+            if (!inFov) return;
 
             // Scan LODs in forward order, and find first LOD in-range
             // lodIndex marks first in-range LOD
@@ -118,6 +139,18 @@ namespace Orts.Viewer3D
                 // Add all LODs from the smallest in-view CutOffRadius to the last
                 lastIndex = Primitive.TrProfile.LODs.Count - 1;
             }
+
+#if ANDROID
+            // Limit maximum LOD levels rendered (profile-configurable)
+            // Low-End=1, Medium=2, High=3, Ultra=all
+            if (AndroidMaxTrackLODs < int.MaxValue)
+            {
+                int maxAllowedIndex = lodIndex + AndroidMaxTrackLODs - 1;
+                if (lastIndex > maxAllowedIndex)
+                    lastIndex = maxAllowedIndex;
+            }
+#endif
+
             while (lodIndex <= lastIndex)
             {
                 lod = (LOD)Primitive.TrProfile.LODs[lodIndex];

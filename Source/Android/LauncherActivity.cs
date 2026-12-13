@@ -188,6 +188,10 @@ public class LauncherActivity : Activity
     private bool _simplifyShaderVariants = false;
     private int _maxDynamicLights = 4;
     
+    // Track optimization parameters
+    private int _maxTrackLODs = 0; // 0 = unlimited
+    private bool _tightTrackCulling = true;
+    
     private string _graphicsProfile = "Medium";
     private bool _applyingProfile = false;
     private TextView? _profileBadge;
@@ -379,6 +383,10 @@ public class LauncherActivity : Activity
         _simplifyShaderVariants = p.GetBoolean("simplifyShaderVariants", false);
         _maxDynamicLights = p.GetInt("maxDynamicLights", 4);
         
+        // Track optimization parameters
+        _maxTrackLODs = p.GetInt("maxTrackLODs", 0); // 0 = unlimited
+        _tightTrackCulling = p.GetBoolean("tightTrackCulling", true);
+        
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
@@ -466,6 +474,10 @@ public class LauncherActivity : Activity
         e.PutBoolean("disableWaterReflections", _disableWaterReflections);
         e.PutBoolean("simplifyShaderVariants", _simplifyShaderVariants);
         e.PutInt("maxDynamicLights", _maxDynamicLights);
+        
+        // Track optimization parameters
+        e.PutInt("maxTrackLODs", _maxTrackLODs);
+        e.PutBoolean("tightTrackCulling", _tightTrackCulling);
         
         e.PutString("graphicsProfile", _graphicsProfile);
         e.PutInt("timeIdx", _timeIdx);
@@ -1192,7 +1204,8 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
         void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
-            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int drawCalls, bool simpleWater, bool simpleShader, int maxLights)
+            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int drawCalls, bool simpleWater, bool simpleShader, int maxLights,
+            int maxTrackLods, bool tightTrackCull)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -1225,6 +1238,10 @@ public class LauncherActivity : Activity
             _disableWaterReflections = simpleWater;
             _simplifyShaderVariants = simpleShader;
             _maxDynamicLights = maxLights;
+            
+            // Track optimization parameters
+            _maxTrackLODs = maxTrackLods;
+            _tightTrackCulling = tightTrackCull;
 
             resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
             fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
@@ -1257,23 +1274,23 @@ public class LauncherActivity : Activity
 
         // Ultra: No optimizations - maximum quality, desktop-like
         btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, 
-            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false);
+            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false, 0, true);
 
         // High: Subtle optimizations - barely visible
         // 0.9 render scale + FSR RCAS only, 8x aniso, slight mip bias, 4500m distance, shadows on but fewer maps
         btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 4500, 100, -10, 0, 2048, 1024, 0.9f,
-            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false);
+            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false, 3, true);
 
         // Medium: Balanced - some visible optimizations
         // 0.75 render scale + FSR 1.0 Full, 2x aniso, moderate LOD bias, 2000m distance, train culling on
         btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f,
-            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false);
+            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false, 2, true);
 
         // Low-End: Aggressive - maximum performance
         // 0.5 render scale + FSR 1.0 Full, 1x aniso (linear), heavy mip bias, 500m distance, 
         // no shadows, train culling aggressive, particle limits, reduced texture budget
         btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f,
-            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true);
+            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true, 1, true);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");

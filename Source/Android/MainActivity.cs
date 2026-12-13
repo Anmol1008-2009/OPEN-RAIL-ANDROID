@@ -128,6 +128,10 @@ public class MainActivity : AndroidGameActivity
                 bool disableWaterReflections = Intent?.GetBooleanExtra("disableWaterReflections", false) ?? false;
                 bool simplifyShaderVariants = Intent?.GetBooleanExtra("simplifyShaderVariants", false) ?? false;
                 int maxDynamicLights = Intent?.GetIntExtra("maxDynamicLights", 4) ?? 4;
+                
+                // Track optimization parameters
+                int maxTrackLODs = Intent?.GetIntExtra("maxTrackLODs", 0) ?? 0; // 0 = unlimited
+                bool tightTrackCulling = Intent?.GetBooleanExtra("tightTrackCulling", true) ?? true;
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
@@ -157,6 +161,10 @@ public class MainActivity : AndroidGameActivity
                 WaterPrimitive.AndroidDisableReflections = disableWaterReflections;
                 SceneryMaterial.AndroidSimplifyVariants = simplifyShaderVariants;
                 LightManager.AndroidMaxDynamicLights = Math.Clamp(maxDynamicLights, 1, 8);
+
+                // Apply track optimization parameters
+                DynamicTrackViewer.AndroidMaxTrackLODs = maxTrackLODs > 0 ? maxTrackLODs : int.MaxValue;
+                DynamicTrackViewer.AndroidTightTrackCulling = tightTrackCulling;
 
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);
