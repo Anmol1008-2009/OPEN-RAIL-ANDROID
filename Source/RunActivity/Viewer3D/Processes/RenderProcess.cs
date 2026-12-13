@@ -413,6 +413,7 @@ namespace Orts.Viewer3D.Processes
             Profiler.Stop();
 
 #if ANDROID
+            AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: false);
             Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
             var hook = AndroidFrameHook;
             if (hook != null && _androidDrawStartTicks != 0)

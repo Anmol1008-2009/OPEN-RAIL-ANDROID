@@ -847,6 +847,9 @@ namespace Orts.Viewer3D
 #if DEBUG_RENDER_STATE
             DebugRenderState(graphicsDevice, ShadowMapMaterial.ToString());
 #endif
+#if ANDROID
+            AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: true);
+#endif
             graphicsDevice.SetRenderTarget(null);
 
             // Blur the shadow map.
@@ -897,6 +900,9 @@ namespace Orts.Viewer3D
 
             if (RenderSurfaceMaterial != null)
             {
+#if ANDROID
+                AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: false);
+#endif
                 if (useFsr)
                 {
                     ResolveFsr(graphicsDevice);

@@ -1,0 +1,72 @@
+#if ANDROID
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Orts.Viewer3D
+{
+    /// <summary>
+    /// Native OpenGL ES 3.0 framebuffer invalidation for Mali TBDR GPUs.
+    /// Discards depth/stencil tile memory before FBO switches or eglSwapBuffers so the driver
+    /// does not flush unused depth/stencil buffers back to DRAM.
+    /// </summary>
+    internal static class AndroidGlHelpers
+    {
+        const int GL_DRAW_FRAMEBUFFER = 0x8CA9;
+        const int GL_DRAW_FRAMEBUFFER_BINDING = 0x8CA6;
+        const int GL_DEPTH = 0x1801;
+        const int GL_STENCIL = 0x1802;
+        const int GL_DEPTH_ATTACHMENT = 0x8D00;
+        const int GL_STENCIL_ATTACHMENT = 0x8D01;
+
+        static readonly int[] DefaultDepthStencil = { GL_DEPTH, GL_STENCIL };
+        static readonly int[] DefaultDepthOnly = { GL_DEPTH };
+        static readonly int[] FboDepthStencil = { GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT };
+        static readonly int[] FboDepthOnly = { GL_DEPTH_ATTACHMENT };
+
+        static bool _disabled;
+        static bool _loggedFboZero;
+        static bool _loggedOffscreen;
+
+        [DllImport("libGLESv3.so", EntryPoint = "glGetIntegerv")]
+        static extern void glGetIntegerv(int pname, out int data);
+
+        [DllImport("libGLESv3.so", EntryPoint = "glInvalidateFramebuffer")]
+        static extern void glInvalidateFramebuffer(int target, int numAttachments, int[] attachments);
+
+        [DllImport("libGLESv3.so", EntryPoint = "glGetError")]
+        static extern int glGetError();
+
+        public static void InvalidateCurrentDepthStencil(bool depthOnly = false)
+        {
+            if (_disabled) return;
+            try
+            {
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, out int fbo);
+                int[] attachments = fbo == 0
+                    ? (depthOnly ? DefaultDepthOnly : DefaultDepthStencil)
+                    : (depthOnly ? FboDepthOnly : FboDepthStencil);
+
+                bool shouldLog = (fbo == 0 && !_loggedFboZero) || (fbo != 0 && !_loggedOffscreen);
+                if (shouldLog)
+                    while (glGetError() != 0) { }
+
+                glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, attachments.Length, attachments);
+
+                if (shouldLog)
+                {
+                    int err = glGetError();
+                    if (fbo == 0) _loggedFboZero = true;
+                    else _loggedOffscreen = true;
+                    Trace.TraceInformation("Android GLES3 glInvalidateFramebuffer(fbo={0}, depthOnly={1}) err=0x{2:X}", fbo, depthOnly, err);
+                }
+            }
+            catch (Exception ex)
+            {
+                _disabled = true;
+                Trace.TraceWarning("Android glInvalidateFramebuffer disabled: {0}", ex.Message);
+            }
+        }
+    }
+}
+#endif
