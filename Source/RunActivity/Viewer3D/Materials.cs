@@ -1443,6 +1443,9 @@ namespace Orts.Viewer3D
         RollingStock.CabViewControlRenderer ScreenRenderer;
         public readonly int HierarchyIndex;
 
+        // Align to 16 for Mali AFBC
+        static int Align16(int v) => (v + 15) & ~15;
+
         public ScreenMaterial(Viewer viewer, string key, int hierarchyIndex)
             : base(viewer, key, SceneryMaterialOptions.ShaderFullBright, 0)
         {
@@ -1467,13 +1470,13 @@ namespace Orts.Viewer3D
             int targetWidth, targetHeight;
             if (ScreenRenderer.Control.Width > ScreenRenderer.Control.Height)
             {
-                targetWidth = Math.Min((int)ScreenRenderer.Control.Width, MaxScreenDimension);
-                targetHeight = Math.Max(1, (int)(targetWidth / aspectRatio));
+                targetWidth = Align16(Math.Min((int)ScreenRenderer.Control.Width, MaxScreenDimension));
+                targetHeight = Align16(Math.Max(1, (int)(targetWidth / aspectRatio)));
             }
             else
             {
-                targetHeight = Math.Min((int)ScreenRenderer.Control.Height, MaxScreenDimension);
-                targetWidth = Math.Max(1, (int)(targetHeight * aspectRatio));
+                targetHeight = Align16(Math.Min((int)ScreenRenderer.Control.Height, MaxScreenDimension));
+                targetWidth = Align16(Math.Max(1, (int)(targetHeight * aspectRatio)));
             }
             Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
                 targetWidth, targetHeight, false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));

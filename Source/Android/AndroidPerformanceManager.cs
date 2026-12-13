@@ -19,6 +19,7 @@ public sealed class AndroidPerformanceManager : IDisposable
 {
     private const string LogTag = "OpenRailsPerf";
     private const long TargetFrameNs60 = 16_666_667L;
+    private const long TargetFrameNs30 = 33_333_333L;
 
     private readonly PowerManager? _powerManager;
     private readonly PerformanceHintManager? _perfHintManager;
@@ -27,12 +28,21 @@ public sealed class AndroidPerformanceManager : IDisposable
     private readonly float _baseRenderScale;
     private long _lastThermalCheckTick;
 
+    // DRS (Dynamic Resolution Scaling) - frame-time based
+    private int _consecutiveFastFrames = 0;
+    private int _consecutiveSlowFrames = 0;
+    private const int FastFrameThreshold = 2;   // frames under target before scaling up
+    private const int SlowFrameThreshold = 1;   // frames over target before scaling down
+    private const float ScaleStep = 0.05f;      // 5% per adjustment
+    private const float MinRenderScale = 0.4f;
+    private const float MaxRenderScale = 1.0f;
+
     public float LatestFps { get; private set; }
     public float LatestFrameMs { get; private set; }
 
     public AndroidPerformanceManager(Context context, float baseRenderScale = 0.75f)
     {
-        _baseRenderScale = Math.Clamp(baseRenderScale, 0.4f, 1.0f);
+        _baseRenderScale = Math.Clamp(baseRenderScale, MinRenderScale, MaxRenderScale);
         _powerManager = context.GetSystemService(Context.PowerService) as PowerManager;
         if (OperatingSystem.IsAndroidVersionAtLeast(31))
         {
@@ -80,20 +90,70 @@ public sealed class AndroidPerformanceManager : IDisposable
         LatestFps = smoothedFps;
         LatestFrameMs = smoothedFrameMs;
 
-        // ADPF dynamic thermal render scaling (when FSR keeps native backbuffer decoupled from RenderSurface)
+        // === DRS: Frame-time based dynamic resolution scaling ===
+        if (Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
+        {
+            float currentScale = Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale;
+            long targetNs = TargetFrameNs60; // 60 FPS target
+
+            if (frameDurationNs > targetNs)
+            {
+                // Frame too slow - scale down
+                _consecutiveSlowFrames++;
+                _consecutiveFastFrames = 0;
+                if (_consecutiveSlowFrames >= SlowFrameThreshold)
+                {
+                    float newScale = Math.Max(MinRenderScale, currentScale - ScaleStep);
+                    if (Math.Abs(newScale - currentScale) > 0.01f)
+                    {
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = newScale;
+                        Log.Info(LogTag, $"DRS down: {currentScale:P0} -> {newScale:P0} (frame {frameDurationNs/1e6:F1}ms > {targetNs/1e6:F1}ms)");
+                    }
+                    _consecutiveSlowFrames = 0;
+                }
+            }
+            else if (frameDurationNs < targetNs * 0.85f)
+            {
+                // Frame fast with headroom - scale up
+                _consecutiveFastFrames++;
+                _consecutiveSlowFrames = 0;
+                if (_consecutiveFastFrames >= FastFrameThreshold)
+                {
+                    float newScale = Math.Min(MaxRenderScale, currentScale + ScaleStep);
+                    if (Math.Abs(newScale - currentScale) > 0.01f)
+                    {
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = newScale;
+                        Log.Info(LogTag, $"DRS up: {currentScale:P0} -> {newScale:P0} (frame {frameDurationNs/1e6:F1}ms < {targetNs*0.85/1e6:F1}ms)");
+                    }
+                    _consecutiveFastFrames = 0;
+                }
+            }
+            else
+            {
+                _consecutiveFastFrames = 0;
+                _consecutiveSlowFrames = 0;
+            }
+
+        // === Thermal scaling (overrides DRS if more aggressive) ===
         long nowTicks = global::System.Environment.TickCount64;
         if (nowTicks - _lastThermalCheckTick >= 2000 && OperatingSystem.IsAndroidVersionAtLeast(29) && _powerManager != null && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
         {
             _lastThermalCheckTick = nowTicks;
             try
             {
-                float target = _powerManager.CurrentThermalStatus switch
+                float thermalTarget = _powerManager.CurrentThermalStatus switch
                 {
                     ThermalStatus.Moderate => Math.Min(_baseRenderScale, 0.65f),
                     ThermalStatus.Severe or ThermalStatus.Critical or ThermalStatus.Emergency => Math.Min(_baseRenderScale, 0.50f),
                     _ => _baseRenderScale
                 };
-                Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = target;
+                // Take the more aggressive (lower) of thermal vs DRS
+                float currentScale = Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale;
+                if (thermalTarget < currentScale)
+                {
+                    Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = thermalTarget;
+                    Log.Info(LogTag, $"Thermal override: {currentScale:P0} -> {thermalTarget:P0}");
+                }
             }
             catch { }
         }

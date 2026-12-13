@@ -192,6 +192,43 @@ namespace Orts.Viewer3D
 
             #endregion
         }
+    // Object pools to reduce allocations on hot paths
+    static readonly Queue<RenderItemCollection> RenderItemCollectionPool = new Queue<RenderItemCollection>();
+    static readonly Queue<RenderItem> RenderItemPool = new Queue<RenderItem>();
+
+    public static RenderItemCollection GetPooledCollection()
+    {
+        lock (RenderItemCollectionPool)
+        {
+            return RenderItemCollectionPool.Count > 0 ? RenderItemCollectionPool.Dequeue() : new RenderItemCollection();
+        }
+    }
+
+    public static void ReturnPooledCollection(RenderItemCollection c)
+    {
+        c.Clear();
+        lock (RenderItemCollectionPool)
+        {
+            if (RenderItemCollectionPool.Count < 128)
+                RenderItemCollectionPool.Enqueue(c);
+        }
+    }
+
+    public static RenderItem GetPooledRenderItem()
+    {
+        lock (RenderItemPool)
+        {
+            return RenderItemPool.Count > 0 ? RenderItemPool.Dequeue() : new RenderItem();
+        }
+    }
+
+    public static void ReturnPooledRenderItem(RenderItem ri)
+    {
+        lock (RenderItemPool)
+        {
+            if (RenderItemPool.Count < 1024)
+                RenderItemPool.Enqueue(ri);
+        }
     }
 
 	public class RenderItemCollection : IList<RenderItem>, IEnumerator<RenderItem>
@@ -431,7 +468,7 @@ namespace Orts.Viewer3D
             {
                 if (ShadowMap == null)
                 {
-                    var shadowMapSize = Game.Settings.ShadowMapResolution;
+                    var shadowMapSize = Align16(Game.Settings.ShadowMapResolution);
                     ShadowMap = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     ShadowMapRenderTarget = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
@@ -463,6 +500,9 @@ namespace Orts.Viewer3D
             ScreenChanged();
         }
 
+// Align dimension to 16 for Mali AFBC (16x16 tile boundaries)
+        static int Align16(int v) => (v + 15) & ~15;
+
         static void GetDesiredRenderSurfaceSize(GraphicsDevice gd, out int width, out int height)
         {
             int backW = gd.PresentationParameters.BackBufferWidth;
@@ -470,13 +510,13 @@ namespace Orts.Viewer3D
             if (Processes.RenderProcess.AndroidUpscaleMode > 0)
             {
                 float scale = MathHelper.Clamp(Processes.RenderProcess.AndroidRenderScale, 0.4f, 1.0f);
-                width = Math.Max(640, (int)Math.Round(backW * scale));
-                height = Math.Max(360, (int)Math.Round(backH * scale));
+                width = Align16(Math.Max(640, (int)Math.Round(backW * scale)));
+                height = Align16(Math.Max(360, (int)Math.Round(backH * scale)));
             }
             else
             {
-                width = backW;
-                height = backH;
+                width = Align16(backW);
+                height = Align16(backH);
             }
         }
 
@@ -493,7 +533,7 @@ namespace Orts.Viewer3D
                 false,
                 gd.PresentationParameters.BackBufferFormat,
                 gd.PresentationParameters.DepthStencilFormat,
-                gd.PresentationParameters.MultiSampleCount,
+                0, // Force MSAA=0 on render surface (Mali AFBC hates MSAA)
                 RenderTargetUsage.PreserveContents
             );
 
@@ -503,8 +543,8 @@ namespace Orts.Viewer3D
             {
                 FsrIntermediateSurface = new RenderTarget2D(
                     gd,
-                    gd.PresentationParameters.BackBufferWidth,
-                    gd.PresentationParameters.BackBufferHeight,
+                    Align16(gd.PresentationParameters.BackBufferWidth),
+                    Align16(gd.PresentationParameters.BackBufferHeight),
                     false,
                     gd.PresentationParameters.BackBufferFormat,
                     DepthFormat.None,
@@ -529,10 +569,17 @@ namespace Orts.Viewer3D
                 }
             }
             
-            // Clear out (reset) all of the RenderItem lists.
+            // Clear out (reset) all of the RenderItem lists and return to pool.
             for (var i = 0; i < RenderItems.Length; i++)
+            {
                 foreach (var mat in RenderItems[i].Keys)
-                    RenderItems[i][mat].Clear();
+                {
+                    var coll = RenderItems[i][mat];
+                    coll.Clear();
+                    ReturnPooledCollection(coll);
+                }
+                RenderItems[i].Clear();
+            }
 
             // Clear out (reset) all of the shadow mapping RenderItem lists.
             if (Game.Settings.DynamicShadows)
@@ -684,10 +731,16 @@ namespace Orts.Viewer3D
 
                 if (!sequence.TryGetValue(sortingMaterial, out items))
                 {
-                    items = new RenderItemCollection();
+                    items = GetPooledCollection();
                     sequence.Add(sortingMaterial, items);
                 }
-                items.Add(new RenderItem(material, primitive, ref xnaMatrix, flags, itemData));
+                var ri = GetPooledRenderItem();
+                ri.Material = material;
+                ri.RenderPrimitive = primitive;
+                ri.XNAMatrix = xnaMatrix;
+                ri.Flags = flags;
+                ri.ItemData = itemData;
+                items.Add(ri);
             }
             if (((flags & ShapeFlags.AutoZBias) != 0) && (primitive.ZBias == 0))
                 primitive.ZBias = 1;
@@ -696,12 +749,19 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         void AddShadowPrimitive(int shadowMapIndex, Material material, RenderPrimitive primitive, ref Matrix xnaMatrix, ShapeFlags flags)
         {
+            var ri = GetPooledRenderItem();
+            ri.Material = material;
+            ri.RenderPrimitive = primitive;
+            ri.XNAMatrix = xnaMatrix;
+            ri.Flags = flags;
+            ri.ItemData = null;
+
             if (material is SceneryMaterial)
-                RenderShadowSceneryItems[shadowMapIndex].Add(new RenderItem(material, primitive, ref xnaMatrix, flags));
+                RenderShadowSceneryItems[shadowMapIndex].Add(ri);
             else if (material is ForestMaterial)
-                RenderShadowForestItems[shadowMapIndex].Add(new RenderItem(material, primitive, ref xnaMatrix, flags));
+                RenderShadowForestItems[shadowMapIndex].Add(ri);
             else if (material is TerrainMaterial)
-                RenderShadowTerrainItems[shadowMapIndex].Add(new RenderItem(material, primitive, ref xnaMatrix, flags));
+                RenderShadowTerrainItems[shadowMapIndex].Add(ri);
             else
                 Debug.Fail("Only scenery, forest and terrain materials allowed in shadow map.");
         }
