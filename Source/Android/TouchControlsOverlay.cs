@@ -49,8 +49,6 @@ public sealed class TouchControlsOverlay : FrameLayout
     private readonly TextView? _driverPill;
     private readonly TextView? _sysHeaderMeta;
     private readonly TextView? _thrBarLabel;
-    private readonly View? _thrBarFill;
-    private readonly FrameLayout? _thrBarTrack;
     private readonly TextView? _revStateBadge;
     private readonly Button? _revFwdBtn;
     private readonly Button? _revRevBtn;
@@ -277,42 +275,35 @@ public sealed class TouchControlsOverlay : FrameLayout
         _revRevBtn = AddHoldButton(context, revRow, "R", UserCommand.ControlBackwards, "#1E293B", 30, 26);
         leftDesk.AddView(revRow);
 
-        // Glowing live throttle bar (like the amber 50% bar in Control Center)
-        _thrBarTrack = new FrameLayout(context);
+        // Digital Throttle / Dynamic Brake Readout Badge (not a slider)
+        var thrReadoutBox = new FrameLayout(context);
         var trackBg = new GradientDrawable();
-        trackBg.SetColor(Color.Argb(160, 12, 16, 28));
-        trackBg.SetCornerRadius(Dp(7));
-        trackBg.SetStroke(Dp(1), Color.Argb(55, 245, 158, 11));
-        _thrBarTrack.Background = trackBg;
+        trackBg.SetColor(Color.Argb(170, 12, 16, 28));
+        trackBg.SetCornerRadius(Dp(8));
+        trackBg.SetStroke(Dp(1), Color.Argb(75, 245, 158, 11));
+        thrReadoutBox.Background = trackBg;
         int barW = Dp((int)Math.Round(86 * _uiScale));
-        int barH = Dp((int)Math.Round(20 * _uiScale));
+        int barH = Dp((int)Math.Round(22 * _uiScale));
         var barLp = new LinearLayout.LayoutParams(barW, barH);
         barLp.SetMargins(Dp(2), Dp(3), Dp(2), Dp(3));
-        _thrBarTrack.LayoutParameters = barLp;
-
-        _thrBarFill = new View(context);
-        var fillBg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.Argb(210, 245, 158, 11).ToArgb(), Color.Argb(220, 251, 191, 36).ToArgb() });
-        fillBg.SetCornerRadius(Dp(6));
-        _thrBarFill.Background = fillBg;
-        _thrBarFill.LayoutParameters = new LayoutParams(0, ViewGroup.LayoutParams.MatchParent, GravityFlags.Left);
-        _thrBarTrack.AddView(_thrBarFill);
+        thrReadoutBox.LayoutParameters = barLp;
 
         _thrBarLabel = new TextView(context)
         {
             Text = "IDLE",
-            TextSize = 9.5f * _uiScale,
+            TextSize = 10f * _uiScale,
             Gravity = GravityFlags.Center
         };
         _thrBarLabel.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _thrBarLabel.SetTextColor(Color.White);
+        _thrBarLabel.SetTextColor(Color.ParseColor("#FBBF24"));
         _thrBarLabel.LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
-        _thrBarTrack.AddView(_thrBarLabel);
-        leftDesk.AddView(_thrBarTrack);
+        thrReadoutBox.AddView(_thrBarLabel);
+        leftDesk.AddView(thrReadoutBox);
 
         var thrCol = CreateCol(context);
-        AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52);
+        AddStepRepeatButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52, 500);
         AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 86, 24);
-        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48);
+        AddStepRepeatButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48, 500);
         leftDesk.AddView(thrCol);
 
         var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
@@ -494,25 +485,13 @@ public sealed class TouchControlsOverlay : FrameLayout
 
                             bool isDyn = dyn > 0.5f;
                             float pct = isDyn ? dyn : thr;
-                            if (_thrBarTrack != null && _thrBarFill != null && _thrBarLabel != null &&
+                            if (_thrBarLabel != null &&
                                 (Math.Abs(pct - _lastPowerVal) >= 0.5f || isDyn != _lastPowerIsDyn))
                             {
                                 _lastPowerVal = pct;
                                 _lastPowerIsDyn = isDyn;
-                                int trackW = _thrBarTrack.Width > 0 ? _thrBarTrack.Width : Dp((int)Math.Round(86 * _uiScale));
-                                int fillW = (int)Math.Round(trackW * (Math.Clamp(pct, 0f, 100f) / 100f));
-                                if (_thrBarFill.LayoutParameters is ViewGroup.LayoutParams flp)
-                                {
-                                    flp.Width = fillW;
-                                    _thrBarFill.LayoutParameters = flp;
-                                }
-                                var fBg = new GradientDrawable(GradientDrawable.Orientation.LeftRight,
-                                    isDyn
-                                        ? new[] { Color.Argb(215, 14, 165, 233).ToArgb(), Color.Argb(230, 56, 189, 248).ToArgb() }
-                                        : new[] { Color.Argb(215, 245, 158, 11).ToArgb(), Color.Argb(230, 251, 191, 36).ToArgb() });
-                                fBg.SetCornerRadius(Dp(6));
-                                _thrBarFill.Background = fBg;
                                 _thrBarLabel.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
+                                _thrBarLabel.SetTextColor(Color.ParseColor(pct < 0.5f ? "#94A3B8" : (isDyn ? "#38BDF8" : "#FBBF24")));
                             }
 
                             int dir = (int)loco.Direction;
@@ -849,6 +828,48 @@ public sealed class TouchControlsOverlay : FrameLayout
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
             {
                 UserInput.SetTouchCommand(command, false);
+                btn.Alpha = 1.0f;
+            }
+            e.Handled = true;
+        };
+
+        parent.AddView(btn);
+        return btn;
+    }
+
+    private Button AddStepRepeatButton(Context ctx, LinearLayout parent, string label, UserCommand command, string hexColor, int widthDp, int heightDp, int intervalMs)
+    {
+        var btn = CreateGlassButton(ctx, label, hexColor, widthDp, heightDp);
+        var repeatHandler = Looper.MainLooper != null ? new Handler(Looper.MainLooper) : null;
+        bool holding = false;
+        Action? tickAction = null;
+        tickAction = () =>
+        {
+            if (!holding || !IsAttachedToWindow) return;
+            UserInput.PulseTouchCommand(command);
+            try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
+            repeatHandler?.PostDelayed(() => tickAction?.Invoke(), intervalMs);
+        };
+
+        btn.Touch += (_, e) =>
+        {
+            var action = e.Event?.ActionMasked;
+            if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
+            {
+                if (!holding)
+                {
+                    holding = true;
+                    UserInput.PulseTouchCommand(command);
+                    try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
+                    btn.Alpha = 0.6f;
+                    repeatHandler?.RemoveCallbacksAndMessages(null);
+                    repeatHandler?.PostDelayed(() => tickAction?.Invoke(), intervalMs);
+                }
+            }
+            else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
+            {
+                holding = false;
+                repeatHandler?.RemoveCallbacksAndMessages(null);
                 btn.Alpha = 1.0f;
             }
             e.Handled = true;
