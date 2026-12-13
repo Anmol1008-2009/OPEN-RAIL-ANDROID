@@ -1104,8 +1104,18 @@ namespace Orts.Viewer3D
 #if ANDROID
             // Use compressed vertex format techniques on Android
             bool useCompressed = true;
+            
+            // Determine specialized technique based on graphics profile
+            bool useShadows = Viewer.Settings.DynamicShadows && Viewer.Settings.ShadowMapCount > 0;
+            bool useFog = Viewer.Settings.FogDistance > 0;
+            bool useHeadlights = true; // Headlights always available
+            bool useOptimized = !Viewer.Settings.DynamicShadows || Viewer.Settings.ShadowMapCount == 0; // Use optimized when no shadows
 #else
             bool useCompressed = false;
+            bool useShadows = false;
+            bool useFog = false;
+            bool useHeadlights = false;
+            bool useOptimized = false;
 #endif
             
             switch (Options & SceneryMaterialOptions.ShaderMask)
@@ -1113,7 +1123,16 @@ namespace Orts.Viewer3D
                 case SceneryMaterialOptions.ShaderImage:
 #if ANDROID
                     if (useCompressed)
-                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageCompressedLevel9_1" : "ImageCompressedLevel9_3"];
+                    {
+                        if (useOptimized)
+                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageOptimizedCompressed9_1" : "ImageOptimizedCompressed9_3"];
+                        else if (useShadows && !useFog)
+                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageShadowOnlyCompressed9_1" : "ImageShadowOnlyCompressed9_3"];
+                        else if (useFog && !useShadows)
+                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageFogOnlyCompressed9_1" : "ImageFogOnlyCompressed9_3"];
+                        else
+                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageCompressedLevel9_1" : "ImageCompressedLevel9_3"];
+                    }
                     else
 #endif
                         shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];

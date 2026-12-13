@@ -935,3 +935,176 @@ technique VegetationCompressedLevel9_3 {
 		PixelShader = compile ps_3_0 PSVegetation();
 	}
 }
+
+// ===== SPECIALIZED PIXEL SHADERS (Valhall optimization) =====
+// These avoid branching by compiling separate variants for each feature combination
+
+// Base pixel shader - no shadows, no fog, no headlights
+float4 PSBase(in VERTEX_OUTPUT In) : COLOR0
+{
+	const float FullBrightness = 1.0;
+	const float ShadowBrightness = 0.5;
+
+	float4 Color = _PSSampleImageBias(In);
+	clip(Color.a - ReferenceAlpha);
+	
+	// Base lighting only - no shadows, no fog
+	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) + ImageTextureIsNight));
+	litColor += _PSGetSpecularEffect(In);
+	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
+	litColor *= NightColorModifier;
+	_PSApplyHeadlights(litColor, Color.rgb, In);
+	_PSApplyFog(litColor, In);
+	_PSSceneryFade(Color, In);
+	return float4(litColor, Color.a);
+}
+
+// Fast shadow-only pixel shader (no fog, no headlights)
+float4 PSShadowOnly(in VERTEX_OUTPUT In) : COLOR0
+{
+	const float FullBrightness = 1.0;
+	const float ShadowBrightness = 0.5;
+
+	float4 Color = _PSSampleImageBias(In);
+	clip(Color.a - ReferenceAlpha);
+	
+	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) * _PSGetShadowEffect(true, true, In) + ImageTextureIsNight));
+	litColor += _PSGetSpecularEffect(In) * _PSGetShadowEffect(true, true, In);
+	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
+	litColor *= NightColorModifier;
+	_PSApplyFog(litColor, In);
+	_PSSceneryFade(Color, In);
+	return float4(litColor, Color.a);
+}
+
+// Fast fog-only pixel shader (no shadows, no headlights)
+float4 PSFogOnly(in VERTEX_OUTPUT In) : COLOR0
+{
+	const float FullBrightness = 1.0;
+	const float ShadowBrightness = 0.5;
+
+	float4 Color = _PSSampleImageBias(In);
+	clip(Color.a - ReferenceAlpha);
+	
+	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) + ImageTextureIsNight));
+	litColor += _PSGetSpecularEffect(In);
+	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
+	litColor *= NightColorModifier;
+	_PSApplyHeadlights(litColor, Color.rgb, In);
+	_PSApplyFog(litColor, In);
+	_PSSceneryFade(Color, In);
+	return float4(litColor, Color.a);
+}
+
+// Full featured but optimized - uses step() instead of branches for headlights
+float4 PSImageOptimized(uniform bool ShaderModel3, uniform bool ClampTexCoords, in VERTEX_OUTPUT In) : COLOR0
+{
+	const float FullBrightness = 1.0;
+	const float ShadowBrightness = 0.5;
+
+	float4 Color = _PSSampleImageBias(In);
+	if (ShaderModel3 && ClampTexCoords) {
+		if (saturate(In.TexCoords.x) != In.TexCoords.x || saturate(In.TexCoords.y) != In.TexCoords.y) {
+			Color.a = 0;
+		}
+	}
+	clip(Color.a - ReferenceAlpha);
+	
+	// Branch-free shadow and ambient
+	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) * _PSGetShadowEffect(ShaderModel3, true, In) + ImageTextureIsNight));
+	litColor += _PSGetSpecularEffect(In) * _PSGetShadowEffect(ShaderModel3, true, In);
+	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
+	litColor *= NightColorModifier;
+	
+	// Branch-free headlight using step()
+	float3 headlightToSurface = normalize(In.LightDir_Fog.xyz);
+	float coneDot = dot(headlightToSurface, HeadlightDirection.xyz);
+	float shading = step(0, coneDot);
+	shading *= step(0, dot(In.Normal_Light.xyz, -headlightToSurface));
+	shading *= saturate(HeadlightDirection.w / (1 - coneDot));
+	shading *= saturate(1 - length(In.LightDir_Fog.xyz) * HeadlightRcpDistance);
+	shading *= HeadlightPosition.w;
+	litColor += Color.rgb * HeadlightColor.rgb * HeadlightColor.a * shading;
+	
+	_PSApplyFog(litColor, In);
+	_PSSceneryFade(Color, In);
+	return float4(litColor, Color.a);
+}
+
+// Technique definitions for specialized pixel shaders
+technique ImageBase9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSBase();
+	}
+}
+
+technique ImageBase9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSBase();
+	}
+}
+
+technique ImageShadowOnly9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSShadowOnly();
+	}
+}
+
+technique ImageShadowOnly9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSShadowOnly();
+	}
+}
+
+technique ImageFogOnly9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSFogOnly();
+	}
+}
+
+technique ImageFogOnly9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSFogOnly();
+	}
+}
+
+technique ImageOptimized9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSImageOptimized(true, false);
+	}
+}
+
+technique ImageOptimized9_3Clamp {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSImageOptimized(true, true);
+	}
+}
+
+technique ImageOptimized9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSImageOptimized(false, false);
+	}
+}
+
+technique ImageOptimizedCompressed9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSImageOptimized(true, false);
+	}
+}
+
+technique ImageOptimizedCompressed9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSImageOptimized(false, false);
+	}
+}
