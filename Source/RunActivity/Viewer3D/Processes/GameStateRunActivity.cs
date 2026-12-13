@@ -1392,8 +1392,8 @@ namespace Orts.Viewer3D.Processes
 
         class LoadingPrimitive : RenderPrimitive, IDisposable
         {
-            public readonly LoadingMaterial Material;
-            readonly VertexBuffer VertexBuffer;
+            public LoadingMaterial Material;
+            VertexBuffer VertexBuffer;
 
             public LoadingPrimitive(Game game)
             {

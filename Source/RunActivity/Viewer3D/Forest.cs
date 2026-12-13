@@ -101,10 +101,11 @@ namespace Orts.Viewer3D
             if (trees.Count > 0)
             {
                 var arr = trees.ToArray();
-                GraphicsMarshal.Run(() =>
+                VertexBuffer = GraphicsMarshal.Run(() =>
                 {
-                    VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), arr.Length, BufferUsage.WriteOnly);
-                    VertexBuffer.SetData(arr);
+                    var vb = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), arr.Length, BufferUsage.WriteOnly);
+                    vb.SetData(arr);
+                    return vb;
                 });
             }
 

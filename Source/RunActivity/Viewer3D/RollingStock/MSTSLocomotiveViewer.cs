@@ -1240,10 +1240,10 @@ namespace Orts.Viewer3D.RollingStock
 
             _PrevScreenSize = DisplaySize;
 
-            GraphicsMarshal.Run(() =>
+            _LetterboxTexture = GraphicsMarshal.Run(() =>
             {
-                _LetterboxTexture = new Texture2D(viewer.GraphicsDevice, 1, 1);
-                _LetterboxTexture.SetData(new Color[] { Color.Black });
+                var lb = new Texture2D(viewer.GraphicsDevice, 1, 1);
+                lb.SetData(new Color[] { Color.Black });
 
                 // Use same shader for both front-facing and rear-facing cabs.
                 if (_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF != null)
@@ -1254,6 +1254,7 @@ namespace Orts.Viewer3D.RollingStock
                         ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light1Color),
                         ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light2Color));
                 }
+                return lb;
             });
 
             _Sprite2DCabView = (SpriteBatchMaterial)viewer.MaterialManager.Load("SpriteBatch", effect: _Shader);

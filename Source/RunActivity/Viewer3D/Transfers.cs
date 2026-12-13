@@ -128,13 +128,14 @@ namespace Orts.Viewer3D
                 }
             }
 
-            GraphicsMarshal.Run(() =>
+            (VertexBuffer, IndexBuffer) = GraphicsMarshal.Run(() =>
             {
-                VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionTexture), verticies.Length, BufferUsage.WriteOnly);
-                VertexBuffer.SetData(verticies);
+                var vb = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionTexture), verticies.Length, BufferUsage.WriteOnly);
+                vb.SetData(verticies);
 
-                IndexBuffer = new IndexBuffer(viewer.GraphicsDevice, typeof(short), indicies.Length, BufferUsage.WriteOnly);
-                IndexBuffer.SetData(indicies);
+                var ib = new IndexBuffer(viewer.GraphicsDevice, typeof(short), indicies.Length, BufferUsage.WriteOnly);
+                ib.SetData(indicies);
+                return (vb, ib);
             });
             PrimitiveCount = indicies.Length / 3;
         }

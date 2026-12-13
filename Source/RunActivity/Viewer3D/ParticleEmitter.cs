@@ -221,11 +221,12 @@ namespace Orts.Viewer3D
 
             MaxParticles = (int)(ParticleEmitterViewer.MaxParticlesPerSecond * ParticleEmitterViewer.MaxParticleDuration);
             Vertices = new ParticleVertex[MaxParticles * VerticiesPerParticle];
-            GraphicsMarshal.Run(() =>
+            (VertexDeclaration, VertexBuffer, IndexBuffer) = GraphicsMarshal.Run(() =>
             {
-                VertexDeclaration = new VertexDeclaration(ParticleVertex.VertexStride, ParticleVertex.VertexElements);
-                VertexBuffer = new DynamicVertexBuffer(graphicsDevice, VertexDeclaration, MaxParticles * VerticiesPerParticle, BufferUsage.WriteOnly);
-                IndexBuffer = InitIndexBuffer(graphicsDevice, MaxParticles * IndiciesPerParticle);
+                var vd = new VertexDeclaration(ParticleVertex.VertexStride, ParticleVertex.VertexElements);
+                var vb = new DynamicVertexBuffer(graphicsDevice, vd, MaxParticles * VerticiesPerParticle, BufferUsage.WriteOnly);
+                var ib = InitIndexBuffer(graphicsDevice, MaxParticles * IndiciesPerParticle);
+                return (vd, vb, ib);
             });
 
             EmitterData = data;
