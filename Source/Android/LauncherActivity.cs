@@ -36,20 +36,20 @@ public class LauncherActivity : Activity
     private const string PrefsName = "OpenRailsLauncherPrefs";
     private const string BackupLauncherPrefsFile = "/storage/emulated/0/OpenRails/launcher_prefs.ini";
 
-    // Apple Music dark palette
-    private const string BgRoot = "#09090C";
-    private const string BgSidebar = "#111117";
-    private const string BgCard = "#191922";
-    private const string BgTrack = "#111118";
-    private const string BgControl = "#252532";
-    private const string AccentRose = "#FA2D48";
-    private const string AccentRoseBright = "#FF375F";
-    private const string AccentBlue = "#0A84FF";
-    private const string AccentGreen = "#30D158";
-    private const string AccentAmber = "#FF9F0A";
-    private const string TextPrimary = "#F8FAFC";
-    private const string TextSecondary = "#A1A1AA";
-    private const string TextMuted = "#71717A";
+    // Light Frosted iPadOS / Apple Glass palette
+    private const string BgRoot = "#EEF4FC";
+    private const string BgSidebar = "#DCE9F8";
+    private const string BgCard = "#EBFFFFFF";
+    private const string BgTrack = "#E2E9F2";
+    private const string BgControl = "#EDF2F8";
+    private const string AccentRose = "#0A84FF";
+    private const string AccentRoseBright = "#007AFF";
+    private const string AccentBlue = "#0284C7";
+    private const string AccentGreen = "#16A34A";
+    private const string AccentAmber = "#D97706";
+    private const string TextPrimary = "#0F172A";
+    private const string TextSecondary = "#475569";
+    private const string TextMuted = "#64748B";
 
     private TextView? _storageBadge;
     private TextView? _routeCountBadge;
@@ -217,8 +217,14 @@ public class LauncherActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        Window?.SetStatusBarColor(Color.ParseColor(BgRoot));
-        Window?.SetNavigationBarColor(Color.ParseColor(BgRoot));
+        Window?.SetStatusBarColor(Color.ParseColor("#EBF4FF"));
+        Window?.SetNavigationBarColor(Color.ParseColor("#EEF4FC"));
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.InsetsController != null)
+        {
+            Window.InsetsController.SetSystemBarsAppearance(
+                (int)WindowInsetsControllerAppearance.LightStatusBars,
+                (int)WindowInsetsControllerAppearance.LightStatusBars);
+        }
         LoadPrefs();
         BuildUi();
         RefreshStorageStatus();
@@ -246,7 +252,7 @@ public class LauncherActivity : Activity
                 if (!string.IsNullOrEmpty(errLine))
                 {
                     _statusBanner.Text = "Last run error: " + errLine;
-                    _statusBanner.SetTextColor(Color.ParseColor("#FDA4AF"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
                 }
             }
         }
@@ -479,13 +485,22 @@ public class LauncherActivity : Activity
     private void BuildUi()
     {
         var root = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        root.SetBackgroundColor(Color.ParseColor(BgRoot));
+        var meshBg = new GradientDrawable(
+            GradientDrawable.Orientation.TlBr,
+            new[]
+            {
+                Color.ParseColor("#E4F1FE").ToArgb(),
+                Color.ParseColor("#F3F7FC").ToArgb(),
+                Color.ParseColor("#F4EEFF").ToArgb(),
+                Color.ParseColor("#FFF4EB").ToArgb()
+            });
+        root.Background = meshBg;
 
-        // 1. Left Frosted Apple-Music Sidebar Rail
+        // 1. Left Frosted Light iPadOS Sidebar Rail
         var rail = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        rail.SetBackgroundColor(Color.ParseColor(BgSidebar));
+        rail.SetBackgroundColor(Color.Argb(205, 245, 249, 255));
         rail.SetPadding(Dp(12), Dp(14), Dp(12), Dp(12));
-        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(188), ViewGroup.LayoutParams.MatchParent);
+        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(196), ViewGroup.LayoutParams.MatchParent);
 
         // Brand Header with glowing Apple-style icon tile
         var brandRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -500,20 +515,20 @@ public class LauncherActivity : Activity
         };
         logoTile.SetTextColor(Color.White);
         logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor(AccentRoseBright).ToArgb(), Color.ParseColor("#9F1239").ToArgb() });
+        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#38BDF8").ToArgb(), Color.ParseColor("#0284C7").ToArgb() });
         logoBg.SetCornerRadius(Dp(10));
         logoTile.Background = logoBg;
         logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)) { RightMargin = Dp(10) };
         brandRow.AddView(logoTile);
 
         var brandTextCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var brandTitle = new TextView(this) { Text = "Open Rails", TextSize = 16.5f };
-        brandTitle.SetTextColor(Color.White);
+        var brandTitle = new TextView(this) { Text = "OPEN RAILS", TextSize = 16.5f };
+        brandTitle.SetTextColor(Color.ParseColor(TextPrimary));
         brandTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         brandTextCol.AddView(brandTitle);
 
-        var brandSub = new TextView(this) { Text = "ARM64 • GLES3", TextSize = 10f };
-        brandSub.SetTextColor(Color.ParseColor("#FF6482"));
+        var brandSub = new TextView(this) { Text = "ARM64 • GLES3", TextSize = 10.5f };
+        brandSub.SetTextColor(Color.ParseColor("#0284C7"));
         brandSub.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         brandTextCol.AddView(brandSub);
         brandRow.AddView(brandTextCol);
@@ -549,7 +564,7 @@ public class LauncherActivity : Activity
         {
             LayoutParameters = new LinearLayout.LayoutParams(Dp(1), ViewGroup.LayoutParams.MatchParent)
         };
-        divider.SetBackgroundColor(Color.Argb(24, 255, 255, 255));
+        divider.SetBackgroundColor(Color.Argb(32, 15, 23, 42));
         root.AddView(divider);
 
         // 2. Right Main Stage
@@ -560,7 +575,7 @@ public class LauncherActivity : Activity
         _statusBanner = new TextView(this)
         {
             Text = "Ready — choose your route, path, and consist.",
-            TextSize = 12f
+            TextSize = 13.5f
         };
         _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
         _statusBanner.SetPadding(Dp(2), 0, 0, Dp(10));
@@ -575,12 +590,14 @@ public class LauncherActivity : Activity
         // ---------------- TAB 0: DRIVE ----------------
         var drivePanel = CreateTabPanel();
 
-        // Apple Music Hero "Featured Route" Card
+        // Light Frosted Sky Hero Card
         var heroCard = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#2E1322").ToArgb(), Color.ParseColor("#181822").ToArgb() });
+        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#E6F4FF").ToArgb(), Color.ParseColor("#F3EEFF").ToArgb() });
         heroBg.SetCornerRadius(Dp(20));
-        heroBg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
+        heroBg.SetStroke(Dp(1), Color.Argb(220, 255, 255, 255));
         heroCard.Background = heroBg;
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+            heroCard.Elevation = Dp(3);
         heroCard.SetPadding(Dp(18), Dp(16), Dp(18), Dp(16));
         heroCard.SetGravity(GravityFlags.CenterVertical);
         heroCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -591,25 +608,25 @@ public class LauncherActivity : Activity
         var heroLeft = new LinearLayout(this) { Orientation = Orientation.Vertical };
         heroLeft.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(14) };
 
-        _heroKicker = new TextView(this) { Text = "READY TO DRIVE", TextSize = 10.5f };
-        _heroKicker.SetTextColor(Color.ParseColor("#FF6482"));
+        _heroKicker = new TextView(this) { Text = "READY TO DRIVE", TextSize = 11.5f };
+        _heroKicker.SetTextColor(Color.ParseColor("#0284C7"));
         _heroKicker.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         heroLeft.AddView(_heroKicker);
 
-        _heroTitle = new TextView(this) { Text = "Select a Route", TextSize = 21f };
-        _heroTitle.SetTextColor(Color.White);
+        _heroTitle = new TextView(this) { Text = "Select a Route", TextSize = 22f };
+        _heroTitle.SetTextColor(Color.ParseColor(TextPrimary));
         _heroTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         _heroTitle.SetPadding(0, Dp(2), 0, Dp(3));
         heroLeft.AddView(_heroTitle);
 
-        _heroSubtitle = new TextView(this) { Text = "Configure consist & path below", TextSize = 12.5f };
-        _heroSubtitle.SetTextColor(Color.ParseColor("#D4D4D8"));
+        _heroSubtitle = new TextView(this) { Text = "Configure consist & path below", TextSize = 13.5f };
+        _heroSubtitle.SetTextColor(Color.ParseColor(TextSecondary));
         heroLeft.AddView(_heroSubtitle);
         heroCard.AddView(heroLeft);
 
         var heroRight = new LinearLayout(this) { Orientation = Orientation.Vertical };
         heroRight.SetGravity(GravityFlags.Right);
-        var driveBtn = CreateGradientPillButton("▶  Drive Now", AccentRoseBright, "#D91B38", 14.5f, 152, 46);
+        var driveBtn = CreateGradientPillButton("▶  Start Sim", "#38BDF8", "#0284C7", 15.5f, 158, 48);
         driveBtn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         driveBtn.Click += (_, _) => LaunchOpenRails();
         heroRight.AddView(driveBtn);
@@ -688,9 +705,9 @@ public class LauncherActivity : Activity
         _consistSearchInput.SetTextColor(Color.ParseColor(TextPrimary));
         _consistSearchInput.SetHintTextColor(Color.ParseColor(TextMuted));
         var searchBg = new GradientDrawable();
-        searchBg.SetColor(Color.ParseColor("#1D1D28"));
+        searchBg.SetColor(Color.ParseColor("#F8FAFC"));
         searchBg.SetCornerRadius(Dp(10));
-        searchBg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        searchBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
         _consistSearchInput.Background = searchBg;
         _consistSearchInput.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
         _consistSearchInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(4) };
@@ -817,7 +834,7 @@ public class LauncherActivity : Activity
 
         // Profile Card with Highlighted Segmented Bar
         var renderCard = CreateGlassCard(gfxPanel, "GRAPHICS PROFILE & PERFORMANCE");
-        _profileBadge = AddLabel(renderCard, $"Profile: {_graphicsProfile}  (adjust any control below for Custom)", "#FF6482", 12f);
+        _profileBadge = AddLabel(renderCard, $"Profile: {_graphicsProfile}  (adjust any control below for Custom)", AccentRoseBright, 14f);
 
         var profileGroup = new List<(Button Btn, string Key)>();
         var profileTrack = CreateSegmentedTrack();
@@ -1467,9 +1484,9 @@ public class LauncherActivity : Activity
         _builderNameInput.SetTextColor(Color.ParseColor(TextPrimary));
         _builderNameInput.SetHintTextColor(Color.ParseColor(TextMuted));
         var bldNameBg = new GradientDrawable();
-        bldNameBg.SetColor(Color.ParseColor("#22222E"));
+        bldNameBg.SetColor(Color.ParseColor("#F8FAFC"));
         bldNameBg.SetCornerRadius(Dp(10));
-        bldNameBg.SetStroke(Dp(1), Color.Argb(28, 255, 255, 255));
+        bldNameBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
         _builderNameInput.Background = bldNameBg;
         _builderNameInput.SetPadding(Dp(12), Dp(7), Dp(12), Dp(7));
         _builderNameInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
@@ -1520,9 +1537,9 @@ public class LauncherActivity : Activity
         _builderStockSearch.SetTextColor(Color.ParseColor(TextPrimary));
         _builderStockSearch.SetHintTextColor(Color.ParseColor(TextMuted));
         var bldSrchBg = new GradientDrawable();
-        bldSrchBg.SetColor(Color.ParseColor("#1D1D28"));
+        bldSrchBg.SetColor(Color.ParseColor("#F8FAFC"));
         bldSrchBg.SetCornerRadius(Dp(10));
-        bldSrchBg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        bldSrchBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
         _builderStockSearch.Background = bldSrchBg;
         _builderStockSearch.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
         _builderStockSearch.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
@@ -1634,13 +1651,13 @@ public class LauncherActivity : Activity
         var btn = new Button(this)
         {
             Text = label,
-            TextSize = 12.5f,
+            TextSize = 14.5f,
             Gravity = GravityFlags.Left | GravityFlags.CenterVertical
         };
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
         btn.SetAllCaps(false);
         btn.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40));
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(46));
         lp.SetMargins(0, 0, 0, Dp(5));
         btn.LayoutParameters = lp;
         btn.Click += (_, _) => SelectTab(index);
@@ -1657,12 +1674,12 @@ public class LauncherActivity : Activity
         {
             bool active = i == index;
             var bg = new GradientDrawable();
-            bg.SetColor(active ? Color.Argb(42, 250, 45, 72) : Color.Transparent);
-            bg.SetCornerRadius(Dp(11));
+            bg.SetColor(active ? Color.ParseColor("#D6E8FC") : Color.Transparent);
+            bg.SetCornerRadius(Dp(12));
             _navButtons[i].Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-                ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(55, 250, 45, 72)), bg, null)
+                ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(55, 10, 132, 255)), bg, null)
                 : bg;
-            _navButtons[i].SetTextColor(Color.ParseColor(active ? "#FF6482" : TextSecondary));
+            _navButtons[i].SetTextColor(Color.ParseColor(active ? AccentRoseBright : TextSecondary));
             _navButtons[i].SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
         }
     }
@@ -1684,8 +1701,10 @@ public class LauncherActivity : Activity
         var bg = new GradientDrawable();
         bg.SetColor(Color.ParseColor(BgCard));
         bg.SetCornerRadius(Dp(18));
-        bg.SetStroke(Dp(1), Color.Argb(24, 255, 255, 255));
+        bg.SetStroke(Dp(1), Color.ParseColor("#DCE6F2"));
         card.Background = bg;
+        if (OperatingSystem.IsAndroidVersionAtLeast(21))
+            card.Elevation = Dp(2);
 
         card.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
         card.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -1693,8 +1712,8 @@ public class LauncherActivity : Activity
             BottomMargin = Dp(12)
         };
 
-        var hdr = new TextView(this) { Text = header, TextSize = 11f };
-        hdr.SetTextColor(Color.ParseColor("#A1A1AA"));
+        var hdr = new TextView(this) { Text = header, TextSize = 13f };
+        hdr.SetTextColor(Color.ParseColor(TextSecondary));
         hdr.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         hdr.SetPadding(0, 0, 0, Dp(8));
         card.AddView(hdr);
@@ -1708,15 +1727,15 @@ public class LauncherActivity : Activity
         var track = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         var bg = new GradientDrawable();
         bg.SetColor(Color.ParseColor(BgTrack));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.Argb(18, 255, 255, 255));
+        bg.SetCornerRadius(Dp(14));
+        bg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
         track.Background = bg;
         int p = Dp(3);
         track.SetPadding(p, p, p, p);
         track.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
         {
-            TopMargin = Dp(2),
-            BottomMargin = Dp(10)
+            TopMargin = Dp(4),
+            BottomMargin = Dp(12)
         };
         return track;
     }
@@ -1726,14 +1745,16 @@ public class LauncherActivity : Activity
         var btn = new Button(this)
         {
             Text = text,
-            TextSize = 11.5f
+            TextSize = 13.5f
         };
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
         btn.SetAllCaps(false);
-        btn.SetPadding(Dp(11), Dp(4), Dp(11), Dp(4));
-        btn.SetMinHeight(Dp(30));
-        btn.SetMinWidth(Dp(48));
-        btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(30))
+        btn.SetMinWidth(0);
+        btn.SetMinHeight(0);
+        btn.SetMinimumWidth(0);
+        btn.SetMinimumHeight(0);
+        btn.SetPadding(Dp(13), Dp(5), Dp(13), Dp(5));
+        btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(36))
         {
             RightMargin = Dp(3)
         };
@@ -1745,9 +1766,9 @@ public class LauncherActivity : Activity
     {
         var bg = new GradientDrawable();
         bg.SetColor(active ? Color.ParseColor(accentHex) : Color.Transparent);
-        bg.SetCornerRadius(Dp(9));
+        bg.SetCornerRadius(Dp(10));
         btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(65, 255, 255, 255)), bg, null)
+            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(65, 10, 132, 255)), bg, null)
             : bg;
         btn.SetTextColor(Color.ParseColor(active ? "#FFFFFF" : TextSecondary));
         btn.SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
@@ -1776,38 +1797,42 @@ public class LauncherActivity : Activity
 
     private Button CreateCapsuleChip(string text, bool filled, string colorHex, int widthDp, int heightDp)
     {
+        int effH = Math.Max(heightDp, 36);
         var btn = new Button(this)
         {
             Text = text,
-            TextSize = 11.5f
+            TextSize = 13.5f
         };
-        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-        btn.SetTextColor(Color.White);
+        btn.SetTypeface(Typeface.SansSerif, filled ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+        btn.SetTextColor(Color.ParseColor(filled ? "#FFFFFF" : TextPrimary));
         btn.SetAllCaps(false);
-        btn.SetPadding(Dp(12), 0, Dp(12), 0);
-        btn.SetMinHeight(Dp(heightDp));
+        btn.SetMinWidth(0);
+        btn.SetMinHeight(0);
+        btn.SetMinimumWidth(0);
+        btn.SetMinimumHeight(0);
+        btn.SetPadding(Dp(13), 0, Dp(13), 0);
         var bg = new GradientDrawable();
         bg.SetColor(filled ? Color.ParseColor(colorHex) : Color.ParseColor(BgControl));
-        bg.SetCornerRadius(Dp(heightDp / 2));
-        bg.SetStroke(Dp(1), Color.Argb(32, 255, 255, 255));
+        bg.SetCornerRadius(Dp(effH / 2));
+        bg.SetStroke(Dp(1), filled ? Color.Argb(40, 255, 255, 255) : Color.ParseColor("#CBD5E1"));
         btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(75, 255, 255, 255)), bg, null)
+            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(75, 10, 132, 255)), bg, null)
             : bg;
         int w = widthDp > 0 ? Dp(widthDp) : ViewGroup.LayoutParams.WrapContent;
-        btn.LayoutParameters = new LinearLayout.LayoutParams(w, Dp(heightDp)) { RightMargin = Dp(6) };
+        btn.LayoutParameters = new LinearLayout.LayoutParams(w, Dp(effH)) { RightMargin = Dp(6) };
         return btn;
     }
 
     private TextView CreateSidebarPill(string text, string fgHex)
     {
-        var tv = new TextView(this) { Text = text, TextSize = 10.5f };
+        var tv = new TextView(this) { Text = text, TextSize = 11.5f };
         tv.SetTextColor(Color.ParseColor(fgHex));
         tv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-        tv.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
+        tv.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
         var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#1B1B24"));
+        bg.SetColor(Color.ParseColor("#EDF3FA"));
         bg.SetCornerRadius(Dp(10));
-        bg.SetStroke(Dp(1), Color.Argb(20, 255, 255, 255));
+        bg.SetStroke(Dp(1), Color.ParseColor("#D5E1EF"));
         tv.Background = bg;
         tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
         return tv;
@@ -1817,11 +1842,11 @@ public class LauncherActivity : Activity
     {
         var sp = new Spinner(this);
         var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#22222E"));
+        bg.SetColor(Color.ParseColor("#F8FAFC"));
         bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.Argb(28, 255, 255, 255));
+        bg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
         sp.Background = bg;
-        sp.SetPadding(Dp(10), Dp(7), Dp(10), Dp(7));
+        sp.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
         sp.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
             TopMargin = Dp(2),
@@ -1832,16 +1857,33 @@ public class LauncherActivity : Activity
 
     private Switch AddSwitch(LinearLayout parent, string label, bool initial, Action<bool> onChanged)
     {
-        var sw = new Switch(this) { Text = label, Checked = initial, TextSize = 12.5f };
+        var sw = new Switch(this) { Text = label, Checked = initial, TextSize = 15.5f };
         sw.SetTextColor(Color.ParseColor(TextPrimary));
-        sw.SetPadding(0, Dp(6), 0, Dp(6));
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-        {
-            sw.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#F8FAFC"));
-            sw.TrackTintList = new ColorStateList(
-                new[] { new[] { global::Android.Resource.Attribute.StateChecked }, Array.Empty<int>() },
-                new[] { Color.ParseColor(AccentGreen).ToArgb(), Color.ParseColor("#3F3F46").ToArgb() });
-        }
+        sw.SetPadding(0, Dp(10), 0, Dp(10));
+        sw.SwitchMinWidth = Dp(62);
+
+        var thumb = new GradientDrawable();
+        thumb.SetShape(ShapeType.Oval);
+        thumb.SetSize(Dp(26), Dp(26));
+        thumb.SetColor(Color.White);
+        thumb.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
+        sw.ThumbDrawable = thumb;
+
+        var trackOn = new GradientDrawable();
+        trackOn.SetColor(Color.ParseColor("#34C759"));
+        trackOn.SetCornerRadius(Dp(16));
+        trackOn.SetSize(Dp(60), Dp(32));
+
+        var trackOff = new GradientDrawable();
+        trackOff.SetColor(Color.ParseColor("#CBD5E1"));
+        trackOff.SetCornerRadius(Dp(16));
+        trackOff.SetSize(Dp(60), Dp(32));
+
+        var trackStates = new StateListDrawable();
+        trackStates.AddState(new[] { global::Android.Resource.Attribute.StateChecked }, trackOn);
+        trackStates.AddState(Array.Empty<int>(), trackOff);
+        sw.TrackDrawable = trackStates;
+
         sw.CheckedChange += (_, e) => onChanged(e.IsChecked);
         parent.AddView(sw);
         return sw;
@@ -1853,11 +1895,11 @@ public class LauncherActivity : Activity
         {
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1))
             {
-                TopMargin = Dp(6),
-                BottomMargin = Dp(6)
+                TopMargin = Dp(8),
+                BottomMargin = Dp(8)
             }
         };
-        line.SetBackgroundColor(Color.Argb(22, 255, 255, 255));
+        line.SetBackgroundColor(Color.ParseColor("#E2E8F0"));
         parent.AddView(line);
     }
 
@@ -1866,10 +1908,10 @@ public class LauncherActivity : Activity
         var sb = new SeekBar(this) { Max = max, Progress = progress };
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
-            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRoseBright));
-            sb.ThumbTintList = ColorStateList.ValueOf(Color.White);
+            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRose));
+            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRoseBright));
         }
-        sb.SetPadding(Dp(4), Dp(4), Dp(4), Dp(6));
+        sb.SetPadding(Dp(4), Dp(6), Dp(4), Dp(8));
         return sb;
     }
 
@@ -1882,7 +1924,7 @@ public class LauncherActivity : Activity
         {
             var v = (TextView)base.GetView(position, convertView, parent);
             v.SetTextColor(Color.ParseColor(TextPrimary));
-            v.TextSize = 13f;
+            v.TextSize = 15f;
             v.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
             return v;
         }
@@ -1890,20 +1932,21 @@ public class LauncherActivity : Activity
         public override View GetDropDownView(int position, View? convertView, ViewGroup parent)
         {
             var v = (TextView)base.GetDropDownView(position, convertView, parent);
-            v.SetBackgroundColor(Color.ParseColor("#1E1E28"));
+            v.SetBackgroundColor(Color.White);
             v.SetTextColor(Color.ParseColor(TextPrimary));
-            v.TextSize = 13f;
-            int p = (int)(12 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
+            v.TextSize = 15f;
+            int p = (int)(13 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
             v.SetPadding(p, p, p, p);
             return v;
         }
     }
 
-    private TextView AddLabel(LinearLayout parent, string text, string hexColor = TextPrimary, float size = 13f)
+    private TextView AddLabel(LinearLayout parent, string text, string hexColor = TextPrimary, float size = 15f)
     {
-        var tv = new TextView(this) { Text = text, TextSize = size };
+        float scaledSize = size < 14f ? size + 1.5f : size;
+        var tv = new TextView(this) { Text = text, TextSize = scaledSize };
         tv.SetTextColor(Color.ParseColor(hexColor));
-        tv.SetPadding(0, Dp(3), 0, Dp(3));
+        tv.SetPadding(0, Dp(4), 0, Dp(4));
         parent.AddView(tv);
         return tv;
     }
@@ -2170,9 +2213,9 @@ public class LauncherActivity : Activity
             row.SetGravity(GravityFlags.CenterVertical);
             row.SetPadding(Dp(10), Dp(6), Dp(8), Dp(6));
             var rBg = new GradientDrawable();
-            rBg.SetColor(Color.ParseColor("#20202C"));
+            rBg.SetColor(Color.ParseColor("#F8FAFC"));
             rBg.SetCornerRadius(Dp(10));
-            rBg.SetStroke(Dp(1), Color.Argb(20, 255, 255, 255));
+            rBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
             row.Background = rBg;
             row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
 
@@ -2180,9 +2223,9 @@ public class LauncherActivity : Activity
             var tv = new TextView(this)
             {
                 Text = $"#{i + 1}  {car.DisplayName}{revBadge}",
-                TextSize = 11.5f
+                TextSize = 13.5f
             };
-            tv.SetTextColor(Color.ParseColor(car.IsEngine ? "#93C5FD" : TextPrimary));
+            tv.SetTextColor(Color.ParseColor(car.IsEngine ? "#0284C7" : TextPrimary));
             tv.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
             row.AddView(tv);
 
@@ -2232,7 +2275,7 @@ public class LauncherActivity : Activity
             if (_statusBanner != null)
             {
                 _statusBanner.Text = "Select an existing consist on Listen & Drive first.";
-                _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
             }
             return;
         }
@@ -2275,7 +2318,7 @@ public class LauncherActivity : Activity
             if (_statusBanner != null)
             {
                 _statusBanner.Text = $"Could not load consist: {ex.Message}";
-                _statusBanner.SetTextColor(Color.ParseColor("#FDA4AF"));
+                _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
             }
         }
     }
@@ -2290,7 +2333,7 @@ public class LauncherActivity : Activity
             if (_statusBanner != null)
             {
                 _statusBanner.Text = "Add at least one Locomotive (.eng) before saving a playable consist.";
-                _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
             }
             return;
         }
@@ -2638,7 +2681,7 @@ public class LauncherActivity : Activity
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "Select a valid activity (.act) or switch back to Explorer mode.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
                 }
                 return;
             }
@@ -2655,7 +2698,7 @@ public class LauncherActivity : Activity
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "No timetable train selected. Pick a route with ACTIVITIES/OPENRAILS/*.timetable_or or switch mode.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
                 }
                 return;
             }
@@ -2680,7 +2723,7 @@ public class LauncherActivity : Activity
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "No saved game found yet. Tap SYS ▾ -> SAVE F2 while driving first.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
                 }
                 return;
             }
@@ -2698,7 +2741,7 @@ public class LauncherActivity : Activity
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "Select a valid content folder in Library & Files containing ROUTES, PATHS, and TRAINS/CONSISTS.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#FCD34D"));
+                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
                 }
                 SelectTab(3);
                 return;
