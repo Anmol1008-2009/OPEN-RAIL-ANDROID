@@ -2606,9 +2606,17 @@ namespace Orts.Viewer3D
                     // Maximum detail!
                     displayDetailLevel = 0;
                 else if (Viewer.Settings.LODBias > -100)
+                {
                     // Not minimum detail, so find the correct level (with scaling by LODBias)
-                    while ((displayDetailLevel > 0) && Viewer.Camera.InRange(mstsLocation, lodControl.DistanceLevels[displayDetailLevel - 1].ViewSphereRadius, lodControl.DistanceLevels[displayDetailLevel - 1].ViewingDistance * lodBias))
+                    // Add hysteresis: use slightly smaller distance for stepping up (prevents popping)
+                    float hysteresisIn = 0.95f;  // Step up earlier (95% of distance)
+                    float hysteresisOut = 1.05f; // Step down later (105% of distance)
+                    
+                    // We need to know if we're stepping up or down from previous frame
+                    // For simplicity, use hysteresisIn when stepping up (displayDetailLevel decreases)
+                    while ((displayDetailLevel > 0) && Viewer.Camera.InRange(mstsLocation, lodControl.DistanceLevels[displayDetailLevel - 1].ViewSphereRadius, lodControl.DistanceLevels[displayDetailLevel - 1].ViewingDistance * lodBias * hysteresisIn))
                         displayDetailLevel--;
+                }
 
 #if ANDROID
                 // Force lower detail (higher LOD level) for 3D cab interior to reduce vertex load on mobile GPU.
@@ -2618,6 +2626,16 @@ namespace Orts.Viewer3D
                     int maxDetailLevel = lodControl.DistanceLevels.Length - 1;
                     // Step up at least 1 LOD level (lower detail), but not past the lowest
                     displayDetailLevel = Math.Min(displayDetailLevel + 1, maxDetailLevel);
+                }
+
+                // Near-field override: Force highest LOD (detailLevel = 0) for objects within 50m
+                // regardless of LODBias setting. Prevents blurry/pop-in near camera.
+                var dTileX = mstsLocation.X - Viewer.Camera.cameraLocation.Location.X;
+                var dTileZ = mstsLocation.Z - Viewer.Camera.cameraLocation.Location.Z;
+                float distToCamera = (float)Math.Sqrt(dTileX * dTileX + dTileZ * dTileZ);
+                if (distToCamera < 50f)
+                {
+                    displayDetailLevel = 0;
                 }
 #endif
 

@@ -1316,6 +1316,14 @@ namespace Orts.Viewer3D
             if (ShaderPassesShadowMapBlocker == null) ShaderPassesShadowMapBlocker = shader.Techniques["ShadowMapBlocker"].Passes.GetEnumerator();
             ShaderPasses = mode == Mode.Forest ? ShaderPassesShadowMapForest : mode == Mode.Blocker ? ShaderPassesShadowMapBlocker : ShaderPassesShadowMap;
 
+#if ANDROID
+            // Slope-scaled depth bias for shadow maps to prevent acne
+            // Forest needs higher bias due to vertical billboards
+            float depthBias = (mode == Mode.Forest) ? 0.001f : 0.0005f;
+            float slopeBias = (mode == Mode.Forest) ? 0.005f : 0.002f;
+            shader.SetShadowBias(depthBias, slopeBias);
+#endif
+
             graphicsDevice.RasterizerState = mode == Mode.Blocker ? RasterizerState.CullClockwise : RasterizerState.CullCounterClockwise;
         }
 

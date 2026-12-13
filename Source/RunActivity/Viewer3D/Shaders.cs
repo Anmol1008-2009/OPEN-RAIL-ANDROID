@@ -448,6 +448,8 @@ namespace Orts.Viewer3D
         readonly EffectParameter sideVector;
         readonly EffectParameter imageBlurStep;
         readonly EffectParameter imageTexture;
+        readonly EffectParameter shadowDepthBias;
+        readonly EffectParameter shadowSlopeBias;
 
         public void SetData(ref Matrix v)
         {
@@ -459,6 +461,14 @@ namespace Orts.Viewer3D
         {
             worldViewProjection.SetValue(wvp);
             imageTexture.SetValue(texture);
+        }
+
+        public void SetShadowBias(float depthBias, float slopeBias)
+        {
+#if ANDROID
+            shadowDepthBias.SetValue(depthBias);
+            shadowSlopeBias.SetValue(slopeBias);
+#endif
         }
 
         public void SetBlurData(ref Matrix wvp)
@@ -479,6 +489,10 @@ namespace Orts.Viewer3D
             sideVector = Parameters["SideVector"];
             imageBlurStep = Parameters["ImageBlurStep"];
             imageTexture = Parameters["ImageTexture"];
+#if ANDROID
+            shadowDepthBias = Parameters["ShadowDepthBias"];
+            shadowSlopeBias = Parameters["ShadowSlopeBias"];
+#endif
         }
     }
 

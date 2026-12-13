@@ -165,6 +165,7 @@ public class LauncherActivity : Activity
     private float _fsrSharpness = 0.75f;
     private int _maxAnisotropy = 2;
     private float _mipBias = 0.0f;
+    private int _msaaLevel = 2; // 0=None, 1=2x, 2=4x
     private bool _modelInstancing = true;
     private bool _performanceTuner = true;
     private bool _lock60Hz = true;
@@ -360,6 +361,7 @@ public class LauncherActivity : Activity
         _fsrSharpness = p.GetFloat("fsrSharpness", 0.75f);
         _maxAnisotropy = p.GetInt("maxAnisotropy", 2);
         _mipBias = p.GetFloat("mipBias", 0.0f);
+        _msaaLevel = p.GetInt("msaaLevel", 2);
         _modelInstancing = p.GetBoolean("modelInstancing", true);
         _performanceTuner = p.GetBoolean("performanceTuner", true);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
@@ -453,6 +455,7 @@ public class LauncherActivity : Activity
         e.PutFloat("fsrSharpness", _fsrSharpness);
         e.PutInt("maxAnisotropy", _maxAnisotropy);
         e.PutFloat("mipBias", _mipBias);
+        e.PutInt("msaaLevel", _msaaLevel);
         e.PutBoolean("modelInstancing", _modelInstancing);
         e.PutBoolean("performanceTuner", _performanceTuner);
         e.PutBoolean("lock60Hz", _lock60Hz);
@@ -1205,7 +1208,8 @@ public class LauncherActivity : Activity
 
         void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
             int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int drawCalls, bool simpleWater, bool simpleShader, int maxLights,
-            int maxTrackLods, bool tightTrackCull)
+            int maxTrackLods, bool tightTrackCull,
+            int msaaLevel, int maxAnisotropy)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -1227,6 +1231,7 @@ public class LauncherActivity : Activity
             _modelInstancing = instancing;
             _performanceTuner = tuner;
             _cullTrainDetails = cullTrain;
+            _msaaLevel = msaaLevel;
             
             // New mobile GPU optimization parameters
             _shadowMapCount = shadowCount;
@@ -1274,23 +1279,23 @@ public class LauncherActivity : Activity
 
         // Ultra: No optimizations - maximum quality, desktop-like
         btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, 
-            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false, 0, true);
+            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false, 0, true, 2, 16);
 
         // High: Subtle optimizations - barely visible
         // 0.9 render scale + FSR RCAS only, 8x aniso, slight mip bias, 4500m distance, shadows on but fewer maps
         btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 4500, 100, -10, 0, 2048, 1024, 0.9f,
-            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false, 3, true);
+            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false, 3, true, 1, 8);
 
         // Medium: Balanced - some visible optimizations
         // 0.75 render scale + FSR 1.0 Full, 2x aniso, moderate LOD bias, 2000m distance, train culling on
         btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f,
-            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false, 2, true);
+            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false, 2, true, 0, 4);
 
         // Low-End: Aggressive - maximum performance
         // 0.5 render scale + FSR 1.0 Full, 1x aniso (linear), heavy mip bias, 500m distance, 
         // no shadows, train culling aggressive, particle limits, reduced texture budget
         btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f,
-            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true, 1, true);
+            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true, 1, true, 0, 2);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
@@ -2891,6 +2896,7 @@ public class LauncherActivity : Activity
         intent.PutExtra("upscaleMode", _upscaleMode);
         intent.PutExtra("fsrSharpness", _fsrSharpness);
         intent.PutExtra("maxAnisotropy", _maxAnisotropy);
+        intent.PutExtra("msaaLevel", _msaaLevel);
         intent.PutExtra("mipBias", _mipBias);
         intent.PutExtra("modelInstancing", _modelInstancing);
         intent.PutExtra("performanceTuner", _performanceTuner);

@@ -469,7 +469,12 @@ float4 _PSSampleImageBias(in VERTEX_OUTPUT In)
 float4 _PSSampleVegetationBias(in VERTEX_OUTPUT In)
 {
 	float dist = length(In.RelPosition.xyz);
+#if ANDROID
+	// Gentler curve: start bias at 50m, slower increase, lower max
+	float mipBias = clamp(max(0.0, dist - 50.0) * 0.02, 0.0, 4.0);
+#else
 	float mipBias = clamp(2.0 + (dist - 30.0) * 0.03, 2.0, 5.5);
+#endif
 	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
 }
 

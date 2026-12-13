@@ -26,6 +26,8 @@
 float4x4 WorldViewProjection;  // model -> world -> view -> projection
 float3   SideVector;
 float    ImageBlurStep;  // = 1 / shadow map texture width and height
+float    ShadowDepthBias;        // Constant depth bias
+float    ShadowSlopeBias;        // Slope-scaled depth bias
 texture  ImageTexture;
 
 sampler ImageSampler = sampler_state
@@ -97,6 +99,18 @@ VERTEX_OUTPUT VSShadowMap(in VERTEX_INPUT In)
 
 	Out.Position = mul(In.Position, WorldViewProjection);
 	Out.TexCoord_Depth.xy = In.TexCoord;
+	
+#if ANDROID
+	// Slope-scaled depth bias to prevent shadow acne
+	// slope = sqrt(1 - N.z^2) / max(abs(N.z), 0.001)
+	// where N is the normal in clip/view space
+	float3 normalView = mul(In.Normal, (float3x3)WorldViewProjection);
+	float slope = sqrt(1.0 - normalView.z * normalView.z) / max(abs(normalView.z), 0.001);
+	Out.Position.z += ShadowDepthBias + ShadowSlopeBias * slope;
+#else
+	Out.Position.z += ShadowDepthBias;
+#endif
+	
 	Out.TexCoord_Depth.z = Out.Position.z;
 
 	return Out;
@@ -118,6 +132,16 @@ VERTEX_OUTPUT VSShadowMapForest(in VERTEX_INPUT_FOREST In)
 	// Project vertex with fixed w=1 and normal=eye.
 	Out.Position = mul(In.Position, WorldViewProjection);
 	Out.TexCoord_Depth.xy = In.TexCoord;
+	
+#if ANDROID
+	// Slope-scaled depth bias for forest (billboards are vertical, so slope is high)
+	// Forest billboards face camera, so normal is roughly view direction
+	float slope = 2.0; // High slope for vertical billboards
+	Out.Position.z += ShadowDepthBias + ShadowSlopeBias * slope;
+#else
+	Out.Position.z += ShadowDepthBias;
+#endif
+	
 	Out.TexCoord_Depth.z = Out.Position.z;
 
 	return Out;

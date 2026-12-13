@@ -129,6 +129,10 @@ public class MainActivity : AndroidGameActivity
                 bool simplifyShaderVariants = Intent?.GetBooleanExtra("simplifyShaderVariants", false) ?? false;
                 int maxDynamicLights = Intent?.GetIntExtra("maxDynamicLights", 4) ?? 4;
                 
+                // Per-profile MSAA and anisotropy
+                int msaaLevel = Intent?.GetIntExtra("msaaLevel", 2) ?? 2; // 0=None, 1=2x, 2=4x
+                int maxAnisotropy = Intent?.GetIntExtra("maxAnisotropy", 2) ?? 2;
+                
                 // Track optimization parameters
                 int maxTrackLODs = Intent?.GetIntExtra("maxTrackLODs", 0) ?? 0; // 0 = unlimited
                 bool tightTrackCulling = Intent?.GetBooleanExtra("tightTrackCulling", true) ?? true;
@@ -137,8 +141,17 @@ public class MainActivity : AndroidGameActivity
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
                 RenderProcess.AndroidUpscaleMode = Math.Clamp(upscaleMode, 0, 2);
                 RenderProcess.AndroidFsrSharpness = Math.Clamp(fsrSharpness, 0.0f, 1.0f);
-                SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
+                SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAnisotropy, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
+                
+                // Apply per-profile MSAA
+                var msaaMethod = msaaLevel switch
+                {
+                    0 => AntiAliasingMethod.None,
+                    1 => AntiAliasingMethod.MSAA2x,
+                    2 => AntiAliasingMethod.MSAA4x,
+                    _ => AntiAliasingMethod.MSAA2x
+                };
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
                 ParticleEmitterViewer.AndroidParticlesEnabled = particles;
@@ -229,6 +242,7 @@ public class MainActivity : AndroidGameActivity
                     PerformanceTuner = perfTuner,
                     PerformanceTunerTarget = perfTarget,
                     LODBias = lodBias,
+                    AntiAliasing = (int)msaaMethod,
                     FullScreen = true
                 };
 
