@@ -677,7 +677,9 @@ namespace Orts.Viewer3D
             RenderItemCollection items;
             foreach (var blended in blending)
             {
-                var sortingMaterial = blended ? DummyBlendedMaterial : material;
+                // Use actual material for both opaque and blended to enable material batching.
+                // For blended, we'll sort by material first, then distance in Sort().
+                var sortingMaterial = material;
                 var sequence = RenderItems[(int)GetRenderSequence(group, blended)];
 
                 if (!sequence.TryGetValue(sortingMaterial, out items))
@@ -714,8 +716,8 @@ namespace Orts.Viewer3D
                 {
                     if (sequenceMaterial.Value.Count == 0)
                         continue;
-                    if (sequenceMaterial.Key != DummyBlendedMaterial)
-                        continue;
+                    // Sort all materials (opaque and blended) by distance for early-Z and transparency.
+                    // For blended, this preserves partial transparency ordering within each material batch.
                     sequenceMaterial.Value.Sort(renderItemComparer);
                 }
             }
