@@ -1500,7 +1500,7 @@ public class LauncherActivity : Activity
                 if (File.Exists(BackupLauncherPrefsFile))
                     File.Delete(BackupLauncherPrefsFile);
                 LoadPrefs();
-                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
+                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 1, 1500, 1024, 60, false, 75, false, false, 2, false);
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "Settings & OpenRails.ini layout reset to recommended Android defaults.";
