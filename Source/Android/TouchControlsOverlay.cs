@@ -443,8 +443,10 @@ public sealed class TouchControlsOverlay : FrameLayout
                     float fps = _perfManager.LatestFps;
                     float ms = _perfManager.LatestFrameMs;
                     long ramMb = AndroidPerformanceManager.GetProcessRamMb();
+                    long vramMb = AndroidPerformanceManager.GetTextureVramMb();
                     string thermal = _perfManager.GetThermalLabel();
-                    _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {ramMb}MB • {thermal}";
+                    string memLabel = vramMb > 0 ? $"{ramMb}MB • TEX {vramMb}MB" : $"{ramMb}MB";
+                    _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {memLabel} • {thermal}";
                     _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
                 }
 

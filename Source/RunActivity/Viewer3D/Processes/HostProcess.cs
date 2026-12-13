@@ -93,6 +93,8 @@ namespace Orts.Viewer3D.Processes
             var memoryStatus = new MEMORYSTATUSEX { Size = 64 };
             GlobalMemoryStatusEx(memoryStatus);
             CPUMemoryVirtualLimit = Math.Min(memoryStatus.TotalVirtual, memoryStatus.TotalPhysical);
+#else
+            CPUMemoryVirtualLimit = ReadLinuxMemTotalBytes();
 #endif
 
             while (true)
@@ -245,6 +247,24 @@ namespace Orts.Viewer3D.Processes
         static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX buffer);
 
         #endregion
+#else
+        static ulong ReadLinuxMemTotalBytes()
+        {
+            try
+            {
+                foreach (var line in global::System.IO.File.ReadLines("/proc/meminfo"))
+                {
+                    if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
+                    {
+                        var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 2 && ulong.TryParse(parts[1], out ulong kb) && kb > 0)
+                            return kb * 1024UL;
+                    }
+                }
+            }
+            catch { }
+            return 4UL * 1024 * 1024 * 1024;
+        }
 #endif
     }
 }

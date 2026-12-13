@@ -50,6 +50,7 @@ namespace Orts.Viewer3D
         };
 
         public static long AndroidTextureBudgetBytes { get; set; } = 500L * 1024 * 1024;
+        public static long CurrentAndroidTextureBytes { get; private set; }
         readonly Viewer Viewer;
         readonly GraphicsDevice GraphicsDevice;
         Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>();
@@ -290,6 +291,7 @@ namespace Orts.Viewer3D
             TextureBytes[key] = bytes;
             TextureLastUsed[key] = ++LruClock;
             TotalTextureBytes += bytes;
+            CurrentAndroidTextureBytes = TotalTextureBytes;
 
             // Only evict off-tile (unmarked) textures during Sweep() after Mark() completes.
             // Never forcefully dispose actively referenced textures while World.Load() is loading,
@@ -313,6 +315,7 @@ namespace Orts.Viewer3D
             if (TextureBytes.TryGetValue(key, out var bytes))
             {
                 TotalTextureBytes = Math.Max(0, TotalTextureBytes - bytes);
+                CurrentAndroidTextureBytes = TotalTextureBytes;
                 TextureBytes.Remove(key);
             }
             TextureLastUsed.Remove(key);

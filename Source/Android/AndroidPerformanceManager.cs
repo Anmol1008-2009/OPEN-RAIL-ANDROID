@@ -144,7 +144,38 @@ public sealed class AndroidPerformanceManager : IDisposable
 
     public static long GetProcessRamMb()
     {
+        try
+        {
+            // /proc/self/statm: size resident shared text lib data dt (in pages)
+            string statm = global::System.IO.File.ReadAllText("/proc/self/statm");
+            int spaceIdx = statm.IndexOf(' ');
+            if (spaceIdx > 0)
+            {
+                int secondSpace = statm.IndexOf(' ', spaceIdx + 1);
+                string resStr = secondSpace > spaceIdx
+                    ? statm.Substring(spaceIdx + 1, secondSpace - spaceIdx - 1)
+                    : statm.Substring(spaceIdx + 1).Trim();
+                if (long.TryParse(resStr, out long residentPages) && residentPages > 0)
+                {
+                    return (residentPages * global::System.Environment.SystemPageSize) / (1024 * 1024);
+                }
+            }
+        }
+        catch { }
+
+        try
+        {
+            long ws = global::System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+            if (ws > 0) return ws / (1024 * 1024);
+        }
+        catch { }
+
         return GC.GetTotalMemory(false) / (1024 * 1024);
+    }
+
+    public static long GetTextureVramMb()
+    {
+        return Math.Max(0, Orts.Viewer3D.SharedTextureManager.CurrentAndroidTextureBytes) / (1024 * 1024);
     }
 
     public void Dispose()
