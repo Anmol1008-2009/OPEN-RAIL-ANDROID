@@ -1101,27 +1101,59 @@ namespace Orts.Viewer3D
 
             bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             
+#if ANDROID
+            // Use compressed vertex format techniques on Android
+            bool useCompressed = true;
+#else
+            bool useCompressed = false;
+#endif
+            
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
+#if ANDROID
+                    if (useCompressed)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageCompressedLevel9_1" : "ImageCompressedLevel9_3"];
+                    else
+#endif
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
                     ShaderPasses = ShaderPassesImage;
                     break;
                 case SceneryMaterialOptions.ShaderDarkShade:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
+#if ANDROID
+                    if (useCompressed)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeCompressedLevel9_1" : "DarkShadeCompressedLevel9_3"];
+                    else
+#endif
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
                     ShaderPasses = ShaderPassesDarkShade;
                     break;
                 case SceneryMaterialOptions.ShaderHalfBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
+#if ANDROID
+                    if (useCompressed)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightCompressedLevel9_1" : "HalfBrightCompressedLevel9_3"];
+                    else
+#endif
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
                     ShaderPasses = ShaderPassesHalfBright;
                     break;
                 case SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
+#if ANDROID
+                    if (useCompressed)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightCompressedLevel9_1" : "FullBrightCompressedLevel9_3"];
+                    else
+#endif
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
                     ShaderPasses = ShaderPassesFullBright;
                     break;
                 case SceneryMaterialOptions.ShaderVegetation:
                 case SceneryMaterialOptions.ShaderVegetation | SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "VegetationLevel9_1" : "VegetationLevel9_3"];
+#if ANDROID
+                    if (useCompressed)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "VegetationCompressedLevel9_1" : "VegetationCompressedLevel9_3"];
+                    else
+#endif
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "VegetationLevel9_1" : "VegetationLevel9_3"];
                     ShaderPasses = ShaderPassesVegetation;
                     break;
                 default:

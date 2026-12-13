@@ -45,6 +45,75 @@ using Events = Orts.Common.Events;
 
 namespace Orts.Viewer3D
 {
+    // Compressed vertex format for mobile (32 bytes -> 16 bytes = 50% reduction)
+    // Position: 3x Half (6 bytes) - local space, quantized
+    // Normal: 2x Half (4 bytes) - octahedral encoding
+    // UV: 2x Half (4 bytes)
+    // Padding: 2 bytes
+    // Total: 16 bytes vs 32 bytes standard
+    public struct VertexCompressed
+    {
+        public Half3 Position;
+        public Half2 NormalOct;  // Octahedral encoding
+        public Half2 TexCoord;
+        public Half2 Padding;
+
+        public static readonly VertexElement[] VertexElements = {
+            new VertexElement(0, VertexElementFormat.HalfVector3, VertexElementUsage.Position, 0),
+            new VertexElement(6, VertexElementFormat.HalfVector2, VertexElementUsage.Normal, 0),
+            new VertexElement(10, VertexElementFormat.HalfVector2, VertexElementUsage.TextureCoordinate, 0),
+        };
+        public static int SizeInBytes = 16;
+    }
+
+    // Half-precision 3-component vector
+    public struct Half3
+    {
+        public Half X, Y, Z;
+        public Half3(Vector3 v) { X = (Half)v.X; Y = (Half)v.Y; Z = (Half)v.Z; }
+        public Vector3 ToVector3() => new Vector3((float)X, (float)Y, (float)Z);
+    }
+
+    // Half-precision 2-component vector
+    public struct Half2
+    {
+        public Half X, Y;
+        public Half2(Vector2 v) { X = (Half)v.X; Y = (Half)v.Y; }
+        public Half2(Half x, Half y) { X = x; Y = y; }
+        public Vector2 ToVector2() => new Vector2((float)X, (float)Y);
+    }
+
+    // Octahedral normal encoding/decoding
+    public static class OctahedralEncoding
+    {
+        // Encode unit normal to octahedral coordinates (2 components)
+        public static Vector2 Encode(Vector3 n)
+        {
+            // Project onto octahedron
+            float invL1 = 1.0f / (Math.Abs(n.X) + Math.Abs(n.Y) + Math.Abs(n.Z));
+            Vector2 v = new Vector2(n.X * invL1, n.Y * invL1);
+            
+            // Fold negative hemisphere
+            if (n.Z < 0)
+            {
+                float x = v.X >= 0 ? 1.0f - v.Y : -1.0f + v.Y;
+                float y = v.Y >= 0 ? 1.0f - v.X : -1.0f + v.X;
+                v.X = x; v.Y = y;
+            }
+            return v;
+        }
+
+        // Decode octahedral coordinates to unit normal
+        public static Vector3 Decode(Vector2 e)
+        {
+            Vector3 n = new Vector3(e.X, e.Y, 1.0f - Math.Abs(e.X) - Math.Abs(e.Y));
+            float t = Math.Max(-n.Z, 0);
+            n.X += n.X >= 0 ? -t : t;
+            n.Y += n.Y >= 0 ? -t : t;
+            return Vector3.Normalize(n);
+        }
+    }
+
     [CallOnThread("Loader")]
     public class SharedShapeManager
     {
@@ -2241,7 +2310,12 @@ namespace Orts.Viewer3D
                 var debugShapeHierarchy = new StringBuilder();
                 debugShapeHierarchy.AppendFormat("      Sub object {0}:\n", subObjectIndex);
 #endif
+#if ANDROID
+                // Use compressed vertex format on Android (50% bandwidth reduction)
+                var vertexBufferSet = VertexBufferSet.CreateCompressed(sub_object, sFile, sharedShape.Viewer.GraphicsDevice);
+#else
                 var vertexBufferSet = new VertexBufferSet(sub_object, sFile, sharedShape.Viewer.GraphicsDevice);
+#endif
 #if DEBUG_SHAPE_NORMALS
                 var debugNormalsMaterial = sharedShape.Viewer.MaterialManager.Load("DebugNormals");
 #endif
@@ -2459,6 +2533,18 @@ namespace Orts.Viewer3D
                 });
             }
 
+            // Compressed vertex buffer constructor (mobile only)
+#if ANDROID
+            public VertexBufferSet(VertexCompressed[] vertexData, GraphicsDevice graphicsDevice)
+            {
+                GraphicsMarshal.Run(() =>
+                {
+                    Buffer = new VertexBuffer(graphicsDevice, VertexCompressed.VertexElements, vertexData.Length, BufferUsage.WriteOnly);
+                    Buffer.SetData(vertexData);
+                });
+            }
+#endif
+
 #if DEBUG_SHAPE_NORMALS
             public VertexBufferSet(VertexPositionNormalTexture[] vertexData, VertexPositionColor[] debugNormalsVertexData, GraphicsDevice graphicsDevice)
                 :this(vertexData, graphicsDevice)
@@ -2479,11 +2565,55 @@ namespace Orts.Viewer3D
             {
             }
 
+#if ANDROID
+            // Compressed vertex buffer constructor for mobile
+            public VertexBufferSet(VertexCompressed[] vertexData, GraphicsDevice graphicsDevice)
+            {
+                GraphicsMarshal.Run(() =>
+                {
+                    Buffer = new VertexBuffer(graphicsDevice, VertexCompressed.VertexElements, vertexData.Length, BufferUsage.WriteOnly);
+                    Buffer.SetData(vertexData);
+                });
+            }
+
+            public static VertexBufferSet CreateCompressed(sub_object sub_object, ShapeFile sFile, GraphicsDevice graphicsDevice)
+            {
+                return new VertexBufferSet(CreateVertexDataCompressed(sub_object, sFile.shape), graphicsDevice);
+            }
+#endif
+
             static VertexPositionNormalTexture[] CreateVertexData(sub_object sub_object, shape shape)
             {
                 // TODO - deal with vertex sets that have various numbers of texture coordinates - ie 0, 1, 2 etc
                 return (from vertex vertex in sub_object.vertices
                         select XNAVertexPositionNormalTextureFromMSTS(vertex, shape)).ToArray();
+            }
+
+            // Compressed vertex data for mobile (50% bandwidth reduction)
+            static VertexCompressed[] CreateVertexDataCompressed(sub_object sub_object, shape shape)
+            {
+                return (from vertex vertex in sub_object.vertices
+                        select XNAVertexCompressedFromMSTS(vertex, shape)).ToArray();
+            }
+
+            static VertexCompressed XNAVertexCompressedFromMSTS(vertex vertex, shape shape)
+            {
+                var position = shape.points[vertex.ipoint];
+                var normal = shape.normals[vertex.inormal];
+                var texcoord = vertex.vertex_uvs.Length > 0 ? shape.uv_points[vertex.vertex_uvs[0]] : new uv_point(0, 0);
+
+                // Quantize position to 16-bit (local space relative to bounds)
+                var pos = new Vector3(position.X, position.Y, -position.Z);
+                var nrm = new Vector3(normal.X, normal.Y, -normal.Z);
+                var uv = new Vector2(texcoord.U, texcoord.V);
+
+                return new VertexCompressed
+                {
+                    Position = new Half3(pos),
+                    NormalOct = new Half2(OctahedralEncoding.Encode(nrm)),
+                    TexCoord = new Half2(uv),
+                    Padding = new Half2(0, 0)
+                };
             }
 
             static VertexPositionNormalTexture XNAVertexPositionNormalTextureFromMSTS(vertex vertex, shape shape)

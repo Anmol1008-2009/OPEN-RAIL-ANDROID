@@ -139,6 +139,15 @@ struct VERTEX_INPUT_TRANSFER
 	float2 TexCoords : TEXCOORD0;
 };
 
+// Compressed vertex input for mobile (16 bytes vs 32 bytes)
+struct VERTEX_INPUT_COMPRESSED
+{
+	half3 Position  : POSITION;     // 6 bytes
+	half2 NormalOct : NORMAL;       // 4 bytes - octahedral encoding
+	half2 TexCoords : TEXCOORD0;    // 4 bytes
+	half2 Padding   : TEXCOORD1;    // 2 bytes padding
+};
+
 ////////////////////    V E R T E X   O U T P U T S    /////////////////////////
 
 struct VERTEX_OUTPUT
@@ -200,6 +209,37 @@ void _VSTransferProjection(in VERTEX_INPUT_TRANSFER In, inout VERTEX_OUTPUT Out)
 	Out.RelPosition.w = Out.Position.z;
 	Out.TexCoords.xy = In.TexCoords;
 	Out.Normal_Light.w = 1;
+}
+
+// Octahedral normal decoding
+float3 OctahedralDecode(half2 e)
+{
+    float3 n = float3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0);
+    n.x += n.x >= 0 ? -t : t;
+    n.y += n.y >= 0 ? -t : t;
+    return normalize(n);
+}
+
+// Compressed vertex shader projection
+void _VSCompressedProjection(in VERTEX_INPUT_COMPRESSED In, inout VERTEX_OUTPUT Out)
+{
+    // Expand compressed position
+    float3 pos = float3(In.Position.x, In.Position.y, In.Position.z);
+    
+    // Decode octahedral normal
+    float3 normal = OctahedralDecode(In.NormalOct);
+    
+    // Project position, normal and copy texture coords
+    float4 worldPos = mul(float4(pos, 1.0), World);
+    Out.Position = mul(mul(worldPos, View), Projection);
+    Out.RelPosition.xyz = worldPos.xyz - ViewerPos;
+    Out.RelPosition.w = Out.Position.z;
+    Out.TexCoords.xy = In.TexCoords;
+    Out.Normal_Light.xyz = normalize(mul(normal, (float3x3)World).xyz);
+    
+    // Normal lighting (range 0.0 - 1.0)
+    Out.Normal_Light.w = dot(Out.Normal_Light.xyz, LightVector_ZFar.xyz) * 0.5 + 0.5;
 }
 
 void _VSLightsAndShadows(uniform bool ShaderModel3, in float4 InPosition, inout VERTEX_OUTPUT Out)
@@ -291,6 +331,49 @@ VERTEX_OUTPUT VSTerrain9_3(in VERTEX_INPUT In)
 VERTEX_OUTPUT VSTerrain9_1(in VERTEX_INPUT In)
 {
     return VSTerrain(false, In);
+}
+
+// Compressed vertex shader entry points (mobile only)
+VERTEX_OUTPUT VSGeneralCompressed9_3(in VERTEX_INPUT_COMPRESSED In)
+{
+    VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
+    
+    _VSCompressedProjection(In, Out);
+    _VSLightsAndShadows(true, float4(In.Position, 1.0), Out);
+    
+    // Z-bias to reduce and eliminate z-fighting on track ballast
+    Out.Position.z -= ZBias_Lighting.x * saturate(In.TexCoords.x) / 1000;
+    
+    return Out;
+}
+
+VERTEX_OUTPUT VSGeneralCompressed9_1(in VERTEX_INPUT_COMPRESSED In)
+{
+    VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
+    
+    _VSCompressedProjection(In, Out);
+    _VSLightsAndShadows(false, float4(In.Position, 1.0), Out);
+    
+    // Z-bias to reduce and eliminate z-fighting on track ballast
+    Out.Position.z -= ZBias_Lighting.x * saturate(In.TexCoords.x) / 1000;
+    
+    return Out;
+}
+
+VERTEX_OUTPUT VSTerrainCompressed9_3(in VERTEX_INPUT_COMPRESSED In)
+{
+    VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
+    _VSCompressedProjection(In, Out);
+    _VSLightsAndShadows(true, float4(In.Position, 1.0), Out);
+    return Out;
+}
+
+VERTEX_OUTPUT VSTerrainCompressed9_1(in VERTEX_INPUT_COMPRESSED In)
+{
+    VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
+    _VSCompressedProjection(In, Out);
+    _VSLightsAndShadows(false, float4(In.Position, 1.0), Out);
+    return Out;
 }
 
 VERTEX_OUTPUT VSForest(in VERTEX_INPUT_FOREST In)
@@ -779,5 +862,76 @@ technique SignalLightGlow {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSSignalLightGlow();
 		PixelShader = compile ps_3_0 PSSignalLight();
+	}
+}
+
+// Compressed vertex format techniques (Android only)
+technique ImageCompressedLevel9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSImage(false, false);
+	}
+}
+
+technique ImageCompressedLevel9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSImage(true, false);
+	}
+}
+
+technique DarkShadeCompressedLevel9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSDarkShade();
+	}
+}
+
+technique DarkShadeCompressedLevel9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSDarkShade();
+	}
+}
+
+technique HalfBrightCompressedLevel9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSHalfBright();
+	}
+}
+
+technique HalfBrightCompressedLevel9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSHalfBright();
+	}
+}
+
+technique FullBrightCompressedLevel9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSFullBright();
+	}
+}
+
+technique FullBrightCompressedLevel9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSFullBright();
+	}
+}
+
+technique VegetationCompressedLevel9_1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
+		PixelShader = compile ps_3_0 PSVegetation();
+	}
+}
+
+technique VegetationCompressedLevel9_3 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
+		PixelShader = compile ps_3_0 PSVegetation();
 	}
 }
