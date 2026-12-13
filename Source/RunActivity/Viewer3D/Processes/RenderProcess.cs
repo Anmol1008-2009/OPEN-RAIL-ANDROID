@@ -414,6 +414,24 @@ namespace Orts.Viewer3D.Processes
             Profiler.Stop();
 
 #if ANDROID
+            // Invalidate depth and stencil attachments - Mali tile-based GPUs
+            // write these to DRAM unless invalidated. We never read them back,
+            // so this saves massive bandwidth on every frame.
+            try
+            {
+                var gl = GraphicsDevice.GetType().GetField("GraphicsDevice", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(GraphicsDevice);
+                if (gl != null)
+                {
+                    var invalidateMethod = gl.GetType().GetMethod("InvalidateFramebuffer", new[] { typeof(int), typeof(int[]) });
+                    if (invalidateMethod != null)
+                    {
+                        int[] attachments = { 0x8D00, 0x8D01 }; // GL_DEPTH, GL_STENCIL
+                        invalidateMethod.Invoke(gl, new object[] { 0x8CA9, attachments }); // GL_DRAW_FRAMEBUFFER
+                    }
+                }
+            }
+            catch { /* Ignore - not critical if fails */ }
+
             Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
             var hook = AndroidFrameHook;
             if (hook != null && _androidDrawStartTicks != 0)

@@ -851,6 +851,26 @@ namespace Orts.Viewer3D
 #endif
             graphicsDevice.SetRenderTarget(null);
 
+#if ANDROID
+            // Invalidate depth attachment of shadow map render target.
+            // We only need the color (depth) texture for shadow sampling,
+            // never read the depth buffer back - saves Mali bandwidth.
+            try
+            {
+                var gl = graphicsDevice.GetType().GetField("GraphicsDevice", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(graphicsDevice);
+                if (gl != null)
+                {
+                    var invalidateMethod = gl.GetType().GetMethod("InvalidateFramebuffer", new[] { typeof(int), typeof(int[]) });
+                    if (invalidateMethod != null)
+                    {
+                        int[] attachments = { 0x8D00 }; // GL_DEPTH
+                        invalidateMethod.Invoke(gl, new object[] { 0x8CA9, attachments }); // GL_DRAW_FRAMEBUFFER
+                    }
+                }
+            }
+            catch { }
+#endif
+
             // Blur the shadow map.
             if (Game.Settings.ShadowMapBlur)
             {
