@@ -2610,6 +2610,14 @@ namespace Orts.Viewer3D
                     while ((displayDetailLevel > 0) && Viewer.Camera.InRange(mstsLocation, lodControl.DistanceLevels[displayDetailLevel - 1].ViewSphereRadius, lodControl.DistanceLevels[displayDetailLevel - 1].ViewingDistance * lodBias))
                         displayDetailLevel--;
 
+#if ANDROID
+                if ((flags & ShapeFlags.Interior) != 0 && Viewer.Camera is ThreeDimCabCamera)
+                {
+                    int maxDetailLevel = lodControl.DistanceLevels.Length - 1;
+                    displayDetailLevel = Math.Min(displayDetailLevel + 1, maxDetailLevel);
+                }
+#endif
+
                 var displayDetail = lodControl.DistanceLevels[displayDetailLevel];
                 var distanceDetail = Viewer.Settings.LODBias == 100
                     ? lodControl.DistanceLevels[lodControl.DistanceLevels.Length - 1]

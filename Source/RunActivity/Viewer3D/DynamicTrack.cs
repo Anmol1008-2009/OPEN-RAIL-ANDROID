@@ -41,6 +41,11 @@ namespace Orts.Viewer3D
         public WorldPosition WorldPosition;
         public DynamicTrackPrimitive Primitive;
 
+#if ANDROID
+        public static int AndroidMaxTrackLODs { get; set; } = int.MaxValue;
+        public static bool AndroidTightTrackCulling { get; set; } = false;
+#endif
+
         public DynamicTrackViewer(Viewer viewer)
         {
             Viewer = viewer;
@@ -86,7 +91,14 @@ namespace Orts.Viewer3D
             Primitive.MSTSLODCenter = new Vector3(xnaLODCenter.X, xnaLODCenter.Y, -xnaLODCenter.Z);
 
             // Ignore any mesh not in field-of-view
+#if ANDROID
+            bool inFov = AndroidTightTrackCulling
+                ? Viewer.Camera.InFovTight(Primitive.MSTSLODCenter, Primitive.ObjectRadius)
+                : Viewer.Camera.InFov(Primitive.MSTSLODCenter, Primitive.ObjectRadius);
+            if (!inFov) return;
+#else
             if (!Viewer.Camera.InFov(Primitive.MSTSLODCenter, Primitive.ObjectRadius)) return;
+#endif
 
             // Scan LODs in forward order, and find first LOD in-range
             // lodIndex marks first in-range LOD
@@ -118,6 +130,14 @@ namespace Orts.Viewer3D
                 // Add all LODs from the smallest in-view CutOffRadius to the last
                 lastIndex = Primitive.TrProfile.LODs.Count - 1;
             }
+#if ANDROID
+            if (AndroidMaxTrackLODs < int.MaxValue)
+            {
+                int maxAllowedIndex = lodIndex + AndroidMaxTrackLODs - 1;
+                if (lastIndex > maxAllowedIndex)
+                    lastIndex = maxAllowedIndex;
+            }
+#endif
             while (lodIndex <= lastIndex)
             {
                 lod = (LOD)Primitive.TrProfile.LODs[lodIndex];

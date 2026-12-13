@@ -31,6 +31,7 @@ namespace Orts.Viewer3D
     public class WaterPrimitive : RenderPrimitive
     {
         static KeyValuePair<float, Material>[] WaterLayers;
+        public static bool AndroidDisableReflections { get; set; } = false;
 
         readonly Viewer Viewer;
         readonly int TileX, TileZ, Size;
@@ -59,6 +60,8 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         public void PrepareFrame(RenderFrame frame)
         {
+            if (AndroidDisableReflections)
+                return;
             var dTileX = TileX - Viewer.Camera.TileX;
             var dTileZ = TileZ - Viewer.Camera.TileZ;
             var mstsLocation = new Vector3(dTileX * 2048 - 1024 + 1024 * Size, 0, dTileZ * 2048 - 1024 + 1024 * Size);

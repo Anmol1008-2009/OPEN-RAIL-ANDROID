@@ -52,7 +52,7 @@ namespace Orts.Viewer3D.Processes
         private double ConsoleWriteTime = 0;
 #endif
         private int UpdateCounter = -1;
-        private int SleepTime = 50;
+        private int SleepTime = 16; // ~60 Hz update rate to prevent audio buffer underruns
         private double StartUpdateTime = 0;
         private int ASyncUpdatePending = 0;
         private const int FULLUPDATECYCLE = 4; // Number of frequent updates needed till a full update
@@ -72,6 +72,7 @@ namespace Orts.Viewer3D.Processes
             if (Game.Settings.SoundDetailLevel > 0)
             {
                 Game.WatchdogProcess.Register(WatchdogToken);
+                Thread.Priority = ThreadPriority.AboveNormal;
                 Thread.Start();
             }
         }

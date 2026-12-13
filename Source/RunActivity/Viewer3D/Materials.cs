@@ -939,6 +939,7 @@ namespace Orts.Viewer3D
         private static readonly Dictionary<TextureAddressMode, Dictionary<float, SamplerState>> SamplerStates = new Dictionary<TextureAddressMode, Dictionary<float, SamplerState>>();
         public static int AndroidMaxAnisotropy { get; set; } = 2;
         public static float AndroidMipBias { get; set; } = 0.5f;
+        public static bool AndroidSimplifyVariants { get; set; } = false;
 
         internal static void ClearSamplerStates()
         {
@@ -1089,27 +1090,28 @@ namespace Orts.Viewer3D
             }
 
 
+            bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
-                    shader.CurrentTechnique = shader.Techniques[level9_3 ? "ImageLevel9_3" : "ImageLevel9_1"];
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
                     ShaderPasses = ShaderPassesImage;
                     break;
                 case SceneryMaterialOptions.ShaderDarkShade:
-                    shader.CurrentTechnique = shader.Techniques[level9_3 ? "DarkShadeLevel9_3" : "DarkShadeLevel9_1"];
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
                     ShaderPasses = ShaderPassesDarkShade;
                     break;
                 case SceneryMaterialOptions.ShaderHalfBright:
-                    shader.CurrentTechnique = shader.Techniques[level9_3 ? "HalfBrightLevel9_3" : "HalfBrightLevel9_1"];
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
                     ShaderPasses = ShaderPassesHalfBright;
                     break;
                 case SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[level9_3 ? "FullBrightLevel9_3" : "FullBrightLevel9_1"];
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
                     ShaderPasses = ShaderPassesFullBright;
                     break;
                 case SceneryMaterialOptions.ShaderVegetation:
                 case SceneryMaterialOptions.ShaderVegetation | SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[level9_3 ? "VegetationLevel9_3" : "VegetationLevel9_1"];
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "VegetationLevel9_1" : "VegetationLevel9_3"];
                     ShaderPasses = ShaderPassesVegetation;
                     break;
                 default:
@@ -1438,8 +1440,28 @@ namespace Orts.Viewer3D
 #else
                 8;
 #endif
+#if ANDROID
+            const int MaxScreenDimension = 512;
+            int rawW = Math.Max(1, (int)ScreenRenderer.Control.Width);
+            int rawH = Math.Max(1, (int)ScreenRenderer.Control.Height);
+            float aspectRatio = (float)rawW / rawH;
+            int targetW, targetH;
+            if (rawW > rawH)
+            {
+                targetW = Math.Min(rawW, MaxScreenDimension);
+                targetH = Math.Max(1, (int)(targetW / aspectRatio));
+            }
+            else
+            {
+                targetH = Math.Min(rawH, MaxScreenDimension);
+                targetW = Math.Max(1, (int)(targetH * aspectRatio));
+            }
+            Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
+                targetW, targetH, false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
+#else
             Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
                 Math.Max(1, (int)ScreenRenderer.Control.Width), Math.Max(1, (int)ScreenRenderer.Control.Height), false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
+#endif
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)

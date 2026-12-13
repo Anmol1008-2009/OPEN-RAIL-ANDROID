@@ -175,6 +175,15 @@ public class LauncherActivity : Activity
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
+    private int _shadowMapCount = 2;
+    private int _shadowMapDistance = 1500;
+    private int _particleLimit = 60;
+    private bool _aggressiveTrainCulling = false;
+    private int _trainCullDistance = 75;
+    private bool _disableWaterReflections = false;
+    private bool _simplifyShaderVariants = false;
+    private int _maxTrackLODs = 0;
+    private bool _tightTrackCulling = false;
     private string _graphicsProfile = "Medium";
     private bool _applyingProfile = false;
     private TextView? _profileBadge;
@@ -354,6 +363,15 @@ public class LauncherActivity : Activity
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
+        _shadowMapCount = p.GetInt("shadowMapCount", 2);
+        _shadowMapDistance = p.GetInt("shadowMapDistance", 1500);
+        _particleLimit = p.GetInt("particleLimit", 60);
+        _aggressiveTrainCulling = p.GetBoolean("aggressiveTrainCulling", false);
+        _trainCullDistance = p.GetInt("trainCullDistance", 75);
+        _disableWaterReflections = p.GetBoolean("disableWaterReflections", false);
+        _simplifyShaderVariants = p.GetBoolean("simplifyShaderVariants", false);
+        _maxTrackLODs = p.GetInt("maxTrackLODs", 0);
+        _tightTrackCulling = p.GetBoolean("tightTrackCulling", false);
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
@@ -430,6 +448,15 @@ public class LauncherActivity : Activity
         e.PutInt("maxTextureSize", _maxTextureSize);
         e.PutInt("textureBudgetMb", _textureBudgetMb);
         e.PutFloat("forestDensity", _forestDensity);
+        e.PutInt("shadowMapCount", _shadowMapCount);
+        e.PutInt("shadowMapDistance", _shadowMapDistance);
+        e.PutInt("particleLimit", _particleLimit);
+        e.PutBoolean("aggressiveTrainCulling", _aggressiveTrainCulling);
+        e.PutInt("trainCullDistance", _trainCullDistance);
+        e.PutBoolean("disableWaterReflections", _disableWaterReflections);
+        e.PutBoolean("simplifyShaderVariants", _simplifyShaderVariants);
+        e.PutInt("maxTrackLODs", _maxTrackLODs);
+        e.PutBoolean("tightTrackCulling", _tightTrackCulling);
         e.PutString("graphicsProfile", _graphicsProfile);
         e.PutInt("timeIdx", _timeIdx);
         e.PutInt("seasonIdx", _seasonIdx);
@@ -847,15 +874,18 @@ public class LauncherActivity : Activity
             foreach (var (b, k) in profileGroup)
                 StyleSegmentChip(b, string.Equals(_graphicsProfile, k, StringComparison.OrdinalIgnoreCase), AccentRose);
         }
-        var btnLow = CreateSegmentChip("Low-End", AccentRose);
+        var btnUltra = CreateSegmentChip("Ultra", AccentRose);
+        var btnHigh = CreateSegmentChip("High", AccentRose);
         var btnMed = CreateSegmentChip("Medium (Rec)", AccentRose);
-        var btnHigh = CreateSegmentChip("High-End", AccentRose);
-        profileGroup.Add((btnLow, "Low-End"));
+        var btnLow = CreateSegmentChip("Low-End", AccentRose);
+        profileGroup.Add((btnUltra, "Ultra"));
+        profileGroup.Add((btnHigh, "High"));
         profileGroup.Add((btnMed, "Medium"));
-        profileGroup.Add((btnHigh, "High-End"));
-        profileTrack.AddView(btnLow);
-        profileTrack.AddView(btnMed);
+        profileGroup.Add((btnLow, "Low-End"));
+        profileTrack.AddView(btnUltra);
         profileTrack.AddView(btnHigh);
+        profileTrack.AddView(btnMed);
+        profileTrack.AddView(btnLow);
         renderCard.AddView(profileTrack);
         RefreshProfileChips();
 
@@ -1151,7 +1181,8 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
-        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain)
+        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
+            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int trainCullDist, bool disableWater, bool simplifyShader, int maxTrackLods, bool tightTrackCull)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -1173,6 +1204,16 @@ public class LauncherActivity : Activity
             _modelInstancing = instancing;
             _performanceTuner = tuner;
             _cullTrainDetails = cullTrain;
+            _shadowMapCount = shadowCount;
+            _shadowMapDistance = shadowDist;
+            _shadowResolution = shadowRes;
+            _particleLimit = particleLim;
+            _aggressiveTrainCulling = aggroTrainCull;
+            _trainCullDistance = trainCullDist;
+            _disableWaterReflections = disableWater;
+            _simplifyShaderVariants = simplifyShader;
+            _maxTrackLODs = maxTrackLods;
+            _tightTrackCulling = tightTrackCull;
 
             resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
             fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
@@ -1203,9 +1244,10 @@ public class LauncherActivity : Activity
             _applyingProfile = false;
         }
 
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.3f, 500, 50, -60, 1, 1024, 384, 0.45f, false, false, false, false, true, true, true);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
-        btnHigh.Click += (_, _) => ApplyProfile("High-End", 1.00f, 0, 4, 0.0f, 3500, 100, 0, 0, 2048, 1024, 1.0f, true, false, true, true, true, false, false);
+        btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, true, true, true, true, true, false, false, 4, 4000, 2048, 200, false, 150, false, false, 0, false);
+        btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 3500, 100, -10, 0, 2048, 1024, 0.9f, true, false, true, true, true, false, false, 2, 2000, 1024, 100, false, 100, false, false, 3, false);
+        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 1, 1500, 1024, 60, false, 75, false, false, 2, false);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, false, true, 0, 500, 512, 30, true, 50, true, true, 1, false);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
@@ -2816,6 +2858,15 @@ public class LauncherActivity : Activity
         intent.PutExtra("maxTextureSize", _maxTextureSize);
         intent.PutExtra("textureBudgetMb", _textureBudgetMb);
         intent.PutExtra("forestDensity", _forestDensity);
+        intent.PutExtra("shadowMapCount", _shadowMapCount);
+        intent.PutExtra("shadowMapDistance", _shadowMapDistance);
+        intent.PutExtra("particleLimit", _particleLimit);
+        intent.PutExtra("aggressiveTrainCulling", _aggressiveTrainCulling);
+        intent.PutExtra("trainCullDistance", _trainCullDistance);
+        intent.PutExtra("disableWaterReflections", _disableWaterReflections);
+        intent.PutExtra("simplifyShaderVariants", _simplifyShaderVariants);
+        intent.PutExtra("maxTrackLODs", _maxTrackLODs);
+        intent.PutExtra("tightTrackCulling", _tightTrackCulling);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
         StartActivity(intent);

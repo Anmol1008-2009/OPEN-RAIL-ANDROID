@@ -41,6 +41,7 @@ namespace Orts.Viewer3D
         public const float MaxParticlesPerSecond = 50f;
         public const float MaxParticleDuration = 50f;
         public static bool AndroidParticlesEnabled { get; set; } = true;
+        public static int AndroidParticleLimit { get; set; } = 60;
 
         readonly Viewer Viewer;
         readonly float EmissionHoleM2 = 1;
@@ -219,7 +220,8 @@ namespace Orts.Viewer3D
             this.viewer = viewer;
             this.graphicsDevice = viewer.GraphicsDevice;
 
-            MaxParticles = (int)(ParticleEmitterViewer.MaxParticlesPerSecond * ParticleEmitterViewer.MaxParticleDuration);
+            int baseMax = (int)(ParticleEmitterViewer.MaxParticlesPerSecond * ParticleEmitterViewer.MaxParticleDuration);
+            MaxParticles = Math.Min(baseMax, Math.Max(10, ParticleEmitterViewer.AndroidParticleLimit));
             Vertices = new ParticleVertex[MaxParticles * VerticiesPerParticle];
             (VertexDeclaration, VertexBuffer, IndexBuffer) = GraphicsMarshal.Run(() =>
             {

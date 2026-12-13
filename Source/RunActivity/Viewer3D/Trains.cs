@@ -33,6 +33,8 @@ namespace Orts.Viewer3D
     public class TrainDrawer
     {
         public static bool AndroidCullDistantTrainDetails { get; set; } = true;
+        public static bool AndroidAggressiveTrainCulling { get; set; } = false;
+        public static int AndroidTrainCullDistance { get; set; } = 75;
 
         readonly Viewer Viewer;
 
@@ -144,34 +146,47 @@ namespace Orts.Viewer3D
         {
             var cars = Cars;
             float maxDist = Viewer.Settings.ViewingDistance;
+            float aggressiveDist = AndroidAggressiveTrainCulling ? AndroidTrainCullDistance : maxDist;
             int camTileX = Viewer.Camera.TileX;
             int camTileZ = Viewer.Camera.TileZ;
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar)
+                if (car.Car != PlayerCar)
                 {
-                    if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    float dist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation);
+                    if (AndroidAggressiveTrainCulling && dist > aggressiveDist)
                         continue;
-                    var dTileX = car.Car.WorldPosition.TileX - camTileX;
-                    var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
-                    var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
-                    if (!Viewer.Camera.InFovTight(mstsLoc, Math.Max(car.Car.CarLengthM * 0.75f, 15f)))
+                    if (AndroidCullDistantTrainDetails && dist > maxDist)
                         continue;
+                    if (AndroidCullDistantTrainDetails || AndroidAggressiveTrainCulling)
+                    {
+                        var dTileX = car.Car.WorldPosition.TileX - camTileX;
+                        var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
+                        var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                        if (!Viewer.Camera.InFovTight(mstsLoc, Math.Max(car.Car.CarLengthM * 0.75f, 15f)))
+                            continue;
+                    }
                 }
                 car.PrepareFrame(frame, elapsedTime);
             }
             // Do the lights separately for proper alpha sorting
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar)
+                if (car.Car != PlayerCar)
                 {
-                    if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
+                    float dist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation);
+                    if (AndroidAggressiveTrainCulling && dist > aggressiveDist)
                         continue;
-                    var dTileX = car.Car.WorldPosition.TileX - camTileX;
-                    var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
-                    var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
-                    if (!Viewer.Camera.InFov(mstsLoc, Math.Max(car.Car.CarLengthM, 40f)))
+                    if (AndroidCullDistantTrainDetails && dist > maxDist)
                         continue;
+                    if (AndroidCullDistantTrainDetails || AndroidAggressiveTrainCulling)
+                    {
+                        var dTileX = car.Car.WorldPosition.TileX - camTileX;
+                        var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
+                        var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                        if (!Viewer.Camera.InFov(mstsLoc, Math.Max(car.Car.CarLengthM, 40f)))
+                            continue;
+                    }
                 }
                 car.lightDrawer?.PrepareFrame(frame, elapsedTime);
             }
