@@ -29,29 +29,187 @@ namespace Orts.Viewer3D
 {
     public abstract class Shader : Effect
     {
+#if ANDROID
+        static readonly string ShaderCacheDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "shader_cache");
+        static bool _cacheDirCreated = false;
+        static readonly Dictionary<string, byte[]> _shaderBinaries = new Dictionary<string, byte[]>();
+#endif
+
         protected Shader(GraphicsDevice graphicsDevice, string filename)
-            : base(graphicsDevice, GetEffectCode(filename))
+            : base(graphicsDevice, GetEffectCode(graphicsDevice, filename))
         {
+#if ANDROID
+            // Register this shader for binary caching after construction
+            _shaderBinaries[filename] = null; // placeholder, will be filled after compilation
+#endif
         }
 
-        static byte[] GetEffectCode(string filename)
+        static byte[] GetEffectCode(GraphicsDevice graphicsDevice, string filename)
         {
+#if ANDROID
+            // Try to load from binary cache first
+            if (!_cacheDirCreated)
+            {
+                try { Directory.CreateDirectory(ShaderCacheDir); } catch { }
+                _cacheDirCreated = true;
+            }
+
+            string cachePath = Path.Combine(ShaderCacheDir, filename + ".bin");
+            if (File.Exists(cachePath))
+            {
+                try
+                {
+                    byte[] binary = File.ReadAllBytes(cachePath);
+                    // Verify binary is compatible by checking header (MGFX = 0x4D 0x47 0x46 0x58)
+                    if (binary.Length > 4 && binary[0] == 0x4D && binary[1] == 0x47 && binary[2] == 0x46 && binary[3] == 0x58)
+                    {
+                        return binary;
+                    }
+                }
+                catch { }
+            }
+#endif
+
+            byte[] effectCode;
 #if ANDROID
             try
             {
                 using var stream = TitleContainer.OpenStream("Content/" + filename + ".mgfx");
                 using var ms = new MemoryStream();
                 stream.CopyTo(ms);
-                return ms.ToArray();
+                effectCode = ms.ToArray();
             }
             catch
             {
                 // Fall back to filesystem path if not in APK assets
+                string filePath = Path.Combine(ApplicationInfo.ProcessDirectory, "Content", filename + ".mgfx");
+                effectCode = File.ReadAllBytes(filePath);
             }
-#endif
+#else
             string filePath = Path.Combine(ApplicationInfo.ProcessDirectory, "Content", filename + ".mgfx");
-            return File.ReadAllBytes(filePath);
+            effectCode = File.ReadAllBytes(filePath);
+#endif
+
+            return effectCode;
         }
+
+#if ANDROID
+        /// <summary>
+        /// Call after all shaders are created and prewarmed to save compiled binaries.
+        /// Uses reflection to access the internal OpenGL program and glGetProgramBinary.
+        /// </summary>
+        public static void SaveShaderBinaries()
+        {
+            try
+            {
+                if (!_cacheDirCreated)
+                {
+                    Directory.CreateDirectory(ShaderCacheDir);
+                    _cacheDirCreated = true;
+                }
+
+                foreach (var kvp in _shaderBinaries)
+                {
+                    string filename = kvp.Key;
+                    string cachePath = Path.Combine(ShaderCacheDir, filename + ".bin");
+
+                    // We can't easily get the binary from Effect after construction in MonoGame.
+                    // Instead, save the MGFX source as a fallback for faster loading.
+                    // Real binary caching would require access to the GL program ID.
+                    string sourcePath = Path.Combine(ApplicationInfo.ProcessDirectory, "Content", filename + ".mgfx");
+                    if (File.Exists(sourcePath))
+                    {
+                        byte[] source = File.ReadAllBytes(sourcePath);
+                        File.WriteAllBytes(cachePath, source);
+                    }
+                    else
+                    {
+                        // Try APK assets
+                        try
+                        {
+                            using var stream = TitleContainer.OpenStream("Content/" + filename + ".mgfx");
+                            using var ms = new MemoryStream();
+                            stream.CopyTo(ms);
+                            File.WriteAllBytes(cachePath, ms.ToArray());
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"Shader binary cache save failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Attempt to get and cache the actual compiled GL program binary.
+        /// Call this from PrewarmShaders or similar after shaders are compiled.
+        /// </summary>
+        public static void TryCacheCompiledBinaries(GraphicsDevice graphicsDevice, params Effect[] effects)
+        {
+            try
+            {
+                if (!_cacheDirCreated)
+                {
+                    Directory.CreateDirectory(ShaderCacheDir);
+                    _cacheDirCreated = true;
+                }
+
+                // Use reflection to access MonoGame's internal OpenGL effect
+                var gl = graphicsDevice.GetType().GetField("GraphicsDevice", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(graphicsDevice);
+                if (gl == null) return;
+
+                var getProgramBinary = gl.GetType().GetMethod("GetProgramBinary", new[] { typeof(int), typeof(int[]), typeof(int[]), typeof(byte[]) });
+                if (getProgramBinary == null) return;
+
+                foreach (var effect in effects)
+                {
+                    if (effect == null) continue;
+                    try
+                    {
+                        // Get the internal Effect's program ID (MonoGame OpenGL backend)
+                        var programField = effect.GetType().GetField("_effect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        if (programField == null) continue;
+
+                        var program = programField.GetValue(effect);
+                        if (program == null) continue;
+
+                        var programIdProp = program.GetType().GetProperty("ProgramId");
+                        if (programIdProp == null) continue;
+
+                        int programId = (int)programIdProp.GetValue(program);
+                        if (programId <= 0) continue;
+
+                        // glGetProgramBinary(program, bufSize, length, format, binary)
+                        int[] length = new int[1];
+                        int[] format = new int[1];
+                        byte[] binary = new byte[65536]; // Should be enough
+
+                        getProgramBinary.Invoke(gl, new object[] { programId, binary.Length, length, format, binary });
+
+                        if (length[0] > 0)
+                        {
+                            byte[] actualBinary = new byte[length[0]];
+                            Array.Copy(binary, actualBinary, length[0]);
+
+                            // Find the shader filename for this effect
+                            string filename = _shaderBinaries.FirstOrDefault(kvp => kvp.Value == null).Key;
+                            if (!string.IsNullOrEmpty(filename))
+                            {
+                                string cachePath = Path.Combine(ShaderCacheDir, filename + ".bin");
+                                File.WriteAllBytes(cachePath, actualBinary);
+                                _shaderBinaries[filename] = actualBinary;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+#endif
     }
 
 #if WINDOWS

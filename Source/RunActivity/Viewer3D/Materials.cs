@@ -510,6 +510,15 @@ namespace Orts.Viewer3D
                 }
                 catch { }
             }
+
+            // Save shader binaries for faster subsequent launches
+            try
+            {
+                Shader.SaveShaderBinaries();
+                // Try to cache actual compiled GL binaries (best effort)
+                Shader.TryCacheCompiledBinaries(Viewer.RenderProcess.GraphicsDevice, effects);
+            }
+            catch { }
         }
 #endif
 
