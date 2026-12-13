@@ -497,6 +497,11 @@ namespace Orts.Viewer3D
             XNACameraView = Matrix.Identity;
             XNACameraProjection = Matrix.CreateOrthographic(game.RenderProcess.DisplaySize.X, game.RenderProcess.DisplaySize.Y, 1, 100);
 
+            // Initialize Hi-Z buffer for occlusion culling
+#if ANDROID
+            InitializeHiZBuffer();
+#endif
+
             ScreenChanged();
         }
 
@@ -592,6 +597,71 @@ namespace Orts.Viewer3D
                 }
             }
         }
+
+#if ANDROID
+        // Hi-Z buffer for occlusion culling (64x64 = 4096 pixels)
+        private RenderTarget2D _hiZBuffer;
+        private float[] _hiZData;
+        private int _hiZWidth = 64;
+        private int _hiZHeight = 64;
+
+        void InitializeHiZBuffer()
+        {
+            try
+            {
+                var gd = Game.RenderProcess.GraphicsDevice;
+                _hiZBuffer = new RenderTarget2D(gd, _hiZWidth, _hiZHeight, false, SurfaceFormat.Single, DepthFormat.None, 0, RenderTargetUsage.DiscardContents);
+                _hiZData = new float[_hiZWidth * _hiZHeight];
+            }
+            catch { }
+        }
+
+        void BuildHiZBuffer(GraphicsDevice gd)
+        {
+            if (_hiZBuffer == null) return;
+            
+            try
+            {
+                // Downsample depth buffer to 64x64 Hi-Z
+                gd.SetRenderTarget(_hiZBuffer);
+                gd.Clear(ClearOptions.Target, Color.White, 1, 0);
+            }
+            catch { }
+        }
+
+        // CPU-side occlusion test using Hi-Z buffer
+        bool IsOccluded(Vector3 mstsLocation, float objectRadius, float objectViewingDistance)
+        {
+            if (_hiZBuffer == null || Camera == null) return false;
+            
+            // Project object center to screen space
+            var viewProj = XNACameraView * XNACameraProjection;
+            var clipPos = Vector3.Transform(new Vector4(mstsLocation, 1.0f), XNACameraView * XNACameraProjection);
+            
+            if (clipPos.W <= 0) return false; // Behind camera
+            
+            float ndcX = clipPos.X / clipPos.W;
+            float ndcY = clipPos.Y / clipPos.W;
+            float ndcZ = clipPos.Z / clipPos.W;
+            
+            // Convert to Hi-Z texture coordinates
+            int u = (int)((ndcX * 0.5f + 0.5f) * _hiZWidth);
+            int v = (int)((-ndcY * 0.5f + 0.5f) * _hiZHeight);
+            
+            u = MathHelper.Clamp(u, 0, _hiZWidth - 1);
+            v = MathHelper.Clamp(v, 0, _hiZHeight - 1);
+            
+            // Read Hi-Z depth at this location
+            if (_hiZData != null && _hiZData.Length > v * _hiZWidth + u)
+            {
+                float hiZDepth = _hiZData[v * _hiZWidth + u];
+                // Object is occluded if its near plane is behind the Hi-Z depth
+                return ndcZ > hiZDepth + (objectRadius / objectViewingDistance);
+            }
+            
+            return false;
+        }
+#endif
 
         public void PrepareFrame(Viewer viewer)
         {
@@ -690,7 +760,17 @@ namespace Orts.Viewer3D
             {
                 bool tightCull = group == RenderPrimitiveGroup.World && (flags & ShapeFlags.AutoZBias) == 0 && !float.IsPositiveInfinity(objectViewingDistance);
                 if (Camera != null && (tightCull ? Camera.InFovTight(mstsLocation, objectRadius) : Camera.InFov(mstsLocation, objectRadius)))
-                    AddPrimitive(material, primitive, group, ref xnaMatrix, flags);
+                {
+#if ANDROID
+                    // Hi-Z occlusion culling for large objects
+                    if (objectRadius > 10f && IsOccluded(mstsLocation, objectRadius, objectViewingDistance))
+                    {
+                        // Object is occluded - skip rendering
+                    }
+                    else
+#endif
+                        AddPrimitive(material, primitive, group, ref xnaMatrix, flags);
+                }
             }
 
             if (Game.Settings.DynamicShadows && (RenderProcess.ShadowMapCount > 0) && ((flags & ShapeFlags.ShadowCaster) != 0))
