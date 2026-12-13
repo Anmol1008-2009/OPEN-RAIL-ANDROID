@@ -152,10 +152,13 @@ namespace Orts.Viewer3D
             Debug.Assert(MaxParticles * VerticiesPerParticle < ushort.MaxValue, "The maximum number of precipitation verticies must be able to fit in a ushort (16bit unsigned) index buffer.");
 
             Vertices = new ParticleVertex[MaxParticles * VerticiesPerParticle];
-            VertexDeclaration = new VertexDeclaration(ParticleVertex.SizeInBytes, ParticleVertex.VertexElements);
-            VertexStride = Marshal.SizeOf(typeof(ParticleVertex));
-            VertexBuffer = new DynamicVertexBuffer(graphicsDevice, VertexDeclaration, MaxParticles * VerticiesPerParticle, BufferUsage.WriteOnly);
-            IndexBuffer = InitIndexBuffer(graphicsDevice, MaxParticles * IndicesPerParticle);
+            GraphicsMarshal.Run(() =>
+            {
+                VertexDeclaration = new VertexDeclaration(ParticleVertex.SizeInBytes, ParticleVertex.VertexElements);
+                VertexStride = Marshal.SizeOf(typeof(ParticleVertex));
+                VertexBuffer = new DynamicVertexBuffer(graphicsDevice, VertexDeclaration, MaxParticles * VerticiesPerParticle, BufferUsage.WriteOnly);
+                IndexBuffer = InitIndexBuffer(graphicsDevice, MaxParticles * IndicesPerParticle);
+            });
 
             Heights = new HeightCache(8);
 

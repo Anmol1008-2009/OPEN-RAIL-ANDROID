@@ -125,8 +125,7 @@ namespace Orts.Viewer3D
                     }
                 }
             }
-            indexBuffer = new IndexBuffer(graphicsDevice, typeof(short), indexData.Count, BufferUsage.WriteOnly);
-            indexBuffer.SetData(indexData.ToArray());
+            var idxArr = indexData.ToArray();
             var vertexData = new List<VertexPositionNormalTexture>(17 * 17);
             for (var z = 0; z < 17; ++z)
             {
@@ -146,8 +145,18 @@ namespace Orts.Viewer3D
                     vertexData.Add(new VertexPositionNormalTexture(new Vector3(e, y, n), Vector3.UnitY, new Vector2(U, V)));
                 }
             }
-            vertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertexData.Count, BufferUsage.WriteOnly);
-            vertexBuffer.SetData(vertexData.ToArray());
+            var vtxArr = vertexData.ToArray();
+            IndexBuffer ib = null;
+            VertexBuffer vb = null;
+            GraphicsMarshal.Run(() =>
+            {
+                ib = new IndexBuffer(graphicsDevice, typeof(short), idxArr.Length, BufferUsage.WriteOnly);
+                ib.SetData(idxArr);
+                vb = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vtxArr.Length, BufferUsage.WriteOnly);
+                vb.SetData(vtxArr);
+            });
+            indexBuffer = ib;
+            vertexBuffer = vb;
         }
 
         [CallOnThread("Loader")]

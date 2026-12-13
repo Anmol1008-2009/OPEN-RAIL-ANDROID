@@ -676,8 +676,11 @@ namespace Orts.Viewer3D
 				new VertexPositionColorTexture(new Vector3(+radius, -radius, 0), color, new Vector2(u0, v1)),
 			};
 
-            VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionColorTexture), verticies.Length, BufferUsage.WriteOnly);
-            VertexBuffer.SetData(verticies);
+            GraphicsMarshal.Run(() =>
+            {
+                VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionColorTexture), verticies.Length, BufferUsage.WriteOnly);
+                VertexBuffer.SetData(verticies);
+            });
 
             Material = material;
         }

@@ -462,7 +462,14 @@ void _PSSceneryFade(inout float4 Color, in VERTEX_OUTPUT In)
 float4 _PSSampleImageBias(in VERTEX_OUTPUT In)
 {
 	float dist = length(In.RelPosition.xyz);
-	float mipBias = clamp((dist - 200.0) * 0.002, 0.0, 2.5);
+	float mipBias = clamp((dist - 80.0) * 0.025, 0.0, 4.5);
+	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
+}
+
+float4 _PSSampleVegetationBias(in VERTEX_OUTPUT In)
+{
+	float dist = length(In.RelPosition.xyz);
+	float mipBias = clamp(2.0 + (dist - 30.0) * 0.03, 2.0, 5.5);
 	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
 }
 
@@ -515,7 +522,7 @@ float4 PSImage9_1(in VERTEX_OUTPUT In) : COLOR0
 
 float4 PSVegetation(in VERTEX_OUTPUT In) : COLOR0
 {
-	float4 Color = _PSSampleImageBias(In);
+	float4 Color = _PSSampleVegetationBias(In);
     // Alpha testing:
     clip(Color.a - ReferenceAlpha);
 	// Ambient effect applies first; no shadow effect for vegetation; night-time textures cancel out all normal lighting.
@@ -525,8 +532,9 @@ float4 PSVegetation(in VERTEX_OUTPUT In) : COLOR0
 	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
 	// Night-time darkens everything, except night-time textures.
 	litColor *= NightColorModifier;
-	// Headlights effect use original Color.
-	_PSApplyHeadlights(litColor, Color.rgb, In);
+	// Headlights effect use original Color (skip beyond 120m to save mobile fragment bandwidth on trees).
+	if (length(In.RelPosition.xyz) < 120.0)
+		_PSApplyHeadlights(litColor, Color.rgb, In);
 	// And fogging is last.
 	_PSApplyFog(litColor, In);
 	_PSSceneryFade(Color, In);
@@ -546,8 +554,9 @@ float4 PSTerrain(uniform bool ShaderModel3, in VERTEX_OUTPUT In) : COLOR0
 	litColor = lerp(litColor, _PSGetOvercastColor(Color, In), Overcast.x);
 	// Night-time darkens everything, except night-time textures.
 	litColor *= NightColorModifier;
-	// Overlay image for terrain.
-	litColor.rgb *= tex2D(Overlay, In.TexCoords.xy * OverlayScale).rgb * 2;
+	// Overlay image for terrain (blurrier mipmaps at distance for bandwidth savings).
+	float overlayBias = clamp((length(In.RelPosition.xyz) - 80.0) * 0.02, 0.0, 3.5);
+	litColor.rgb *= tex2Dbias(Overlay, float4(In.TexCoords.xy * OverlayScale, 0, overlayBias)).rgb * 2;
 	// Headlights effect use original Color.
 	_PSApplyHeadlights(litColor, Color.rgb, In);
 	// And fogging is last.

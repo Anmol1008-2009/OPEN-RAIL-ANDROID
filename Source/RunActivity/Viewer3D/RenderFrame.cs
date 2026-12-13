@@ -130,9 +130,12 @@ namespace Orts.Viewer3D
         {
             if (DummyVertexBuffer == null)
             {
-                var vertexBuffer = new VertexBuffer(graphicsDevice, new VertexDeclaration(ShapeInstanceData.SizeInBytes, ShapeInstanceData.VertexElements), 1, BufferUsage.WriteOnly);
-                vertexBuffer.SetData(new Matrix[] { Matrix.Identity });
-                DummyVertexBuffer = vertexBuffer;
+                DummyVertexBuffer = GraphicsMarshal.Run(() =>
+                {
+                    var vertexBuffer = new VertexBuffer(graphicsDevice, new VertexDeclaration(ShapeInstanceData.SizeInBytes, ShapeInstanceData.VertexElements), 1, BufferUsage.WriteOnly);
+                    vertexBuffer.SetData(new Matrix[] { Matrix.Identity });
+                    return vertexBuffer;
+                });
             }
             return DummyVertexBuffer;
         }
@@ -638,7 +641,8 @@ namespace Orts.Viewer3D
         {
             if (float.IsPositiveInfinity(objectViewingDistance) || (Camera != null && Camera.InRange(mstsLocation, objectRadius, objectViewingDistance)))
             {
-                if (Camera != null && Camera.InFov(mstsLocation, objectRadius))
+                bool tightCull = group == RenderPrimitiveGroup.World && (flags & ShapeFlags.AutoZBias) == 0 && !float.IsPositiveInfinity(objectViewingDistance);
+                if (Camera != null && (tightCull ? Camera.InFovTight(mstsLocation, objectRadius) : Camera.InFov(mstsLocation, objectRadius)))
                     AddPrimitive(material, primitive, group, ref xnaMatrix, flags);
             }
 

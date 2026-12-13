@@ -21,6 +21,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using Microsoft.Xna.Framework.Graphics;
+using ORTS.Common;
 using ORTS.IO;
 
 namespace Orts.Formats.Msts
@@ -212,23 +213,27 @@ namespace Orts.Formats.Msts
                     }
                 }
                 var finalFormat = textureFormat;
-                try
+                GraphicsMarshal.Run(() =>
                 {
-                    texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
-                    texture.Tag = aceInfo;
-                    for (int i = 0; i < keptCount; i++)
-                        texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
-                }
-                catch when (fallbackRgba != null)
-                {
-                    MobileTextureCache.TextureMode = MobileTextureMode.FullRgba;
-                    finalFormat = SurfaceFormat.Color;
-                    keptMips = fallbackRgba;
-                    texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
-                    texture.Tag = aceInfo;
-                    for (int i = 0; i < keptCount; i++)
-                        texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
-                }
+                    try
+                    {
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                        texture.Tag = aceInfo;
+                        for (int i = 0; i < keptCount; i++)
+                            texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
+                    }
+                    catch when (fallbackRgba != null)
+                    {
+                        try { texture?.Dispose(); } catch { }
+                        MobileTextureCache.TextureMode = MobileTextureMode.FullRgba;
+                        finalFormat = SurfaceFormat.Color;
+                        keptMips = fallbackRgba;
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                        texture.Tag = aceInfo;
+                        for (int i = 0; i < keptCount; i++)
+                            texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
+                    }
+                });
                 MobileTextureCache.SaveCachedTexture(sourcePath, effWidth, effHeight, finalFormat, aceInfo.AlphaBits, keptMips);
 #else
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
@@ -262,8 +267,11 @@ namespace Orts.Formats.Msts
             else
             {
 #if ANDROID
-                texture = new Texture2D(graphicsDevice, width, height, (options & SimisAceFormatOptions.MipMaps) != 0, SurfaceFormat.Color);
-                texture.Tag = aceInfo;
+                GraphicsMarshal.Run(() =>
+                {
+                    texture = new Texture2D(graphicsDevice, width, height, (options & SimisAceFormatOptions.MipMaps) != 0, SurfaceFormat.Color);
+                    texture.Tag = aceInfo;
+                });
 #endif
                 // Structured data is stored as a table of 32bit offsets to each scanline of each image.
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
@@ -304,7 +312,7 @@ namespace Orts.Formats.Msts
                                 buffer[imageWidth * y + x] += (0xFF << 24);
                         }
                     }
-                    texture.SetData(imageIndex, null, buffer, 0, imageWidth * imageHeight);
+                    GraphicsMarshal.Run(() => texture.SetData(imageIndex, null, buffer, 0, imageWidth * imageHeight));
                 }
             }
 

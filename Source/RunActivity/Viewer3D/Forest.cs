@@ -31,6 +31,7 @@ namespace Orts.Viewer3D
     public class ForestViewer
     {
         public static float AndroidForestDensity { get; set; } = 0.75f;
+        public static float AndroidMaxForestDistance { get; set; } = 850f;
 
         readonly Viewer Viewer;
         readonly WorldPosition Position;
@@ -59,8 +60,13 @@ namespace Orts.Viewer3D
                 var dTileX = Position.TileX - Viewer.Camera.TileX;
                 var dTileZ = Position.TileZ - Viewer.Camera.TileZ;
                 var mstsLocation = Position.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                float maxForestDist = Math.Min(Viewer.Settings.ViewingDistance, AndroidMaxForestDistance);
+                if (!Viewer.Camera.InRange(mstsLocation, Primitive.ObjectRadius, maxForestDist))
+                    return;
+                if (!Viewer.Camera.InFovTight(mstsLocation, Primitive.ObjectRadius))
+                    return;
                 var xnaMatrix = Matrix.CreateTranslation(mstsLocation.X, mstsLocation.Y, -mstsLocation.Z);
-                frame.AddAutoPrimitive(mstsLocation, Primitive.ObjectRadius, float.MaxValue, Material, Primitive, RenderPrimitiveGroup.World, ref xnaMatrix, Viewer.Settings.ShadowAllShapes ? ShapeFlags.ShadowCaster : ShapeFlags.None);
+                frame.AddAutoPrimitive(mstsLocation, Primitive.ObjectRadius, maxForestDist, Material, Primitive, RenderPrimitiveGroup.World, ref xnaMatrix, Viewer.Settings.ShadowAllShapes ? ShapeFlags.ShadowCaster : ShapeFlags.None);
             }
         }
 
@@ -94,8 +100,12 @@ namespace Orts.Viewer3D
 
             if (trees.Count > 0)
             {
-                VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), trees.Count, BufferUsage.WriteOnly);
-                VertexBuffer.SetData(trees.ToArray());
+                var arr = trees.ToArray();
+                GraphicsMarshal.Run(() =>
+                {
+                    VertexBuffer = new VertexBuffer(viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), arr.Length, BufferUsage.WriteOnly);
+                    VertexBuffer.SetData(arr);
+                });
             }
 
             PrimitiveCount = trees.Count / 3;

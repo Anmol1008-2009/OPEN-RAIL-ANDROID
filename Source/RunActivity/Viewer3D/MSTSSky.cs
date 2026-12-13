@@ -455,13 +455,16 @@ namespace Orts.Viewer3D
         private void InitializeVertexBuffers(GraphicsDevice graphicsDevice)
         {
             // Initialize the vertex and index buffers, allocating memory for each vertex and index
-            MSTSSkyVertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertexList.Length, BufferUsage.WriteOnly);
-            MSTSSkyVertexBuffer.SetData(vertexList);
-            if (MSTSSkyIndexBuffer == null)
+            GraphicsMarshal.Run(() =>
             {
-                MSTSSkyIndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), indexCount, BufferUsage.WriteOnly);
-                MSTSSkyIndexBuffer.SetData(triangleListIndices);
-            }
+                MSTSSkyVertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertexList.Length, BufferUsage.WriteOnly);
+                MSTSSkyVertexBuffer.SetData(vertexList);
+                if (MSTSSkyIndexBuffer == null)
+                {
+                    MSTSSkyIndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), indexCount, BufferUsage.WriteOnly);
+                    MSTSSkyIndexBuffer.SetData(triangleListIndices);
+                }
+            });
         }
 
     } // SkyMesh

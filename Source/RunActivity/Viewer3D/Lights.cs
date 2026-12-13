@@ -769,16 +769,22 @@ namespace Orts.Viewer3D
                     vertexData[6 * state + 4] = new LightGlowVertex(new Vector2(0, 1), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
                     vertexData[6 * state + 5] = new LightGlowVertex(new Vector2(0, 0), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
                 });
-                VertexBuffer = new VertexBuffer(renderProcess.GraphicsDevice, VertexDeclaration, vertexData.Length, BufferUsage.WriteOnly);
-                VertexBuffer.SetData(vertexData);
+                GraphicsMarshal.Run(() =>
+                {
+                    VertexBuffer = new VertexBuffer(renderProcess.GraphicsDevice, VertexDeclaration, vertexData.Length, BufferUsage.WriteOnly);
+                    VertexBuffer.SetData(vertexData);
+                });
             }
             if (IndexBuffer == null)
             {
                 var indexData = new short[] {
                     0, 1, 2, 3, 4, 5
                 };
-                IndexBuffer = new IndexBuffer(renderProcess.GraphicsDevice, typeof(short), indexData.Length, BufferUsage.WriteOnly);
-                IndexBuffer.SetData(indexData);
+                GraphicsMarshal.Run(() =>
+                {
+                    IndexBuffer = new IndexBuffer(renderProcess.GraphicsDevice, typeof(short), indexData.Length, BufferUsage.WriteOnly);
+                    IndexBuffer.SetData(indexData);
+                });
             }
 
             UpdateState(lightViewer);
@@ -879,8 +885,11 @@ namespace Orts.Viewer3D
                     vertexData[(CircleSegments + 2) * state + CircleSegments + 0] = new LightConeVertex(position1, position2, color1, color2);
                     vertexData[(CircleSegments + 2) * state + CircleSegments + 1] = new LightConeVertex(new Vector3(position1.X, position1.Y, position1.Z - distance1), new Vector3(position2.X, position2.Y, position2.Z - distance2), color1, color2);
                 });
-                VertexBuffer = new VertexBuffer(renderProcess.GraphicsDevice, VertexDeclaration, vertexData.Length, BufferUsage.WriteOnly);
-                VertexBuffer.SetData(vertexData);
+                GraphicsMarshal.Run(() =>
+                {
+                    VertexBuffer = new VertexBuffer(renderProcess.GraphicsDevice, VertexDeclaration, vertexData.Length, BufferUsage.WriteOnly);
+                    VertexBuffer.SetData(vertexData);
+                });
             }
             if (IndexBuffer == null)
             {
@@ -895,8 +904,11 @@ namespace Orts.Viewer3D
                     indexData[6 * i + 4] = (short)i2;
                     indexData[6 * i + 5] = (short)(CircleSegments + 1);
                 }
-                IndexBuffer = new IndexBuffer(renderProcess.GraphicsDevice, typeof(short), indexData.Length, BufferUsage.WriteOnly);
-                IndexBuffer.SetData(indexData);
+                GraphicsMarshal.Run(() =>
+                {
+                    IndexBuffer = new IndexBuffer(renderProcess.GraphicsDevice, typeof(short), indexData.Length, BufferUsage.WriteOnly);
+                    IndexBuffer.SetData(indexData);
+                });
             }
             if (BlendState_SourceZeroDestOne == null)
                 BlendState_SourceZeroDestOne = new BlendState 

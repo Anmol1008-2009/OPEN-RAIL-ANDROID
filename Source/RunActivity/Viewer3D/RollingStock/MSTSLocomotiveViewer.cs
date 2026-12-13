@@ -874,27 +874,27 @@ namespace Orts.Viewer3D.RollingStock
 
         public static void Reset()
         {
+            var toDispose = new List<Texture2D>();
             foreach (var arr in PDayTextures.Values)
-                DisposeFrames(arr);
+                if (arr != null) toDispose.AddRange(arr);
             foreach (var arr in PNightTextures.Values)
-                DisposeFrames(arr);
+                if (arr != null) toDispose.AddRange(arr);
             foreach (var arr in PLightTextures.Values)
-                DisposeFrames(arr);
+                if (arr != null) toDispose.AddRange(arr);
             DayTextures.Clear();
             NightTextures.Clear();
             LightTextures.Clear();
             PDayTextures.Clear();
             PNightTextures.Clear();
             PLightTextures.Clear();
-        }
-
-        static void DisposeFrames(Texture2D[] frames)
-        {
-            if (frames == null) return;
-            foreach (var f in frames)
+            if (toDispose.Count > 0)
             {
-                if (f != null && !f.IsDisposed && f != SharedMaterialManager.MissingTexture)
-                    try { f.Dispose(); } catch { }
+                GraphicsMarshal.Run(() =>
+                {
+                    foreach (var f in toDispose)
+                        if (f != null && !f.IsDisposed && f != SharedMaterialManager.MissingTexture)
+                            try { f.Dispose(); } catch { }
+                });
             }
         }
 
@@ -1240,18 +1240,21 @@ namespace Orts.Viewer3D.RollingStock
 
             _PrevScreenSize = DisplaySize;
 
-            _LetterboxTexture = new Texture2D(viewer.GraphicsDevice, 1, 1);
-            _LetterboxTexture.SetData(new Color[] { Color.Black });
-
-            // Use same shader for both front-facing and rear-facing cabs.
-            if (_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF != null)
+            GraphicsMarshal.Run(() =>
             {
-                _Shader = new CabShader(viewer.GraphicsDevice,
-                    ExtendedCVF.TranslatedPosition(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light1Position, DisplaySize),
-                    ExtendedCVF.TranslatedPosition(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light2Position, DisplaySize),
-                    ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light1Color),
-                    ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light2Color));
-            }
+                _LetterboxTexture = new Texture2D(viewer.GraphicsDevice, 1, 1);
+                _LetterboxTexture.SetData(new Color[] { Color.Black });
+
+                // Use same shader for both front-facing and rear-facing cabs.
+                if (_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF != null)
+                {
+                    _Shader = new CabShader(viewer.GraphicsDevice,
+                        ExtendedCVF.TranslatedPosition(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light1Position, DisplaySize),
+                        ExtendedCVF.TranslatedPosition(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light2Position, DisplaySize),
+                        ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light1Color),
+                        ExtendedCVF.TranslatedColor(_Locomotive.CabViewList[(int)CabViewType.Front].ExtendedCVF.Light2Color));
+                }
+            });
 
             _Sprite2DCabView = (SpriteBatchMaterial)viewer.MaterialManager.Load("SpriteBatch", effect: _Shader);
 

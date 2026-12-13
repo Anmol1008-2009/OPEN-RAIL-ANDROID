@@ -1397,10 +1397,13 @@ namespace Orts.Viewer3D.Processes
 
             public LoadingPrimitive(Game game)
             {
-                Material = GetMaterial(game);
-                var verticies = GetVerticies(game);
-                VertexBuffer = new VertexBuffer(game.GraphicsDevice, typeof(VertexPositionTexture), verticies.Length, BufferUsage.WriteOnly);
-                VertexBuffer.SetData(verticies);
+                GraphicsMarshal.Run(() =>
+                {
+                    Material = GetMaterial(game);
+                    var verticies = GetVerticies(game);
+                    VertexBuffer = new VertexBuffer(game.GraphicsDevice, typeof(VertexPositionTexture), verticies.Length, BufferUsage.WriteOnly);
+                    VertexBuffer.SetData(verticies);
+                });
             }
 
             virtual protected LoadingMaterial GetMaterial(Game game)
@@ -1421,7 +1424,11 @@ namespace Orts.Viewer3D.Processes
 
             public void Dispose()
             {
-                Material.Dispose();
+                GraphicsMarshal.Run(() =>
+                {
+                    VertexBuffer?.Dispose();
+                    Material?.Dispose();
+                });
             }
             
             public override void Draw(GraphicsDevice graphicsDevice)

@@ -159,10 +159,13 @@ namespace Orts.Viewer3D
         // Internal callers expect a new `Texture2D` for every load so we must also provide a new missing texture for each.
         internal static Texture2D GetInternalMissingTexture(GraphicsDevice graphicsDevice)
         {
-            var texture = new Texture2D(graphicsDevice, 1, 1);
-            if (HighlightMissingTextures) texture.SetData(new[] { Color.Magenta });
-            else texture.SetData(new[] { Color.Gray });
-            return texture;
+            return GraphicsMarshal.Run(() =>
+            {
+                var texture = new Texture2D(graphicsDevice, 1, 1);
+                if (HighlightMissingTextures) texture.SetData(new[] { Color.Magenta });
+                else texture.SetData(new[] { Color.Gray });
+                return texture;
+            });
         }
 
         /// <summary>
@@ -185,7 +188,7 @@ namespace Orts.Viewer3D
             {
                 case ".bmp":
                 case ".png":
-                    return Texture2D.FromFile(graphicsDevice, path);
+                    return GraphicsMarshal.Run(() => Texture2D.FromFile(graphicsDevice, path));
                 default:
                     Trace.TraceError("Unsupported internal file: {0}", path);
                     return GetInternalMissingTexture(graphicsDevice);
@@ -239,9 +242,12 @@ namespace Orts.Viewer3D
                             region[y * w + x] = new Microsoft.Xna.Framework.Color(c.Red, c.Green, c.Blue, c.Alpha);
                         }
                     }
-                    var cropped = new Texture2D(graphicsDevice, w, h);
-                    cropped.SetData(region);
-                    return cropped;
+                    return GraphicsMarshal.Run(() =>
+                    {
+                        var cropped = new Texture2D(graphicsDevice, w, h);
+                        cropped.SetData(region);
+                        return cropped;
+                    });
                 }
 #endif
             }
@@ -274,11 +280,24 @@ namespace Orts.Viewer3D
 
         public void Sweep()
         {
+            var toDispose = new List<Texture2D>();
             foreach (var path in TextureMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key).ToList())
-                RemoveTrackedTexture(path, dispose: true);
+            {
+                var tex = RemoveTrackedTexture(path, dispose: false);
+                if (tex != null) toDispose.Add(tex);
+            }
 
             if (TotalTextureBytes > AndroidTextureBudgetBytes)
-                EvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85));
+                CollectEvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85), toDispose);
+
+            if (toDispose.Count > 0)
+            {
+                GraphicsMarshal.Run(() =>
+                {
+                    foreach (var tex in toDispose)
+                        try { if (!tex.IsDisposed) tex.Dispose(); } catch { }
+                });
+            }
         }
 
         Texture2D TrackTexture(string key, Texture2D texture)
@@ -299,16 +318,20 @@ namespace Orts.Viewer3D
             return texture;
         }
 
-        void RemoveTrackedTexture(string key, bool dispose)
+        Texture2D RemoveTrackedTexture(string key, bool dispose)
         {
+            Texture2D removable = null;
             if (Textures.TryGetValue(key, out var tex))
             {
-                if (dispose && tex != null && !tex.IsDisposed
+                if (tex != null && !tex.IsDisposed
                     && tex != SharedMaterialManager.MissingTexture
                     && tex != SharedMaterialManager.DefaultSnowTexture
                     && tex != SharedMaterialManager.DefaultDMSnowTexture)
                 {
-                    tex.Dispose();
+                    if (dispose)
+                        GraphicsMarshal.Run(() => { try { tex.Dispose(); } catch { } });
+                    else
+                        removable = tex;
                 }
                 Textures.Remove(key);
             }
@@ -319,9 +342,10 @@ namespace Orts.Viewer3D
                 TextureBytes.Remove(key);
             }
             TextureLastUsed.Remove(key);
+            return removable;
         }
 
-        void EvictLruTextures(long targetBytes)
+        void CollectEvictLruTextures(long targetBytes, List<Texture2D> toDispose)
         {
             if (TextureMarks.Count == 0)
                 return;
@@ -337,7 +361,8 @@ namespace Orts.Viewer3D
                     break;
                 if (TextureMarks.TryGetValue(key, out var marked) && marked)
                     continue;
-                RemoveTrackedTexture(key, dispose: true);
+                var tex = RemoveTrackedTexture(key, dispose: false);
+                if (tex != null) toDispose.Add(tex);
             }
         }
 
@@ -917,7 +942,19 @@ namespace Orts.Viewer3D
 
         internal static void ClearSamplerStates()
         {
+            if (SamplerStates.Count == 0) return;
+            var states = new List<SamplerState>();
+            foreach (var dict in SamplerStates.Values)
+                states.AddRange(dict.Values);
             SamplerStates.Clear();
+            if (states.Count > 0)
+            {
+                GraphicsMarshal.Run(() =>
+                {
+                    foreach (var s in states)
+                        try { s.Dispose(); } catch { }
+                });
+            }
         }
 
         public SceneryMaterial(Viewer viewer, string texturePath, SceneryMaterialOptions options, float mipMapBias)
@@ -1191,18 +1228,20 @@ namespace Orts.Viewer3D
                 SamplerStates.Add(textureAddressMode, new Dictionary<float, SamplerState>());
 
 #if ANDROID
+            bool isVeg = (Options & SceneryMaterialOptions.ShaderMask) == SceneryMaterialOptions.ShaderVegetation;
             float effectiveBias = mipMapBias + AndroidMipBias;
-            if (!SamplerStates[textureAddressMode].ContainsKey(effectiveBias))
-                SamplerStates[textureAddressMode].Add(effectiveBias, new SamplerState
+            float cacheKey = isVeg ? effectiveBias + 1000f : effectiveBias;
+            if (!SamplerStates[textureAddressMode].ContainsKey(cacheKey))
+                SamplerStates[textureAddressMode].Add(cacheKey, new SamplerState
                 {
                     AddressU = textureAddressMode,
                     AddressV = textureAddressMode,
-                    Filter = AndroidMaxAnisotropy <= 1 ? TextureFilter.Linear : TextureFilter.Anisotropic,
-                    MaxAnisotropy = Math.Clamp(AndroidMaxAnisotropy, 1, 16),
+                    Filter = (isVeg || AndroidMaxAnisotropy <= 1) ? TextureFilter.Linear : TextureFilter.Anisotropic,
+                    MaxAnisotropy = isVeg ? 1 : Math.Clamp(AndroidMaxAnisotropy, 1, 16),
                     MipMapLevelOfDetailBias = effectiveBias
                 });
 
-            return SamplerStates[textureAddressMode][effectiveBias];
+            return SamplerStates[textureAddressMode][cacheKey];
 #else
             if (!SamplerStates[textureAddressMode].ContainsKey(mipMapBias))
                 SamplerStates[textureAddressMode].Add(mipMapBias, new SamplerState
@@ -1393,8 +1432,14 @@ namespace Orts.Viewer3D
         public void Set2DRenderer(RollingStock.CabViewControlRenderer cabViewControlRenderer)
         {
             ScreenRenderer = cabViewControlRenderer;
-            Texture = new RenderTarget2D(Viewer.GraphicsDevice,
-                (int)ScreenRenderer.Control.Width, (int)ScreenRenderer.Control.Height, false, SurfaceFormat.Color, DepthFormat.None, 8, RenderTargetUsage.DiscardContents);
+            int msaa =
+#if ANDROID
+                0;
+#else
+                8;
+#endif
+            Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
+                Math.Max(1, (int)ScreenRenderer.Control.Width), Math.Max(1, (int)ScreenRenderer.Control.Height), false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)

@@ -412,9 +412,13 @@ namespace Orts.Viewer3D
             if (indexData.Count == 16 * 16 * 6)
                 return null;
 
-            var indexBuffer = new IndexBuffer(Viewer.GraphicsDevice, typeof(short), indexData.Count, BufferUsage.WriteOnly);
-            indexBuffer.SetData(indexData.ToArray());
-            return indexBuffer;
+            var arr = indexData.ToArray();
+            return GraphicsMarshal.Run(() =>
+            {
+                var indexBuffer = new IndexBuffer(Viewer.GraphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
+                indexBuffer.SetData(arr);
+                return indexBuffer;
+            });
         }
 
         VertexBuffer GetVertexBuffer(out float averageElevation)
@@ -446,9 +450,13 @@ namespace Orts.Viewer3D
             }
 
             averageElevation = totalElevation / vertexData.Count;
-            var patchVertexBuffer = new VertexBuffer(Viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), vertexData.Count, BufferUsage.WriteOnly);
-            patchVertexBuffer.SetData(vertexData.ToArray());
-            return patchVertexBuffer;
+            var arr = vertexData.ToArray();
+            return GraphicsMarshal.Run(() =>
+            {
+                var patchVertexBuffer = new VertexBuffer(Viewer.GraphicsDevice, typeof(VertexPositionNormalTexture), arr.Length, BufferUsage.WriteOnly);
+                patchVertexBuffer.SetData(arr);
+                return patchVertexBuffer;
+            });
         }
 
         [CallOnThread("Loader")]
@@ -493,8 +501,12 @@ namespace Orts.Viewer3D
                 }
             }
 
-            SharedPatchIndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), indexData.Count, BufferUsage.WriteOnly);
-            SharedPatchIndexBuffer.SetData(indexData.ToArray());
+            var arr = indexData.ToArray();
+            GraphicsMarshal.Run(() =>
+            {
+                SharedPatchIndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
+                SharedPatchIndexBuffer.SetData(arr);
+            });
         }
     }
 

@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Xna.Framework.Graphics;
+using ORTS.Common;
 
 namespace Orts.Formats.Msts
 {
@@ -95,15 +96,20 @@ namespace Orts.Formats.Msts
                 if (w <= 0 || h <= 0 || levels <= 0 || levels > 16)
                     return false;
 
-                var tex = new Texture2D(device, w, h, levels > 1, fmt);
-                tex.Tag = new AceInfo { AlphaBits = alphaBits };
+                var mipData = new byte[levels][];
                 for (int i = 0; i < levels; i++)
                 {
                     int len = br.ReadInt32();
-                    var data = br.ReadBytes(len);
-                    tex.SetData(i, null, data, 0, len);
+                    mipData[i] = br.ReadBytes(len);
                 }
-                texture = tex;
+                texture = GraphicsMarshal.Run(() =>
+                {
+                    var tex = new Texture2D(device, w, h, levels > 1, fmt);
+                    tex.Tag = new AceInfo { AlphaBits = alphaBits };
+                    for (int i = 0; i < levels; i++)
+                        tex.SetData(i, null, mipData[i], 0, mipData[i].Length);
+                    return tex;
+                });
                 return true;
             }
             catch

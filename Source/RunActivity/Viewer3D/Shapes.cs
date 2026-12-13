@@ -107,10 +107,19 @@ namespace Orts.Viewer3D
 
         public void Sweep()
         {
-            foreach (var path in ShapeMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key))
+            var toDispose = new List<SharedShape>();
+            foreach (var path in ShapeMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key).ToList())
             {
-                Shapes[path].Dispose();
+                toDispose.Add(Shapes[path]);
                 Shapes.Remove(path);
+            }
+            if (toDispose.Count > 0)
+            {
+                GraphicsMarshal.Run(() =>
+                {
+                    foreach (var s in toDispose)
+                        s.Dispose();
+                });
             }
         }
 
@@ -1793,8 +1802,12 @@ namespace Orts.Viewer3D
         public ShapePrimitive(Material material, SharedShape.VertexBufferSet vertexBufferSet, IList<ushort> indexData, GraphicsDevice graphicsDevice, int[] hierarchy, int hierarchyIndex)
             : this(material, vertexBufferSet, null, indexData.Count / 3, hierarchy, hierarchyIndex)
         {
-            IndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), indexData.Count, BufferUsage.WriteOnly);
-            IndexBuffer.SetData(indexData.ToArray());
+            var arr = indexData.ToArray();
+            GraphicsMarshal.Run(() =>
+            {
+                IndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
+                IndexBuffer.SetData(arr);
+            });
         }
 
         public override void Draw(GraphicsDevice graphicsDevice)
@@ -1821,8 +1834,11 @@ namespace Orts.Viewer3D
 
         public void Dispose()
         {
-            VertexBuffer.Dispose();
-            IndexBuffer.Dispose();
+            GraphicsMarshal.Run(() =>
+            {
+                VertexBuffer?.Dispose();
+                IndexBuffer?.Dispose();
+            });
             PrimitiveCount = 0;
         }
     }
@@ -1904,9 +1920,12 @@ namespace Orts.Viewer3D
             IndexBuffer = shapePrimitive.IndexBuffer;
             PrimitiveCount = shapePrimitive.PrimitiveCount;
 
-            InstanceDeclaration = new VertexDeclaration(ShapeInstanceData.SizeInBytes, ShapeInstanceData.VertexElements);
-            InstanceBuffer = new VertexBuffer(graphicsDevice, InstanceDeclaration, positions.Length, BufferUsage.WriteOnly);
-            InstanceBuffer.SetData(positions);
+            GraphicsMarshal.Run(() =>
+            {
+                InstanceDeclaration = new VertexDeclaration(ShapeInstanceData.SizeInBytes, ShapeInstanceData.VertexElements);
+                InstanceBuffer = new VertexBuffer(graphicsDevice, InstanceDeclaration, positions.Length, BufferUsage.WriteOnly);
+                InstanceBuffer.SetData(positions);
+            });
             InstanceCount = positions.Length;
 
             VertexBufferBindings = new[] { new VertexBufferBinding(VertexBuffer), new VertexBufferBinding(InstanceBuffer, 0, 1) };
@@ -2378,14 +2397,18 @@ namespace Orts.Viewer3D
 
                 ShapePrimitives = new ShapePrimitive[indexes.Count];
                 var primitiveIndex = 0;
-                foreach (var index in indexes)
+                GraphicsMarshal.Run(() =>
                 {
-                    var indexBuffer = new IndexBuffer(sharedShape.Viewer.GraphicsDevice, typeof(short), index.Value.Count, BufferUsage.WriteOnly);
-                    indexBuffer.SetData(index.Value.ToArray());
-                    var primitiveMaterial = primitiveMaterials.First(d => d.Key == index.Key);
-                    ShapePrimitives[primitiveIndex] = new ShapePrimitive(primitiveMaterial.Material, vertexBufferSet, indexBuffer, index.Value.Min(), index.Value.Max() - index.Value.Min() + 1, index.Value.Count / 3, hierarchy, primitiveMaterial.HierachyIndex);
-                    ++primitiveIndex;
-                }
+                    foreach (var index in indexes)
+                    {
+                        var arr = index.Value.ToArray();
+                        var indexBuffer = new IndexBuffer(sharedShape.Viewer.GraphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
+                        indexBuffer.SetData(arr);
+                        var primitiveMaterial = primitiveMaterials.First(d => d.Key == index.Key);
+                        ShapePrimitives[primitiveIndex] = new ShapePrimitive(primitiveMaterial.Material, vertexBufferSet, indexBuffer, index.Value.Min(), index.Value.Max() - index.Value.Min() + 1, arr.Length / 3, hierarchy, primitiveMaterial.HierachyIndex);
+                        ++primitiveIndex;
+                    }
+                });
                 if (sub_object.primitives.Count != indexes.Count)
                     Trace.TraceInformation("{1} -> {2} primitives in {0}", sharedShape.FilePath, sub_object.primitives.Count, indexes.Count);
 #else
@@ -2429,8 +2452,11 @@ namespace Orts.Viewer3D
 
             public VertexBufferSet(VertexPositionNormalTexture[] vertexData, GraphicsDevice graphicsDevice)
             {
-                Buffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertexData.Length, BufferUsage.WriteOnly);
-                Buffer.SetData(vertexData);
+                GraphicsMarshal.Run(() =>
+                {
+                    Buffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertexData.Length, BufferUsage.WriteOnly);
+                    Buffer.SetData(vertexData);
+                });
             }
 
 #if DEBUG_SHAPE_NORMALS
@@ -2555,8 +2581,11 @@ namespace Orts.Viewer3D
                 var displayDetailLevel = lodControl.DistanceLevels.Length - 1;
 
                 // If this LOD group is not in the FOV, skip the whole LOD group.
-                // TODO: This might imair some shadows.
-                if (!Viewer.Camera.InFov(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius))
+                // Use strict screen culling for non-track, non-interior shapes so offscreen trees/buildings don't burn GPU.
+                bool inFov = (flags & (ShapeFlags.AutoZBias | ShapeFlags.Interior)) == 0
+                    ? Viewer.Camera.InFovTight(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius)
+                    : Viewer.Camera.InFov(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius);
+                if (!inFov)
                     continue;
 
                 // We choose the distance level (LOD) to display first:

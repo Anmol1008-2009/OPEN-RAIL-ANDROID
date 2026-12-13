@@ -78,6 +78,7 @@ namespace Orts.Viewer3D.Processes
             Game = game;
 
             WatchdogToken = new WatchdogToken(System.Threading.Thread.CurrentThread);
+            GraphicsMarshal.MarkRenderThread();
 
             Profiler = new Profiler("Render");
             Profiler.SetThread();
@@ -287,6 +288,7 @@ namespace Orts.Viewer3D.Processes
 
         internal void Update(GameTime gameTime)
         {
+            GraphicsMarshal.MarkRenderThread();
             if (IsMouseVisible != Game.IsMouseVisible)
                 Game.IsMouseVisible = IsMouseVisible;
 
@@ -346,6 +348,7 @@ namespace Orts.Viewer3D.Processes
 
         internal void BeginDraw()
         {
+            GraphicsMarshal.MarkRenderThread();
             if (Game.State == null)
                 return;
 

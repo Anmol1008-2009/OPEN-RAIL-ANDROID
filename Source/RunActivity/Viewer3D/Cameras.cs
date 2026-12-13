@@ -64,6 +64,10 @@ namespace Orts.Viewer3D
         Vector3 frustumRightProjected;
         Vector3 frustumLeft;
         Vector3 frustumRight;
+        float tanHalfFovY = 0.5f;
+        float tanHalfFovX = 1.0f;
+        float secHalfFovY = 1.2f;
+        float secHalfFovX = 1.5f;
 
         // This sucks. It's really not camera-related at all.
         public static Matrix XNASkyProjection;
@@ -184,6 +188,10 @@ namespace Orts.Viewer3D
             XNASkyProjection = Matrix.CreatePerspectiveFieldOfView(fovWidthRadians, aspectRatio, NearPlane, farPlaneDistance);    // TODO remove? 
             frustumRightProjected.X = (float)Math.Cos(fovWidthRadians / 2 * aspectRatio);  // Precompute the right edge of the view frustrum.
             frustumRightProjected.Z = (float)Math.Sin(fovWidthRadians / 2 * aspectRatio);
+            tanHalfFovY = (float)Math.Tan(fovWidthRadians * 0.5f);
+            tanHalfFovX = tanHalfFovY * aspectRatio;
+            secHalfFovY = (float)Math.Sqrt(1.0f + tanHalfFovY * tanHalfFovY);
+            secHalfFovX = (float)Math.Sqrt(1.0f + tanHalfFovX * tanHalfFovX);
         }
 
         /// <summary>
@@ -217,6 +225,29 @@ namespace Orts.Viewer3D
                 return false;
             if (frustumRight.X * mstsObjectCenter.X + frustumRight.Y * mstsObjectCenter.Y - frustumRight.Z * mstsObjectCenter.Z > objectRadius)
                 return false;
+            return true;
+        }
+
+        // Strict 5-plane screen frustum cull (near + left/right + top/bottom) without 2x radius bloat
+        public bool InFovTight(Vector3 mstsObjectCenter, float objectRadius)
+        {
+            float rx = mstsObjectCenter.X - cameraLocation.Location.X;
+            float ry = mstsObjectCenter.Y - cameraLocation.Location.Y;
+            float rz = -(mstsObjectCenter.Z - cameraLocation.Location.Z);
+
+            float vz = -(rx * xnaView.M13 + ry * xnaView.M23 + rz * xnaView.M33);
+            float r = objectRadius * 1.05f;
+            if (vz + r < NearPlane)
+                return false;
+
+            float vx = rx * xnaView.M11 + ry * xnaView.M21 + rz * xnaView.M31;
+            if (Math.Abs(vx) > Math.Max(0f, vz) * tanHalfFovX + r * secHalfFovX)
+                return false;
+
+            float vy = rx * xnaView.M12 + ry * xnaView.M22 + rz * xnaView.M32;
+            if (Math.Abs(vy) > Math.Max(0f, vz) * tanHalfFovY + r * secHalfFovY)
+                return false;
+
             return true;
         }
 

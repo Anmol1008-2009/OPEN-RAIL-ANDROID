@@ -17,70 +17,15 @@
 
 #if !WINDOWS
 using System;
-using System.Reflection;
+using ORTS.Common;
 
 namespace Orts.Viewer3D
 {
-    /// <summary>
-    /// Runs an action on MonoGame's render (UI) thread.
-    ///
-    /// Open Rails was written for WindowsDX, which allows GPU resource work on any thread. MonoGame's
-    /// DesktopGL backend requires all GL calls on the render thread and throws "Operation not called on
-    /// UI thread" for things like Texture2D.GetData() invoked from the Loader thread. MonoGame already
-    /// marshals resource *creation* to the render thread via its internal Threading.BlockOnUIThread; this
-    /// helper exposes that same mechanism (via reflection) so the rest of Open Rails' loader code can
-    /// marshal GPU readback/copy operations too. The render loop services these once per frame.
-    /// </summary>
     public static class UIThreadMarshal
     {
-        static readonly Action<Action> BlockOnUIThreadDelegate;
-        static readonly Action RunDelegate;
+        public static void PumpUIThread() => GraphicsMarshal.PumpUIThread();
 
-        static UIThreadMarshal()
-        {
-            try
-            {
-                var monoGameAssembly = typeof(Microsoft.Xna.Framework.Game).Assembly;
-                var threadingType = monoGameAssembly.GetType("Microsoft.Xna.Framework.Threading");
-                var method = threadingType?.GetMethod("BlockOnUIThread",
-                    BindingFlags.NonPublic | BindingFlags.Static, null, new[] { typeof(Action) }, null);
-                if (method != null)
-                    BlockOnUIThreadDelegate = (Action<Action>)Delegate.CreateDelegate(typeof(Action<Action>), method);
-
-                // Threading.Run() drains actions queued by BlockOnUIThread; must be called on the render thread.
-                var runMethod = threadingType?.GetMethod("Run",
-                    BindingFlags.NonPublic | BindingFlags.Static, null, System.Type.EmptyTypes, null);
-                if (runMethod != null)
-                    RunDelegate = (Action)Delegate.CreateDelegate(typeof(Action), runMethod);
-            }
-            catch
-            {
-                BlockOnUIThreadDelegate = null;
-                RunDelegate = null;
-            }
-        }
-
-        /// <summary>
-        /// Drains GPU actions queued by background threads via BlockOnUIThread. MUST be called from the
-        /// render (UI) thread. Used so the render thread can service background-thread GPU work while it
-        /// would otherwise be blocked waiting for the Updater/Loader (avoids a cross-thread GL deadlock).
-        /// </summary>
-        public static void PumpUIThread()
-        {
-            RunDelegate?.Invoke();
-        }
-
-        /// <summary>
-        /// Runs <paramref name="action"/> on the render thread and blocks until it completes. If the
-        /// MonoGame marshalling hook is unavailable, runs it inline (correct on Windows / when already on the UI thread).
-        /// </summary>
-        public static void Run(Action action)
-        {
-            if (BlockOnUIThreadDelegate != null)
-                BlockOnUIThreadDelegate(action);
-            else
-                action();
-        }
+        public static void Run(Action action) => GraphicsMarshal.Run(action);
     }
 }
 #endif

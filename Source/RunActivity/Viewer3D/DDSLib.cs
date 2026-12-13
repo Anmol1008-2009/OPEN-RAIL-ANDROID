@@ -57,6 +57,7 @@
 #define COLOR_SAVE_TO_ARGB 
 
 using Microsoft.Xna.Framework.Graphics;
+using ORTS.Common;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -908,8 +909,12 @@ namespace Orts.Viewer3D
         {
             SurfaceFormat surfaceFormat = SurfaceFormatFromLoadFormat(loadSurfaceFormat, compressionFormat, pixelFlags, rgbBitCount);
 
-            Texture2D tx = new Texture2D(device, width, height, hasMipMaps, surfaceFormat);
-            tx.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = XNATextureNumAlphaBits(tx) };
+            Texture2D tx = GraphicsMarshal.Run(() =>
+            {
+                Texture2D created = new Texture2D(device, width, height, hasMipMaps, surfaceFormat);
+                created.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = XNATextureNumAlphaBits(created) };
+                return created;
+            });
 
             if (tx.Format != surfaceFormat)
             {
@@ -1283,25 +1288,29 @@ namespace Orts.Viewer3D
                             : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rgba, mw, mh, targetFmt);
                     }
 
-                    Texture2D ddsTex;
+                    Texture2D ddsTex = null;
                     var finalFmt = targetFmt;
-                    try
+                    GraphicsMarshal.Run(() =>
                     {
-                        ddsTex = new Texture2D(device, effWidth, effHeight, hasMipMaps, finalFmt);
-                        ddsTex.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = (byte)(dxtAceCode == 0x12 ? 1 : 8) };
-                        for (int i = 0; i < uploadCount; i++)
-                            ddsTex.SetData(i, null, encodedMips[i], 0, encodedMips[i].Length);
-                    }
-                    catch when (fallbackMips != null)
-                    {
-                        Orts.Formats.Msts.MobileTextureCache.TextureMode = Orts.Formats.Msts.MobileTextureMode.FullRgba;
-                        finalFmt = SurfaceFormat.Color;
-                        encodedMips = fallbackMips;
-                        ddsTex = new Texture2D(device, effWidth, effHeight, hasMipMaps, finalFmt);
-                        ddsTex.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = (byte)(dxtAceCode == 0x12 ? 1 : 8) };
-                        for (int i = 0; i < uploadCount; i++)
-                            ddsTex.SetData(i, null, encodedMips[i], 0, encodedMips[i].Length);
-                    }
+                        try
+                        {
+                            ddsTex = new Texture2D(device, effWidth, effHeight, hasMipMaps, finalFmt);
+                            ddsTex.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = (byte)(dxtAceCode == 0x12 ? 1 : 8) };
+                            for (int i = 0; i < uploadCount; i++)
+                                ddsTex.SetData(i, null, encodedMips[i], 0, encodedMips[i].Length);
+                        }
+                        catch when (fallbackMips != null)
+                        {
+                            try { ddsTex?.Dispose(); } catch { }
+                            Orts.Formats.Msts.MobileTextureCache.TextureMode = Orts.Formats.Msts.MobileTextureMode.FullRgba;
+                            finalFmt = SurfaceFormat.Color;
+                            encodedMips = fallbackMips;
+                            ddsTex = new Texture2D(device, effWidth, effHeight, hasMipMaps, finalFmt);
+                            ddsTex.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = (byte)(dxtAceCode == 0x12 ? 1 : 8) };
+                            for (int i = 0; i < uploadCount; i++)
+                                ddsTex.SetData(i, null, encodedMips[i], 0, encodedMips[i].Length);
+                        }
+                    });
 
                     if (reader.BaseStream is FileStream ddsFs)
                         Orts.Formats.Msts.MobileTextureCache.SaveCachedTexture(ddsFs.Name, effWidth, effHeight, finalFmt, (byte)(dxtAceCode == 0x12 ? 1 : 8), encodedMips);

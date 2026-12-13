@@ -1449,9 +1449,15 @@ namespace Orts.Viewer3D
             }
 
             // Create and populate a new ShapePrimitive
-            var indexBuffer = new IndexBuffer(viewer.GraphicsDevice, typeof(short), NumIndices, BufferUsage.WriteOnly);
-            indexBuffer.SetData(TriangleListIndices);
-            return new ShapePrimitive(lodItem.LODMaterial, new SharedShape.VertexBufferSet(VertexList, viewer.GraphicsDevice), indexBuffer, NumIndices / 3, new[] { -1 }, 0);
+            IndexBuffer indexBuffer = null;
+            SharedShape.VertexBufferSet vbs = null;
+            GraphicsMarshal.Run(() =>
+            {
+                indexBuffer = new IndexBuffer(viewer.GraphicsDevice, typeof(short), NumIndices, BufferUsage.WriteOnly);
+                indexBuffer.SetData(TriangleListIndices);
+                vbs = new SharedShape.VertexBufferSet(VertexList, viewer.GraphicsDevice);
+            });
+            return new ShapePrimitive(lodItem.LODMaterial, vbs, indexBuffer, NumIndices / 3, new[] { -1 }, 0);
         }
 
         /// <summary>
