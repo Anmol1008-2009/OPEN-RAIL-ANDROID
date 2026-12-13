@@ -301,9 +301,9 @@ public sealed class TouchControlsOverlay : FrameLayout
         leftDesk.AddView(thrReadoutBox);
 
         var thrCol = CreateCol(context);
-        AddStepRepeatButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52, 500);
+        AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52);
         AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 86, 24);
-        AddStepRepeatButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48, 500);
+        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48);
         leftDesk.AddView(thrCol);
 
         var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
@@ -828,48 +828,6 @@ public sealed class TouchControlsOverlay : FrameLayout
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
             {
                 UserInput.SetTouchCommand(command, false);
-                btn.Alpha = 1.0f;
-            }
-            e.Handled = true;
-        };
-
-        parent.AddView(btn);
-        return btn;
-    }
-
-    private Button AddStepRepeatButton(Context ctx, LinearLayout parent, string label, UserCommand command, string hexColor, int widthDp, int heightDp, int intervalMs)
-    {
-        var btn = CreateGlassButton(ctx, label, hexColor, widthDp, heightDp);
-        var repeatHandler = Looper.MainLooper != null ? new Handler(Looper.MainLooper) : null;
-        bool holding = false;
-        Action? tickAction = null;
-        tickAction = () =>
-        {
-            if (!holding || !IsAttachedToWindow) return;
-            UserInput.PulseTouchCommand(command);
-            try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
-            repeatHandler?.PostDelayed(() => tickAction?.Invoke(), intervalMs);
-        };
-
-        btn.Touch += (_, e) =>
-        {
-            var action = e.Event?.ActionMasked;
-            if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
-            {
-                if (!holding)
-                {
-                    holding = true;
-                    UserInput.PulseTouchCommand(command);
-                    try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
-                    btn.Alpha = 0.6f;
-                    repeatHandler?.RemoveCallbacksAndMessages(null);
-                    repeatHandler?.PostDelayed(() => tickAction?.Invoke(), intervalMs);
-                }
-            }
-            else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
-            {
-                holding = false;
-                repeatHandler?.RemoveCallbacksAndMessages(null);
                 btn.Alpha = 1.0f;
             }
             e.Handled = true;
