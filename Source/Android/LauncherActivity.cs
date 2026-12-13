@@ -219,14 +219,18 @@ public class LauncherActivity : Activity
         base.OnCreate(savedInstanceState);
         Window?.SetStatusBarColor(Color.ParseColor("#EBF4FF"));
         Window?.SetNavigationBarColor(Color.ParseColor("#EEF4FC"));
-        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.InsetsController != null)
-        {
-            Window.InsetsController.SetSystemBarsAppearance(
-                (int)WindowInsetsControllerAppearance.LightStatusBars,
-                (int)WindowInsetsControllerAppearance.LightStatusBars);
-        }
         LoadPrefs();
         BuildUi();
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            try
+            {
+                Window?.InsetsController?.SetSystemBarsAppearance(
+                    (int)WindowInsetsControllerAppearance.LightStatusBars,
+                    (int)WindowInsetsControllerAppearance.LightStatusBars);
+            }
+            catch { }
+        }
         RefreshStorageStatus();
         ScanContent();
     }
