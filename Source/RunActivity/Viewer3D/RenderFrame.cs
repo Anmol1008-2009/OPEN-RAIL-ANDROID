@@ -1033,6 +1033,8 @@ namespace Orts.Viewer3D
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
             bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
+            bool useCombinedFsr = useFsr && FsrShader.Techniques.ContainsKey("FsrTonemapCombined");
+            
             if (RenderSurfaceMaterial != null)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);
@@ -1061,7 +1063,15 @@ namespace Orts.Viewer3D
             {
                 if (useFsr)
                 {
-                    ResolveFsr(graphicsDevice);
+                    if (useCombinedFsr)
+                    {
+                        // Combined FSR + Tonemap single pass (saves 2 full-screen passes)
+                        ResolveFsrCombined(graphicsDevice);
+                    }
+                    else
+                    {
+                        ResolveFsr(graphicsDevice);
+                    }
                     graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
                     graphicsDevice.BlendState = BlendState.Opaque;
@@ -1112,6 +1122,28 @@ namespace Orts.Viewer3D
                 gd.SamplerStates[0] = SamplerState.LinearClamp;
                 gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
             }
+        }
+
+        void ResolveFsrCombined(GraphicsDevice gd)
+        {
+            // Combined tonemap + FSR EASU + RCAS in single pass
+            // Saves 2 full-screen passes = major bandwidth savings on Mali
+            
+            int backW = gd.PresentationParameters.BackBufferWidth;
+            int backH = gd.PresentationParameters.BackBufferHeight;
+            float sharpness = Processes.RenderProcess.AndroidFsrSharpness;
+
+            gd.RasterizerState = RasterizerState.CullNone;
+            gd.DepthStencilState = DepthStencilState.None;
+            gd.BlendState = BlendState.Opaque;
+            gd.SetRenderTarget(null); // Render directly to back buffer
+
+            FsrShader.SetRcas(RenderSurface, RenderSurface.Width, RenderSurface.Height, sharpness);
+            FsrShader.CurrentTechnique = FsrShader.Techniques["FsrTonemapCombined"];
+            FsrShader.CurrentTechnique.Passes[0].Apply();
+            
+            gd.SamplerStates[0] = SamplerState.LinearClamp;
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
         }
 
         void DrawSequences(GraphicsDevice graphicsDevice, bool logging)
