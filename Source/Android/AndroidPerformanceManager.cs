@@ -133,6 +133,7 @@ public sealed class AndroidPerformanceManager : IDisposable
                 _consecutiveFastFrames = 0;
                 _consecutiveSlowFrames = 0;
             }
+        }
 
         // === Thermal scaling (overrides DRS if more aggressive) ===
         long nowTicks = global::System.Environment.TickCount64;

@@ -147,10 +147,10 @@ public class MainActivity : AndroidGameActivity
                 // Apply per-profile MSAA
                 var msaaMethod = msaaLevel switch
                 {
-                    0 => AntiAliasingMethod.None,
-                    1 => AntiAliasingMethod.MSAA2x,
-                    2 => AntiAliasingMethod.MSAA4x,
-                    _ => AntiAliasingMethod.MSAA2x
+                    0 => UserSettings.AntiAliasingMethod.None,
+                    1 => UserSettings.AntiAliasingMethod.MSAA2x,
+                    2 => UserSettings.AntiAliasingMethod.MSAA4x,
+                    _ => UserSettings.AntiAliasingMethod.MSAA2x
                 };
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
@@ -173,7 +173,7 @@ public class MainActivity : AndroidGameActivity
                 RenderProcess.AndroidMaxDrawCallsPerFrame = Math.Clamp(maxDrawCallsPerFrame, 500, 5000);
                 WaterPrimitive.AndroidDisableReflections = disableWaterReflections;
                 SceneryMaterial.AndroidSimplifyVariants = simplifyShaderVariants;
-                LightManager.AndroidMaxDynamicLights = Math.Clamp(maxDynamicLights, 1, 8);
+                SceneryShader.AndroidMaxDynamicLights = Math.Clamp(maxDynamicLights, 1, 8);
 
                 // Apply track optimization parameters
                 DynamicTrackViewer.AndroidMaxTrackLODs = maxTrackLODs > 0 ? maxTrackLODs : int.MaxValue;

@@ -632,11 +632,11 @@ namespace Orts.Viewer3D
         // CPU-side occlusion test using Hi-Z buffer
         bool IsOccluded(Vector3 mstsLocation, float objectRadius, float objectViewingDistance)
         {
-            if (_hiZBuffer == null || Camera == null) return false;
+            if (_hiZBuffer == null || _hiZData == null || Camera == null) return false;
             
             // Project object center to screen space
             var viewProj = XNACameraView * XNACameraProjection;
-            var clipPos = Vector3.Transform(new Vector4(mstsLocation, 1.0f), XNACameraView * XNACameraProjection);
+            var clipPos = Vector4.Transform(new Vector4(mstsLocation, 1.0f), viewProj);
             
             if (clipPos.W <= 0) return false; // Behind camera
             
@@ -1033,7 +1033,7 @@ namespace Orts.Viewer3D
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
             bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
-            bool useCombinedFsr = useFsr && FsrShader.Techniques.ContainsKey("FsrTonemapCombined");
+            bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrTonemapCombined"] != null;
             
             if (RenderSurfaceMaterial != null)
             {
@@ -1138,7 +1138,8 @@ namespace Orts.Viewer3D
             gd.BlendState = BlendState.Opaque;
             gd.SetRenderTarget(null); // Render directly to back buffer
 
-            FsrShader.SetRcas(RenderSurface, RenderSurface.Width, RenderSurface.Height, sharpness);
+            FsrShader.SetEasu(RenderSurface);
+            FsrShader.SetRcas(RenderSurface, backW, backH, sharpness);
             FsrShader.CurrentTechnique = FsrShader.Techniques["FsrTonemapCombined"];
             FsrShader.CurrentTechnique.Passes[0].Apply();
             

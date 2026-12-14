@@ -29,6 +29,7 @@
 
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
 using Orts.Formats.Msts;
 using Orts.Simulation;
 using Orts.Simulation.RollingStocks;
@@ -46,41 +47,18 @@ using Events = Orts.Common.Events;
 namespace Orts.Viewer3D
 {
     // Compressed vertex format for mobile (32 bytes -> 16 bytes = 50% reduction)
-    // Position: 3x Half (6 bytes) - local space, quantized
-    // Normal: 2x Half (4 bytes) - octahedral encoding
-    // UV: 2x Half (4 bytes)
-    // Padding: 2 bytes
-    // Total: 16 bytes vs 32 bytes standard
     public struct VertexCompressed
     {
-        public Half3 Position;
-        public Half2 NormalOct;  // Octahedral encoding
-        public Half2 TexCoord;
-        public Half2 Padding;
+        public HalfVector4 Position;
+        public HalfVector2 NormalOct;  // Octahedral encoding
+        public HalfVector2 TexCoord;
 
-        public static readonly VertexElement[] VertexElements = {
-            new VertexElement(0, VertexElementFormat.HalfVector3, VertexElementUsage.Position, 0),
-            new VertexElement(6, VertexElementFormat.HalfVector2, VertexElementUsage.Normal, 0),
-            new VertexElement(10, VertexElementFormat.HalfVector2, VertexElementUsage.TextureCoordinate, 0),
-        };
+        public static readonly VertexDeclaration VertexDecl = new VertexDeclaration(
+            new VertexElement(0, VertexElementFormat.HalfVector4, VertexElementUsage.Position, 0),
+            new VertexElement(8, VertexElementFormat.HalfVector2, VertexElementUsage.Normal, 0),
+            new VertexElement(12, VertexElementFormat.HalfVector2, VertexElementUsage.TextureCoordinate, 0)
+        );
         public static int SizeInBytes = 16;
-    }
-
-    // Half-precision 3-component vector
-    public struct Half3
-    {
-        public Half X, Y, Z;
-        public Half3(Vector3 v) { X = (Half)v.X; Y = (Half)v.Y; Z = (Half)v.Z; }
-        public Vector3 ToVector3() => new Vector3((float)X, (float)Y, (float)Z);
-    }
-
-    // Half-precision 2-component vector
-    public struct Half2
-    {
-        public Half X, Y;
-        public Half2(Vector2 v) { X = (Half)v.X; Y = (Half)v.Y; }
-        public Half2(Half x, Half y) { X = x; Y = y; }
-        public Vector2 ToVector2() => new Vector2((float)X, (float)Y);
     }
 
     // Octahedral normal encoding/decoding
@@ -2310,12 +2288,7 @@ namespace Orts.Viewer3D
                 var debugShapeHierarchy = new StringBuilder();
                 debugShapeHierarchy.AppendFormat("      Sub object {0}:\n", subObjectIndex);
 #endif
-#if ANDROID
-                // Use compressed vertex format on Android (50% bandwidth reduction)
-                var vertexBufferSet = VertexBufferSet.CreateCompressed(sub_object, sFile, sharedShape.Viewer.GraphicsDevice);
-#else
                 var vertexBufferSet = new VertexBufferSet(sub_object, sFile, sharedShape.Viewer.GraphicsDevice);
-#endif
 #if DEBUG_SHAPE_NORMALS
                 var debugNormalsMaterial = sharedShape.Viewer.MaterialManager.Load("DebugNormals");
 #endif
@@ -2533,18 +2506,6 @@ namespace Orts.Viewer3D
                 });
             }
 
-            // Compressed vertex buffer constructor (mobile only)
-#if ANDROID
-            public VertexBufferSet(VertexCompressed[] vertexData, GraphicsDevice graphicsDevice)
-            {
-                GraphicsMarshal.Run(() =>
-                {
-                    Buffer = new VertexBuffer(graphicsDevice, VertexCompressed.VertexElements, vertexData.Length, BufferUsage.WriteOnly);
-                    Buffer.SetData(vertexData);
-                });
-            }
-#endif
-
 #if DEBUG_SHAPE_NORMALS
             public VertexBufferSet(VertexPositionNormalTexture[] vertexData, VertexPositionColor[] debugNormalsVertexData, GraphicsDevice graphicsDevice)
                 :this(vertexData, graphicsDevice)
@@ -2571,7 +2532,7 @@ namespace Orts.Viewer3D
             {
                 GraphicsMarshal.Run(() =>
                 {
-                    Buffer = new VertexBuffer(graphicsDevice, VertexCompressed.VertexElements, vertexData.Length, BufferUsage.WriteOnly);
+                    Buffer = new VertexBuffer(graphicsDevice, VertexCompressed.VertexDecl, vertexData.Length, BufferUsage.WriteOnly);
                     Buffer.SetData(vertexData);
                 });
             }
@@ -2609,10 +2570,9 @@ namespace Orts.Viewer3D
 
                 return new VertexCompressed
                 {
-                    Position = new Half3(pos),
-                    NormalOct = new Half2(OctahedralEncoding.Encode(nrm)),
-                    TexCoord = new Half2(uv),
-                    Padding = new Half2(0, 0)
+                    Position = new HalfVector4(pos.X, pos.Y, pos.Z, 1.0f),
+                    NormalOct = new HalfVector2(OctahedralEncoding.Encode(nrm)),
+                    TexCoord = new HalfVector2(uv),
                 };
             }
 

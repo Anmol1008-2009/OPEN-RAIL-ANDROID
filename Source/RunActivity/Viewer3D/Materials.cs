@@ -1102,19 +1102,17 @@ namespace Orts.Viewer3D
             bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             
 #if ANDROID
-            // Use compressed vertex format techniques on Android
-            bool useCompressed = true;
-            
+            // Keep standard VertexPositionNormalTexture layout until all primitives (track, terrain, wire) share compressed buffers
+            bool useCompressed = false;
+
             // Determine specialized technique based on graphics profile
             bool useShadows = Viewer.Settings.DynamicShadows && Viewer.Settings.ShadowMapCount > 0;
-            bool useFog = Viewer.Settings.FogDistance > 0;
-            bool useHeadlights = true; // Headlights always available
+            bool useFog = (Viewer.Simulator?.Weather?.FogDistance ?? 20000f) > 0;
             bool useOptimized = !Viewer.Settings.DynamicShadows || Viewer.Settings.ShadowMapCount == 0; // Use optimized when no shadows
 #else
             bool useCompressed = false;
             bool useShadows = false;
             bool useFog = false;
-            bool useHeadlights = false;
             bool useOptimized = false;
 #endif
             
@@ -1126,13 +1124,15 @@ namespace Orts.Viewer3D
                     {
                         if (useOptimized)
                             shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageOptimizedCompressed9_1" : "ImageOptimizedCompressed9_3"];
-                        else if (useShadows && !useFog)
-                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageShadowOnlyCompressed9_1" : "ImageShadowOnlyCompressed9_3"];
-                        else if (useFog && !useShadows)
-                            shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageFogOnlyCompressed9_1" : "ImageFogOnlyCompressed9_3"];
                         else
                             shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageCompressedLevel9_1" : "ImageCompressedLevel9_3"];
                     }
+                    else if (useOptimized)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageOptimized9_1" : "ImageOptimized9_3"];
+                    else if (useShadows && !useFog)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageShadowOnly9_1" : "ImageShadowOnly9_3"];
+                    else if (useFog && !useShadows)
+                        shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageFogOnly9_1" : "ImageFogOnly9_3"];
                     else
 #endif
                         shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];

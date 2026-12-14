@@ -172,38 +172,39 @@ technique FsrRcas {
 // Combines: HDR tonemap + FSR EASU + RCAS in single pass
 // Saves 2 full-screen passes = major bandwidth savings on Mali
 
+// ACES filmic tonemap
+float3 TonemapACES(float3 x)
+{
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
 // Tonemap + EASU combined
 float4 PSTonemapEasu(in VERTEX_OUTPUT In) : COLOR0
 {
-    // 1. Sample HDR color
-    float3 hdrColor = tex2D(InputSampler, In.TexCoord).rgb;
-    
-    // 2. Tonemap (ACES filmic)
-    float3 tonemapped = TonemapACES(hdrColor);
-    
-    // 3. FSR EASU upscale (simplified - use center sample + neighbors)
+    // FSR EASU upscale (4-tap bilinear around subpixel center)
     float2 pp = In.TexCoord * InputSize - 0.5;
     float2 fp = floor(pp);
     float2 sub = pp - fp;
     float2 baseUv = (fp + 0.5) * InputInvSize;
     
-    // 4-tap bilinear (faster than 12-tap EASU for combined pass)
     float3 c00 = tex2D(InputSampler, baseUv + float2(-0.5, -0.5) * InputInvSize).rgb;
     float3 c10 = tex2D(InputSampler, baseUv + float2( 0.5, -0.5) * InputInvSize).rgb;
     float3 c01 = tex2D(InputSampler, baseUv + float2(-0.5,  0.5) * InputInvSize).rgb;
     float3 c11 = tex2D(InputSampler, baseUv + float2( 0.5,  0.5) * InputInvSize).rgb;
     
-    // Bilinear interpolation with edge-aware weights
     float3 col = lerp(lerp(c00, c10, sub.x), lerp(c01, c11, sub.x), sub.y);
-    
-    // Tonemap
     col = TonemapACES(col);
     
-    // RCAS sharpening (simplified)
-    float3 n = tex2D(InputSampler, In.TexCoord + float2(0.0, -OutputInvSize.y)).rgb;
-    float3 s = tex2D(InputSampler, In.TexCoord + float2(0.0,  OutputInvSize.y)).rgb;
-    float3 w = tex2D(InputSampler, In.TexCoord + float2(-OutputInvSize.x, 0.0)).rgb;
-    float3 e = tex2D(InputSampler, In.TexCoord + float2( OutputInvSize.x, 0.0)).rgb;
+    // RCAS sharpening in matching tonemapped space
+    float3 n = TonemapACES(tex2D(InputSampler, In.TexCoord + float2(0.0, -OutputInvSize.y)).rgb);
+    float3 s = TonemapACES(tex2D(InputSampler, In.TexCoord + float2(0.0,  OutputInvSize.y)).rgb);
+    float3 w = TonemapACES(tex2D(InputSampler, In.TexCoord + float2(-OutputInvSize.x, 0.0)).rgb);
+    float3 e = TonemapACES(tex2D(InputSampler, In.TexCoord + float2( OutputInvSize.x, 0.0)).rgb);
     
     float3 mn4 = min(min(n, s), min(w, e));
     float3 mx4 = max(max(n, s), max(w, e));
@@ -215,17 +216,6 @@ float4 PSTonemapEasu(in VERTEX_OUTPUT In) : COLOR0
     float3 outCol = (col + lobe * (n + s + w + e)) / (1.0 + 4.0 * lobe);
     
     return float4(saturate(outCol), 1.0);
-}
-
-// ACES filmic tonemap
-float3 TonemapACES(float3 x)
-{
-    float a = 2.51;
-    float b = 0.03;
-    float c = 2.43;
-    float d = 0.59;
-    float e = 0.14;
-    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
 }
 
 technique FsrTonemapCombined {
