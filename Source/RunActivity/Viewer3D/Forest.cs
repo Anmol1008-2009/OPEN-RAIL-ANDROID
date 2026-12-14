@@ -63,7 +63,7 @@ namespace Orts.Viewer3D
                 var mstsLocation = Position.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
                 
                 // Calculate distance to camera
-                float distToCamera = WorldLocation.GetDistance(Viewer.Camera.CameraWorldLocation, Position.WorldLocation);
+                float distToCamera = WorldLocation.GetDistance(Viewer.Camera.CameraWorldLocation, Position.WorldLocation).Length();
                 
                 // Near-field exemption: no culling, no distance limit, no tight frustum within AndroidNearForestDistance
                 bool isNearField = distToCamera < AndroidNearForestDistance;
