@@ -58,13 +58,17 @@ namespace Orts.Viewer3D
                     int err = glGetError();
                     if (fbo == 0) _loggedFboZero = true;
                     else _loggedOffscreen = true;
-                    Trace.TraceInformation("Android GLES3 glInvalidateFramebuffer(fbo={0}, depthOnly={1}) err=0x{2:X}", fbo, depthOnly, err);
+                    var msg = string.Format("Android GLES3 glInvalidateFramebuffer(fbo={0}, depthOnly={1}) err=0x{2:X}", fbo, depthOnly, err);
+                    Trace.TraceInformation(msg);
+                    Console.WriteLine(msg);
                 }
             }
             catch (Exception ex)
             {
                 _disabled = true;
-                Trace.TraceWarning("Android glInvalidateFramebuffer disabled: {0}", ex.Message);
+                var msg = string.Format("Android glInvalidateFramebuffer disabled: {0}", ex.Message);
+                Trace.TraceWarning(msg);
+                Console.WriteLine(msg);
             }
         }
     }
