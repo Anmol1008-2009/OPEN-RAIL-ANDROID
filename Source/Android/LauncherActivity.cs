@@ -2569,10 +2569,10 @@ public class LauncherActivity : Activity
                 // Draw gradient background
                 using (Paint paint = new Paint())
                 {
-                    paint.SetShader(new Android.Graphics.LinearGradient(
+                    paint.SetShader(new global::Android.Graphics.LinearGradient(
                         0, 0, width, height,
                         new int[] { Color.ParseColor("#E0E7FF"), Color.ParseColor("#FEF3C7") },
-                        null, Android.Graphics.Shader.TileMode.Clamp));
+                        null, global::Android.Graphics.Shader.TileMode.Clamp!));
                     canvas.DrawRect(0, 0, width, height, paint);
                 }
                 
@@ -2592,7 +2592,7 @@ public class LauncherActivity : Activity
                 using (Paint paint = new Paint())
                 {
                     paint.Color = Color.ParseColor("#94A3B8");
-                    paint.Style = Paint.Style.Stroke;
+                    paint.SetStyle(Paint.Style.Stroke);
                     paint.StrokeWidth = 3f;
                     canvas.DrawCircle(width / 2f, height / 2f - 30, 25, paint);
                 }
