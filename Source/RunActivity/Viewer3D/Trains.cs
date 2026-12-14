@@ -163,7 +163,7 @@ namespace Orts.Viewer3D
                         var dTileX = car.Car.WorldPosition.TileX - camTileX;
                         var dTileZ = car.Car.WorldPosition.TileZ - camTileZ;
                         var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
-                        if (!Viewer.Camera.InFovTight(mstsLoc, Math.Max(car.Car.CarLengthM * 0.75f, 15f)))
+                        if (!Viewer.Camera.InFovTight(mstsLoc, Math.Max(car.Car.CarLengthM * 0.75f, 15f), dist))
                             continue;
                     }
                 }

@@ -231,12 +231,33 @@ namespace Orts.Viewer3D
         // Strict 5-plane screen frustum cull (near + left/right + top/bottom) without 2x radius bloat
         public bool InFovTight(Vector3 mstsObjectCenter, float objectRadius)
         {
+            return InFovTightInternal(mstsObjectCenter, objectRadius, 0f);
+        }
+
+        // Android-specific overload with distance-based radius multiplier
+        // Near-field objects (<50m) get tighter multiplier to prevent culling during camera rotation
+        public bool InFovTight(Vector3 mstsObjectCenter, float objectRadius, float distanceToCamera)
+        {
+            return InFovTightInternal(mstsObjectCenter, objectRadius, distanceToCamera);
+        }
+
+        private bool InFovTightInternal(Vector3 mstsObjectCenter, float objectRadius, float distanceToCamera)
+        {
             float rx = mstsObjectCenter.X - cameraLocation.Location.X;
             float ry = mstsObjectCenter.Y - cameraLocation.Location.Y;
             float rz = -(mstsObjectCenter.Z - cameraLocation.Location.Z);
 
             float vz = -(rx * xnaView.M13 + ry * xnaView.M23 + rz * xnaView.M33);
-            float r = objectRadius * 1.05f;
+
+            // Near-field objects (<50m) get tighter radius multiplier on Android
+            float r = objectRadius;
+#if ANDROID
+            float radiusMultiplier = distanceToCamera < 50f ? 1.01f : 1.05f;
+            r = objectRadius * radiusMultiplier;
+#else
+            r = objectRadius * 1.05f;
+#endif
+
             if (vz + r < NearPlane)
                 return false;
 

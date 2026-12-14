@@ -32,6 +32,7 @@ namespace Orts.Viewer3D
     {
         public static float AndroidForestDensity { get; set; } = 0.75f;
         public static float AndroidMaxForestDistance { get; set; } = 850f;
+        public static float AndroidNearForestDistance { get; set; } = 50f; // No culling/LOD reduction within this distance
 
         readonly Viewer Viewer;
         readonly WorldPosition Position;
@@ -60,11 +61,29 @@ namespace Orts.Viewer3D
                 var dTileX = Position.TileX - Viewer.Camera.TileX;
                 var dTileZ = Position.TileZ - Viewer.Camera.TileZ;
                 var mstsLocation = Position.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
-                float maxForestDist = Math.Min(Viewer.Settings.ViewingDistance, AndroidMaxForestDistance);
-                if (!Viewer.Camera.InRange(mstsLocation, Primitive.ObjectRadius, maxForestDist))
-                    return;
-                if (!Viewer.Camera.InFovTight(mstsLocation, Primitive.ObjectRadius))
-                    return;
+
+                // Calculate distance to camera for near-field exemption
+                float distToCamera = WorldLocation.GetDistance(Viewer.Camera.CameraWorldLocation, Position.WorldLocation).Length();
+
+                // Near-field exemption: no culling, no distance limit, no tight frustum within AndroidNearForestDistance
+                bool isNearField = distToCamera < AndroidNearForestDistance;
+
+                float maxForestDist = isNearField ? Viewer.Settings.ViewingDistance : Math.Min(Viewer.Settings.ViewingDistance, AndroidMaxForestDistance);
+
+                if (!isNearField)
+                {
+                    if (!Viewer.Camera.InRange(mstsLocation, Primitive.ObjectRadius, maxForestDist))
+                        return;
+                    if (!Viewer.Camera.InFovTight(mstsLocation, Primitive.ObjectRadius, distToCamera))
+                        return;
+                }
+                else
+                {
+                    // Near field: still do basic frustum culling but with standard (looser) InFov
+                    if (!Viewer.Camera.InFov(mstsLocation, Primitive.ObjectRadius))
+                        return;
+                }
+
                 var xnaMatrix = Matrix.CreateTranslation(mstsLocation.X, mstsLocation.Y, -mstsLocation.Z);
                 frame.AddAutoPrimitive(mstsLocation, Primitive.ObjectRadius, maxForestDist, Material, Primitive, RenderPrimitiveGroup.World, ref xnaMatrix, Viewer.Settings.ShadowAllShapes ? ShapeFlags.ShadowCaster : ShapeFlags.None);
             }
