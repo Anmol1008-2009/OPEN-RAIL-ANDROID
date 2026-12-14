@@ -78,15 +78,6 @@ namespace Orts.Viewer3D.Processes
             }
         }
 
-        public void Start()
-        {
-            if (Game.Settings.SoundDetailLevel > 0)
-            {
-                Game.WatchdogProcess.Register(WatchdogToken);
-                Thread.Start();
-            }
-        }
-
         public void Stop()
         {
             if (Game.Settings.SoundDetailLevel > 0)

@@ -1212,9 +1212,8 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
         void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
-            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int drawCalls, bool simpleWater, bool simpleShader, int maxLights,
-            int maxTrackLods, bool tightTrackCull,
-            int msaaLevel, int maxAnisotropy)
+            int shadowCount = 2, int shadowDist = 1500, int shadowRes = 1024, int particleLim = 60, bool aggroTrainCull = false, int drawCalls = 2000, bool simpleWater = false, bool simpleShader = false, int maxLights = 4,
+            int maxTrackLods = 0, bool tightTrackCull = true, int msaaLevel = 2)
         {
             _applyingProfile = true;
             _graphicsProfile = name;
@@ -1283,24 +1282,24 @@ public class LauncherActivity : Activity
         }
 
         // Ultra: No optimizations - maximum quality, desktop-like
-        btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, 
-            true, true, true, true, true, false, false, true, 4, 4000, 2048, 100, false, 4, false, 0, true, 2, 16);
+        btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f,
+            true, true, true, true, true, false, false, 4, 4000, 2048, 100, false, 4000, false, false, 4, 0, true, 2);
 
         // High: Subtle optimizations - barely visible
         // 0.9 render scale + FSR RCAS only, 8x aniso, slight mip bias, 4500m distance, shadows on but fewer maps
         btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 4500, 100, -10, 0, 2048, 1024, 0.9f,
-            true, false, true, true, true, false, false, true, 3, 3000, 1024, 80, false, 3, false, 3, true, 1, 8);
+            true, false, true, true, true, false, false, 3, 3000, 1024, 80, false, 3000, false, false, 3, 3, true, 1);
 
         // Medium: Balanced - some visible optimizations
         // 0.75 render scale + FSR 1.0 Full, 2x aniso, moderate LOD bias, 2000m distance, train culling on
         btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f,
-            false, false, false, false, true, true, true, true, 2, 1500, 1024, 60, false, 2, false, 2, true, 0, 4);
+            false, false, false, false, true, false, true, 2, 1500, 1024, 60, false, 2000, false, false, 2, 2, true, 0);
 
         // Low-End: Aggressive - maximum performance
-        // 0.5 render scale + FSR 1.0 Full, 1x aniso (linear), heavy mip bias, 500m distance, 
+        // 0.5 render scale + FSR 1.0 Full, 1x aniso (linear), heavy mip bias, 500m distance,
         // no shadows, train culling aggressive, particle limits, reduced texture budget
         btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f,
-            false, false, false, false, true, true, true, true, 1, 500, 512, 40, true, 1, true, 1, true, 0, 2);
+            false, false, false, false, true, false, true, 1, 500, 512, 40, true, 1000, true, true, 1, 1, true, 0);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
@@ -1553,7 +1552,7 @@ public class LauncherActivity : Activity
                 if (File.Exists(BackupLauncherPrefsFile))
                     File.Delete(BackupLauncherPrefsFile);
                 LoadPrefs();
-                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, true, true);
+                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 2, 1500, 1024, 60, false, 2000, false, false, 2, 2, true, 0);
                 if (_statusBanner != null)
                 {
                     _statusBanner.Text = "Settings & OpenRails.ini layout reset to recommended Android defaults.";
@@ -2558,7 +2557,7 @@ public class LauncherActivity : Activity
         return "";
     }
 
-    private Bitmap GeneratePlaceholderBitmap(string textureName)
+    private Bitmap? GeneratePlaceholderBitmap(string textureName)
     {
         try
         {
