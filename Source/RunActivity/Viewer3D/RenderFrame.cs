@@ -192,43 +192,6 @@ namespace Orts.Viewer3D
 
             #endregion
         }
-    // Object pools to reduce allocations on hot paths
-    static readonly Queue<RenderItemCollection> RenderItemCollectionPool = new Queue<RenderItemCollection>();
-    static readonly Queue<RenderItem> RenderItemPool = new Queue<RenderItem>();
-
-    public static RenderItemCollection GetPooledCollection()
-    {
-        lock (RenderItemCollectionPool)
-        {
-            return RenderItemCollectionPool.Count > 0 ? RenderItemCollectionPool.Dequeue() : new RenderItemCollection();
-        }
-    }
-
-    public static void ReturnPooledCollection(RenderItemCollection c)
-    {
-        c.Clear();
-        lock (RenderItemCollectionPool)
-        {
-            if (RenderItemCollectionPool.Count < 128)
-                RenderItemCollectionPool.Enqueue(c);
-        }
-    }
-
-    public static RenderItem GetPooledRenderItem()
-    {
-        lock (RenderItemPool)
-        {
-            return RenderItemPool.Count > 0 ? RenderItemPool.Dequeue() : new RenderItem();
-        }
-    }
-
-    public static void ReturnPooledRenderItem(RenderItem ri)
-    {
-        lock (RenderItemPool)
-        {
-            if (RenderItemPool.Count < 1024)
-                RenderItemPool.Enqueue(ri);
-        }
     }
 
 	public class RenderItemCollection : IList<RenderItem>, IEnumerator<RenderItem>
@@ -412,6 +375,45 @@ namespace Orts.Viewer3D
 
     public class RenderFrame
     {
+        // Object pools to reduce allocations on hot paths
+        static readonly Queue<RenderItemCollection> RenderItemCollectionPool = new Queue<RenderItemCollection>();
+        static readonly Queue<RenderItem> RenderItemPool = new Queue<RenderItem>();
+
+        public static RenderItemCollection GetPooledCollection()
+        {
+            lock (RenderItemCollectionPool)
+            {
+                return RenderItemCollectionPool.Count > 0 ? RenderItemCollectionPool.Dequeue() : new RenderItemCollection();
+            }
+        }
+
+        public static void ReturnPooledCollection(RenderItemCollection c)
+        {
+            c.Clear();
+            lock (RenderItemCollectionPool)
+            {
+                if (RenderItemCollectionPool.Count < 128)
+                    RenderItemCollectionPool.Enqueue(c);
+            }
+        }
+
+        public static RenderItem GetPooledRenderItem()
+        {
+            lock (RenderItemPool)
+            {
+                return RenderItemPool.Count > 0 ? RenderItemPool.Dequeue() : new RenderItem();
+            }
+        }
+
+        public static void ReturnPooledRenderItem(RenderItem ri)
+        {
+            lock (RenderItemPool)
+            {
+                if (RenderItemPool.Count < 1024)
+                    RenderItemPool.Enqueue(ri);
+            }
+        }
+
         readonly Game Game;
 
         // Shared shadow map data.
