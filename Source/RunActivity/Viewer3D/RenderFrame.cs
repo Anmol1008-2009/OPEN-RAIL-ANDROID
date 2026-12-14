@@ -377,6 +377,9 @@ namespace Orts.Viewer3D
     {
         readonly Game Game;
 
+        // Align dimension to 16 for Mali AFBC (16x16 tile boundaries)
+        static int Align16(int v) => (v + 15) & ~15;
+
         // Shared shadow map data.
         static RenderTarget2D[] ShadowMap;
         static RenderTarget2D[] ShadowMapRenderTarget;
@@ -470,13 +473,13 @@ namespace Orts.Viewer3D
             if (Processes.RenderProcess.AndroidUpscaleMode > 0)
             {
                 float scale = MathHelper.Clamp(Processes.RenderProcess.AndroidRenderScale, 0.4f, 1.0f);
-                width = Math.Max(640, (int)Math.Round(backW * scale));
-                height = Math.Max(360, (int)Math.Round(backH * scale));
+                width = Align16(Math.Max(640, (int)Math.Round(backW * scale)));
+                height = Align16(Math.Max(360, (int)Math.Round(backH * scale)));
             }
             else
             {
-                width = backW;
-                height = backH;
+                width = Align16(backW);
+                height = Align16(backH);
             }
         }
 
@@ -493,7 +496,7 @@ namespace Orts.Viewer3D
                 false,
                 gd.PresentationParameters.BackBufferFormat,
                 gd.PresentationParameters.DepthStencilFormat,
-                gd.PresentationParameters.MultiSampleCount,
+                0, // Force MSAA=0 on render surface (Mali AFBC hates MSAA)
                 RenderTargetUsage.PreserveContents
             );
 
@@ -503,8 +506,8 @@ namespace Orts.Viewer3D
             {
                 FsrIntermediateSurface = new RenderTarget2D(
                     gd,
-                    gd.PresentationParameters.BackBufferWidth,
-                    gd.PresentationParameters.BackBufferHeight,
+                    Align16(gd.PresentationParameters.BackBufferWidth),
+                    Align16(gd.PresentationParameters.BackBufferHeight),
                     false,
                     gd.PresentationParameters.BackBufferFormat,
                     DepthFormat.None,
