@@ -869,14 +869,14 @@ technique SignalLightGlow {
 technique ImageCompressedLevel9_1 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
-		PixelShader = compile ps_3_0 PSImage(false, false);
+		PixelShader = compile ps_3_0 PSImage9_1();
 	}
 }
 
 technique ImageCompressedLevel9_3 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
-		PixelShader = compile ps_3_0 PSImage(true, false);
+		PixelShader = compile ps_3_0 PSImage9_3();
 	}
 }
 
@@ -1031,6 +1031,21 @@ float4 PSImageOptimized(uniform bool ShaderModel3, uniform bool ClampTexCoords, 
 	return float4(litColor, Color.a);
 }
 
+float4 PSImageOptimized9_3(in VERTEX_OUTPUT In) : COLOR0
+{
+	return PSImageOptimized(true, false, In);
+}
+
+float4 PSImageOptimized9_3Clamp(in VERTEX_OUTPUT In) : COLOR0
+{
+	return PSImageOptimized(true, true, In);
+}
+
+float4 PSImageOptimized9_1(in VERTEX_OUTPUT In) : COLOR0
+{
+	return PSImageOptimized(false, false, In);
+}
+
 // Technique definitions for specialized pixel shaders
 technique ImageBase9_3 {
 	pass Pass_0 {
@@ -1077,34 +1092,34 @@ technique ImageFogOnly9_1 {
 technique ImageOptimized9_3 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneral9_3();
-		PixelShader = compile ps_3_0 PSImageOptimized(true, false);
+		PixelShader = compile ps_3_0 PSImageOptimized9_3();
 	}
 }
 
 technique ImageOptimized9_3Clamp {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneral9_3();
-		PixelShader = compile ps_3_0 PSImageOptimized(true, true);
+		PixelShader = compile ps_3_0 PSImageOptimized9_3Clamp();
 	}
 }
 
 technique ImageOptimized9_1 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneral9_1();
-		PixelShader = compile ps_3_0 PSImageOptimized(false, false);
+		PixelShader = compile ps_3_0 PSImageOptimized9_1();
 	}
 }
 
 technique ImageOptimizedCompressed9_3 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneralCompressed9_3();
-		PixelShader = compile ps_3_0 PSImageOptimized(true, false);
+		PixelShader = compile ps_3_0 PSImageOptimized9_3();
 	}
 }
 
 technique ImageOptimizedCompressed9_1 {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSGeneralCompressed9_1();
-		PixelShader = compile ps_3_0 PSImageOptimized(false, false);
+		PixelShader = compile ps_3_0 PSImageOptimized9_1();
 	}
 }
