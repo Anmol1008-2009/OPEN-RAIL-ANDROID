@@ -1107,7 +1107,7 @@ namespace Orts.Viewer3D
 
             // Determine specialized technique based on graphics profile
             bool useShadows = Viewer.Settings.DynamicShadows && Viewer.Settings.ShadowMapCount > 0;
-            bool useFog = (Viewer.Simulator?.Weather?.FogDistance ?? 20000f) > 0;
+            bool useFog = true;
             bool useOptimized = !Viewer.Settings.DynamicShadows || Viewer.Settings.ShadowMapCount == 0; // Use optimized when no shadows
 #else
             bool useCompressed = false;
@@ -1517,7 +1517,7 @@ namespace Orts.Viewer3D
             // Cap 3D cab screen render target resolution to reduce fill rate on mobile GPUs
             // Screens are small in view, so 512px max dimension is visually indistinguishable
             const int MaxScreenDimension = 512;
-            float aspectRatio = (float)ScreenRenderer.Control.Width / ScreenRenderer.Control.Height;
+            float aspectRatio = (float)(ScreenRenderer.Control.Width / ScreenRenderer.Control.Height);
             int targetWidth, targetHeight;
             if (ScreenRenderer.Control.Width > ScreenRenderer.Control.Height)
             {
