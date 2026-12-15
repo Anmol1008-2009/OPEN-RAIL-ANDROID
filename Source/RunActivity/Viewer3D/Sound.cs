@@ -3010,7 +3010,9 @@ namespace Orts.Viewer3D
         /// Index of the file to play inside <see cref="Files"/> vector
         /// </summary>
         public int iFile;
-
+        <!-- Missing files do not change during a run. Avoid repeated shared-storage probes
+            and synchronous Android log writes every time a sound trigger retries them. -->
+            readonly HashSet<int> MissingFileIndexes = new HashSet<int>();
         public ORTSSoundPlayCommand(SoundStream ortsStream, Orts.Formats.Msts.SoundPlayCommand mstsSoundPlayCommand)
             : base(ortsStream)
         {

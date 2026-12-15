@@ -17,7 +17,7 @@ namespace Orts.Viewer3D
         const int GL_DEPTH = 0x1801;
         const int GL_STENCIL = 0x1802;
         const int GL_DEPTH_ATTACHMENT = 0x8D00;
-        const int GL_STENCIL_ATTACHMENT = 0x8D01;
+        const int GL_STENCIL_ATTACHMENT = 0x8D20;
 
         static readonly int[] DefaultDepthStencil = { GL_DEPTH, GL_STENCIL };
         static readonly int[] DefaultDepthOnly = { GL_DEPTH };
