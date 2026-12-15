@@ -17,6 +17,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Diagnostics;
 using Microsoft.Win32;
@@ -97,10 +98,11 @@ namespace MSTS
         {
             if (!Directory.Exists(routeFolderPath))
                 throw new DirectoryNotFoundException(routeFolderPath);
-            var trkFileNames = Directory.GetFiles(routeFolderPath, "*.trk");
-            if (trkFileNames.Length == 0)
+            var trkFileNames = Directory.EnumerateFiles(routeFolderPath, "*.trk", SearchOption.TopDirectoryOnly)
+                                        .Concat(Directory.EnumerateFiles(routeFolderPath, "*.TRK", SearchOption.TopDirectoryOnly));
+            if (!trkFileNames.Any())
                 throw new FileNotFoundException("TRK file not found in '" + routeFolderPath + "'.", Path.Combine(routeFolderPath, Path.GetFileName(routeFolderPath)));
-            return trkFileNames[0];
+            return trkFileNames.First();
         }
 
         /// <summary>
