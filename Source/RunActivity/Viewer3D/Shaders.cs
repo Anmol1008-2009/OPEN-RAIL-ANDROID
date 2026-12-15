@@ -778,9 +778,9 @@ namespace Orts.Viewer3D
             sharpness.SetValue(MathHelper.Clamp(sharpnessFactor, 0.0f, 1.0f));
         }
 
-        public void SetTonemapEasu(Texture2D source, float sharpnessFactor)
+        public void SetEasuRcas(Texture2D source, float sharpnessFactor)
         {
-            CurrentTechnique = Techniques["FsrTonemapCombined"];
+            CurrentTechnique = Techniques["FsrEasuRcasCombined"];
             inputTexture.SetValue(source);
             inputSize.SetValue(new Vector2(source.Width, source.Height));
             inputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));

@@ -225,3 +225,94 @@ technique FsrTonemapCombined {
 		PixelShader = compile ps_3_0 PSTonemapEasu();
 	}
 }
+
+// ===== EASU + RCAS COMBINED (No Tonemap - Preserves Color Grading) =====
+// Single-pass FSR 1.0 upscale + sharpening without tonemap
+// Saves 2 full-screen passes = major bandwidth savings on Mali
+
+float4 PSEasuRcas(in VERTEX_OUTPUT In) : COLOR0
+{
+	float2 pp = In.TexCoord * InputSize - 0.5;
+	float2 fp = floor(pp);
+	float2 sub = pp - fp;
+	float2 baseUv = (fp + 0.5) * InputInvSize;
+
+	// 12-tap neighborhood in 4x4 footprint around fp
+	float3 b = tex2D(InputSampler, baseUv + float2( 0.0, -1.0) * InputInvSize).rgb;
+	float3 c = tex2D(InputSampler, baseUv + float2( 1.0, -1.0) * InputInvSize).rgb;
+	float3 e = tex2D(InputSampler, baseUv + float2(-1.0,  0.0) * InputInvSize).rgb;
+	float3 f = tex2D(InputSampler, baseUv + float2( 0.0,  0.0) * InputInvSize).rgb;
+	float3 g = tex2D(InputSampler, baseUv + float2( 1.0,  0.0) * InputInvSize).rgb;
+	float3 h = tex2D(InputSampler, baseUv + float2( 2.0,  0.0) * InputInvSize).rgb;
+	float3 i = tex2D(InputSampler, baseUv + float2(-1.0,  1.0) * InputInvSize).rgb;
+	float3 j = tex2D(InputSampler, baseUv + float2( 0.0,  1.0) * InputInvSize).rgb;
+	float3 k = tex2D(InputSampler, baseUv + float2( 1.0,  1.0) * InputInvSize).rgb;
+	float3 l = tex2D(InputSampler, baseUv + float2( 2.0,  1.0) * InputInvSize).rgb;
+	float3 n = tex2D(InputSampler, baseUv + float2( 0.0,  2.0) * InputInvSize).rgb;
+	float3 o = tex2D(InputSampler, baseUv + float2( 1.0,  2.0) * InputInvSize).rgb;
+
+	float bL = FsrLuma(b), cL = FsrLuma(c);
+	float eL = FsrLuma(e), fL = FsrLuma(f), gL = FsrLuma(g), hL = FsrLuma(h);
+	float iL = FsrLuma(i), jL = FsrLuma(j), kL = FsrLuma(k), lL = FsrLuma(l);
+	float nL = FsrLuma(n), oL = FsrLuma(o);
+
+	float2 dir = float2(0.0, 0.0);
+	float len = 0.0;
+	FsrEasuDirSet((1.0 - sub.x) * (1.0 - sub.y), fL, eL, gL, bL, jL, dir, len);
+	FsrEasuDirSet(sub.x * (1.0 - sub.y),         gL, fL, hL, cL, kL, dir, len);
+	FsrEasuDirSet((1.0 - sub.x) * sub.y,         jL, iL, kL, fL, nL, dir, len);
+	FsrEasuDirSet(sub.x * sub.y,                 kL, jL, lL, gL, oL, dir, len);
+
+	float dir2 = dot(dir, dir);
+	dir = (dir2 < 1e-5) ? float2(1.0, 0.0) : (dir * rsqrt(dir2));
+
+	len = len * 0.5;
+	len *= len;
+	float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+	float2 len2 = float2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+	float lob = 0.5 + ((0.25 - 0.04) - 0.5) * len;
+	float clp = 1.0 / lob;
+
+	float3 aC = float3(0.0, 0.0, 0.0);
+	float aW = 0.0;
+	FsrEasuAccum(sub, float2( 0.0, -1.0), dir, len2, lob, clp, b, aC, aW);
+	FsrEasuAccum(sub, float2( 1.0, -1.0), dir, len2, lob, clp, c, aC, aW);
+	FsrEasuAccum(sub, float2(-1.0,  0.0), dir, len2, lob, clp, e, aC, aW);
+	FsrEasuAccum(sub, float2( 0.0,  0.0), dir, len2, lob, clp, f, aC, aW);
+	FsrEasuAccum(sub, float2( 1.0,  0.0), dir, len2, lob, clp, g, aC, aW);
+	FsrEasuAccum(sub, float2( 2.0,  0.0), dir, len2, lob, clp, h, aC, aW);
+	FsrEasuAccum(sub, float2(-1.0,  1.0), dir, len2, lob, clp, i, aC, aW);
+	FsrEasuAccum(sub, float2( 0.0,  1.0), dir, len2, lob, clp, j, aC, aW);
+	FsrEasuAccum(sub, float2( 1.0,  1.0), dir, len2, lob, clp, k, aC, aW);
+	FsrEasuAccum(sub, float2( 2.0,  1.0), dir, len2, lob, clp, l, aC, aW);
+	FsrEasuAccum(sub, float2( 0.0,  2.0), dir, len2, lob, clp, n, aC, aW);
+	FsrEasuAccum(sub, float2( 1.0,  2.0), dir, len2, lob, clp, o, aC, aW);
+
+	float3 col = aC / max(aW, 1e-5);
+	float3 min4 = min(min(f, g), min(j, k));
+	float3 max4 = max(max(f, g), max(j, k));
+	col = clamp(col, min4, max4);
+
+	// Apply RCAS sharpening on upsampled result
+	float3 n = tex2D(InputSampler, In.TexCoord + float2(0.0, -OutputInvSize.y)).rgb;
+	float3 s = tex2D(InputSampler, In.TexCoord + float2(0.0,  OutputInvSize.y)).rgb;
+	float3 w = tex2D(InputSampler, In.TexCoord + float2(-OutputInvSize.x, 0.0)).rgb;
+	float3 e = tex2D(InputSampler, In.TexCoord + float2( OutputInvSize.x, 0.0)).rgb;
+
+	float3 mn4 = min(min(n, s), min(w, e));
+	float3 mx4 = max(max(n, s), max(w, e));
+	float3 hitMin = min(mn4, col) / (4.0 * mx4 + 1e-5);
+	float3 hitMax = (1.0 - max(mx4, col)) / (4.0 * mn4 - 4.0 - 1e-5);
+	float3 lobeRGB = max(-hitMin, hitMax);
+	float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * Sharpness;
+
+	float3 outCol = (col + lobe * (n + s + w + e)) / (1.0 + 4.0 * lobe);
+	return float4(saturate(outCol), 1.0);
+}
+
+technique FsrEasuRcasCombined {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSPassThrough();
+		PixelShader = compile ps_3_0 PSEasuRcas();
+	}
+}

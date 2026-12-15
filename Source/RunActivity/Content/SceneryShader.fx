@@ -469,7 +469,8 @@ float4 _PSSampleImageBias(in VERTEX_OUTPUT In)
 float4 _PSSampleVegetationBias(in VERTEX_OUTPUT In)
 {
 	float dist = length(In.RelPosition.xyz);
-	float mipBias = clamp(2.0 + (dist - 30.0) * 0.03, 2.0, 5.5);
+	// Near-field exemption (< 50m) for sharp trees, gentler slope beyond
+	float mipBias = dist < 50.0 ? 0.0 : clamp((dist - 50.0) * 0.015, 0.0, 3.0);
 	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
 }
 

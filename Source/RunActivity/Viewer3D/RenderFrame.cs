@@ -877,7 +877,7 @@ namespace Orts.Viewer3D
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
             bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
-            bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrTonemapCombined"] != null;
+            bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrEasuRcasCombined"] != null;
             if (RenderSurfaceMaterial != null)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);
@@ -972,7 +972,8 @@ namespace Orts.Viewer3D
 
         void ResolveFsrCombined(GraphicsDevice gd)
         {
-            // Combined tonemap + FSR EASU + RCAS in single pass
+            // Combined FSR EASU + RCAS in single pass (no tonemap)
+            // Preserves original game color grading
             // Saves 2 full-screen passes = major bandwidth savings on Mali
 
             int backW = gd.PresentationParameters.BackBufferWidth;
@@ -984,7 +985,7 @@ namespace Orts.Viewer3D
             gd.BlendState = BlendState.Opaque;
             gd.SetRenderTarget(null); // Render directly to back buffer
 
-            FsrShader.SetTonemapEasu(RenderSurface, sharpness);
+            FsrShader.SetEasuRcas(RenderSurface, sharpness);
             FsrShader.CurrentTechnique.Passes[0].Apply();
 
             gd.SamplerStates[0] = SamplerState.LinearClamp;

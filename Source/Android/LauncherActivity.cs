@@ -2113,7 +2113,9 @@ public class LauncherActivity : Activity
                 {
                     foreach (var dir in Directory.EnumerateDirectories(routesDir))
                     {
-                        var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly).FirstOrDefault();
+                        var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly)
+                                                .Concat(Directory.EnumerateFiles(dir, "*.TRK", SearchOption.TopDirectoryOnly))
+                                                .FirstOrDefault();
                         if (trk != null)
                         {
                             var trkText = ReadMstsText(trk);
@@ -2133,7 +2135,9 @@ public class LauncherActivity : Activity
                 var consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "CONSISTS"));
                 if (Directory.Exists(consistsDir))
                 {
-                    foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly).OrderBy(c => c))
+                    foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly)
+                                                .Concat(Directory.EnumerateFiles(consistsDir, "*.CON", SearchOption.TopDirectoryOnly))
+                                                .OrderBy(c => c))
                         _consists.Add(new ConsistEntry(DescribeConsist(con), con));
                 }
 
@@ -2485,14 +2489,18 @@ public class LauncherActivity : Activity
             var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "PATHS"));
             if (Directory.Exists(pathsDir))
             {
-                foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly).OrderBy(p => p))
+                foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly)
+                                                .Concat(Directory.EnumerateFiles(pathsDir, "*.PAT", SearchOption.TopDirectoryOnly))
+                                                .OrderBy(p => p))
                     _paths.Add(pat);
             }
 
             var actDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "ACTIVITIES"));
             if (Directory.Exists(actDir))
             {
-                foreach (var act in Directory.EnumerateFiles(actDir, "*.act", SearchOption.TopDirectoryOnly).OrderBy(a => a))
+                foreach (var act in Directory.EnumerateFiles(actDir, "*.act", SearchOption.TopDirectoryOnly)
+                                                .Concat(Directory.EnumerateFiles(actDir, "*.ACT", SearchOption.TopDirectoryOnly))
+                                                .OrderBy(a => a))
                 {
                     var text = ReadMstsText(act);
                     var name = ExtractMstsQuotedValue(text, "Name");
