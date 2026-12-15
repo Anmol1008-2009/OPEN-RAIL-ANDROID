@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
+using MSTS;
 using Orts.Formats.Msts;
 using System;
 using System.Collections.Generic;
@@ -35,20 +36,12 @@ namespace ORTS.ContentManager.Models
             Debug.Assert(content.Type == ContentType.Route);
             if (System.IO.Path.GetExtension(content.PathName).Equals("", StringComparison.OrdinalIgnoreCase))
             {
-                var file = new RouteFile(GetTRKFileName(content.PathName));
+                var file = new RouteFile(MSTS.MSTSPath.GetTRKFileName(content.PathName));
                 Name = file.Tr_RouteFile.Name;
                 Description = file.Tr_RouteFile.Description;
             }
         }
 
-        static string GetTRKFileName(string folderPath)
-        {
-            if (!Directory.Exists(folderPath))
-                throw new DirectoryNotFoundException(folderPath);
-            var fileNames = Directory.GetFiles(folderPath, "*.trk");
-            if (fileNames.Length == 0)
-                throw new FileNotFoundException("TRK file not found in '" + folderPath + "'.", System.IO.Path.Combine(folderPath, "*.trk"));
-            return fileNames[0];
-        }
+        // Removed: Now uses MSTSPath.GetTRKFileName() for case-insensitive TRK discovery
     }
 }
