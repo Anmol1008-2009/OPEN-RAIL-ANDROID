@@ -294,19 +294,19 @@ float4 PSEasuRcas(in VERTEX_OUTPUT In) : COLOR0
 	col = clamp(col, min4, max4);
 
 	// Apply RCAS sharpening on upsampled result
-	float3 n = tex2D(InputSampler, In.TexCoord + float2(0.0, -OutputInvSize.y)).rgb;
-	float3 s = tex2D(InputSampler, In.TexCoord + float2(0.0,  OutputInvSize.y)).rgb;
-	float3 w = tex2D(InputSampler, In.TexCoord + float2(-OutputInvSize.x, 0.0)).rgb;
-	float3 e = tex2D(InputSampler, In.TexCoord + float2( OutputInvSize.x, 0.0)).rgb;
+	float3 texN = tex2D(InputSampler, In.TexCoord + float2(0.0, -OutputInvSize.y)).rgb;
+	float3 texS = tex2D(InputSampler, In.TexCoord + float2(0.0,  OutputInvSize.y)).rgb;
+	float3 texW = tex2D(InputSampler, In.TexCoord + float2(-OutputInvSize.x, 0.0)).rgb;
+	float3 texE = tex2D(InputSampler, In.TexCoord + float2( OutputInvSize.x, 0.0)).rgb;
 
-	float3 mn4 = min(min(n, s), min(w, e));
-	float3 mx4 = max(max(n, s), max(w, e));
+	float3 mn4 = min(min(texN, texS), min(texW, texE));
+	float3 mx4 = max(max(texN, texS), max(texW, texE));
 	float3 hitMin = min(mn4, col) / (4.0 * mx4 + 1e-5);
 	float3 hitMax = (1.0 - max(mx4, col)) / (4.0 * mn4 - 4.0 - 1e-5);
 	float3 lobeRGB = max(-hitMin, hitMax);
 	float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * Sharpness;
 
-	float3 outCol = (col + lobe * (n + s + w + e)) / (1.0 + 4.0 * lobe);
+	float3 outCol = (col + lobe * (texN + texS + texW + texE)) / (1.0 + 4.0 * lobe);
 	return float4(saturate(outCol), 1.0);
 }
 
