@@ -341,8 +341,17 @@ namespace Orts.Viewer3D.Processes
                 UserInput.Update(Game);
 
                 // Swap frames and start the next update (non-threaded updater does the whole update).
+#if ANDROID
+                // Only swap frames when the updater actually ran sim work. On skipped 30 Hz
+                // frames, re-draw the last valid frame; either way, hand NextFrame to the
+                // updater so it becomes the next scratch frame.
+                if (Game.UpdaterProcess.LastUpdateRan)
+                    SwapFrames(ref CurrentFrame, ref NextFrame);
+                Game.UpdaterProcess.StartUpdate(NextFrame, gameTime.TotalGameTime.TotalSeconds);
+#else
                 SwapFrames(ref CurrentFrame, ref NextFrame);
                 Game.UpdaterProcess.StartUpdate(NextFrame, gameTime.TotalGameTime.TotalSeconds);
+#endif
             }
         }
 
