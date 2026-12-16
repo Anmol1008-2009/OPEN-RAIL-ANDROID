@@ -161,9 +161,14 @@ namespace Orts.Viewer3D
 
         public class Comparer : IComparer<RenderItem>
         {
-            readonly Vector3 XNAViewerPos;
+            private Vector3 XNAViewerPos;
 
             public Comparer(Vector3 viewerPos)
+            {
+                Initialize(viewerPos);
+            }
+
+            public void Initialize(Vector3 viewerPos)
             {
                 XNAViewerPos = viewerPos;
                 XNAViewerPos.Z *= -1;
@@ -421,6 +426,8 @@ namespace Orts.Viewer3D
         Vector3 XNACameraLocation;
         Matrix XNACameraView;
         Matrix XNACameraProjection;
+
+        readonly RenderItem.Comparer RenderItemComparer = new RenderItem.Comparer(Vector3.Zero);
 
         public RenderFrame(Game game)
         {
@@ -710,7 +717,7 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         public void Sort()
         {
-            var renderItemComparer = new RenderItem.Comparer(CameraLocation);
+            RenderItemComparer.Initialize(CameraLocation);
             foreach (var sequence in RenderItems)
             {
                 foreach (var sequenceMaterial in sequence)
@@ -719,7 +726,7 @@ namespace Orts.Viewer3D
                         continue;
                     if (sequenceMaterial.Key != DummyBlendedMaterial)
                         continue;
-                    sequenceMaterial.Value.Sort(renderItemComparer);
+                    sequenceMaterial.Value.Sort(RenderItemComparer);
                 }
             }
         }
