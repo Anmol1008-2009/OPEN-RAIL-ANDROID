@@ -100,6 +100,16 @@ namespace Orts.Simulation.Physics
         public Traveller RearTDBTraveller;               // positioned at the back of the last car in the train
         public Traveller FrontTDBTraveller;              // positioned at the front of the train by CalculatePositionOfCars
         Traveller CalculatorTraveller;            // CalculatePositionOfCars uses it for the calculations
+
+        // Android-only distant-train update throttling (item 1).
+        // Distant trains still advance normally, but at a reduced rate; elapsed time is
+        // accumulated and applied on the scheduled full update so nothing is dropped.
+#if ANDROID
+        private float distantUpdateAccumulatedSeconds;
+        private const float DistantUpdateIntervalSeconds = 0.1f;   // ~10 Hz for distant trains
+        private const float DistantRadiusSquared = 1500f * 1500f;   // 2,250,000 m^2
+        private bool distantUpdateDeferralActive;    // true only when this frame was deferred (not a bypass/preUpdate/zero-elapsed path)
+#endif
         public float Length;                             // length of train from FrontTDBTraveller to RearTDBTraveller
         public float MassKg;                             // weight of the train
         public float SpeedMpS;                           // meters per second +ve forward, -ve when backing
@@ -2090,6 +2100,111 @@ namespace Orts.Simulation.Physics
             }
 
         } // end Update
+
+        // Android-only distant-train update throttling (item 1).
+        // Returns adjusted elapsed time: when a train is far from the player and not subject
+        // to full-rate bypass rules, elapsed time is accumulated and returned as zero on
+        // deferred frames, then as the full accumulated amount on the scheduled full update.
+        // Bypass paths return current elapsed time plus any pending accumulated time and clear it;
+        // accumulated time is never dropped.
+#if ANDROID
+        private float GetThrottledElapsedSeconds(float elapsedClockSeconds, bool preUpdate)
+        {
+            // Full-rate paths: never defer player, remote, multiplayer, initialization,
+            // pre-update, invalid elapsed time, or trains without valid travellers.
+            if (preUpdate || elapsedClockSeconds <= 0f ||
+                IsActualPlayerTrain ||
+                TrainType == TRAINTYPE.REMOTE ||
+                TrainType == TRAINTYPE.PLAYER ||
+                TrainType == TRAINTYPE.INTENDED_PLAYER ||
+                TrainType == TRAINTYPE.AI_PLAYERHOSTING ||
+                TrainType == TRAINTYPE.STATIC ||
+                Simulator.OriginalPlayerTrain == this ||
+                Autopilot ||
+                MPManager.IsMultiPlayer())
+            {
+                float total = elapsedClockSeconds + distantUpdateAccumulatedSeconds;
+                distantUpdateAccumulatedSeconds = 0f;
+                distantUpdateDeferralActive = false;
+                return total;
+            }
+
+            Traveller front = FrontTDBTraveller;
+            Traveller rear = RearTDBTraveller;
+            if (front == null || rear == null)
+            {
+                float total = elapsedClockSeconds + distantUpdateAccumulatedSeconds;
+                distantUpdateAccumulatedSeconds = 0f;
+                distantUpdateDeferralActive = false;
+                return total;
+            }
+
+            WorldLocation playerLoc = Simulator.PlayerLocomotive?.Train?.RearTDBTraveller?.WorldLocation ?? WorldLocation.None;
+            if (playerLoc == WorldLocation.None)
+            {
+                playerLoc = Simulator.PlayerLocomotive?.Train?.FrontTDBTraveller?.WorldLocation ?? WorldLocation.None;
+            }
+            if (playerLoc == WorldLocation.None)
+            {
+                float total = elapsedClockSeconds + distantUpdateAccumulatedSeconds;
+                distantUpdateAccumulatedSeconds = 0f;
+                distantUpdateDeferralActive = false;
+                return total;
+            }
+
+            WorldLocation frontLoc = front.WorldLocation;
+            WorldLocation rearLoc = rear.WorldLocation;
+            float frontDistSq = WorldLocation.GetDistanceSquared2D(in frontLoc, in playerLoc);
+            float rearDistSq = WorldLocation.GetDistanceSquared2D(in rearLoc, in playerLoc);
+
+            // Nearby if either end is within radius. Bypass throttling for very long trains
+            // whose front and rear are both outside the radius but which could span it.
+            bool nearby = frontDistSq < DistantRadiusSquared || rearDistSq < DistantRadiusSquared;
+            float lengthSq = Length * Length;
+            if (!nearby && lengthSq > DistantRadiusSquared * 4f)
+            {
+                nearby = true;
+            }
+
+            if (!nearby)
+            {
+                distantUpdateAccumulatedSeconds += elapsedClockSeconds;
+                if (distantUpdateAccumulatedSeconds >= DistantUpdateIntervalSeconds)
+                {
+                    float due = distantUpdateAccumulatedSeconds;
+                    distantUpdateAccumulatedSeconds = 0f;
+                    distantUpdateDeferralActive = false;
+                    return due;
+                }
+                distantUpdateDeferralActive = true;
+                return 0f;
+            }
+
+            float total2 = elapsedClockSeconds + distantUpdateAccumulatedSeconds;
+            distantUpdateAccumulatedSeconds = 0f;
+            distantUpdateDeferralActive = false;
+            return total2;
+        }
+#endif
+
+        // Android-only entry point for item 1: obtain throttled elapsed time and run the normal
+        // full Update() when due. Deferred frames return without simulating the train, but never
+        // drop accumulated time. Use exactly once per logical train update.
+#if ANDROID
+        public float UpdateWithDistanceThrottle(float elapsedClockSeconds, bool preUpdate, out bool deferred)
+        {
+            float adjustedElapsed = GetThrottledElapsedSeconds(elapsedClockSeconds, preUpdate);
+            deferred = distantUpdateDeferralActive;
+            if (deferred)
+            {
+                return 0f;
+            }
+            Update(adjustedElapsed, false);
+            return adjustedElapsed;
+        }
+#endif
+
+        //======================================================================================================
 
         //================================================================================================//
         /// <summary>

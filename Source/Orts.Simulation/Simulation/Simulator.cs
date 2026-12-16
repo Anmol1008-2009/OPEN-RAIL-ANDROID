@@ -880,14 +880,22 @@ namespace Orts.Simulation
                     try
                     {
                         if (train.TrainType != Train.TRAINTYPE.AI_PLAYERHOSTING && !train.Autopilot)
+#if ANDROID
+                            train.UpdateWithDistanceThrottle(elapsedClockSeconds, false, out _);
+#else
                             train.Update(elapsedClockSeconds, false);
+#endif
                         else ((AITrain)train).AIUpdate(elapsedClockSeconds, ClockTime, false);
                     }
                     catch (Exception e) { Trace.TraceWarning(e.Message); }
                 }
                 else if (train.TrainType != Train.TRAINTYPE.AI_PLAYERHOSTING && !train.Autopilot)
                 {
+#if ANDROID
+                    train.UpdateWithDistanceThrottle(elapsedClockSeconds, false, out _);
+#else
                     train.Update(elapsedClockSeconds, false);
+#endif
                 }
                 else
                 {

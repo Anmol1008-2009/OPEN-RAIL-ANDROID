@@ -684,7 +684,15 @@ namespace Orts.Simulation.AIs
             {
                 if (!preUpdate)
                 {
+#if ANDROID
+                    elapsedClockSeconds = UpdateWithDistanceThrottle(elapsedClockSeconds, preUpdate, out bool deferred);
+                    if (deferred)
+                    {
+                        return;
+                    }
+#else
                     Update(elapsedClockSeconds, false);
+#endif
                 }
                 else
                 {
