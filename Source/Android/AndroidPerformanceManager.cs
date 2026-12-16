@@ -10,7 +10,7 @@ namespace Orts.Android;
 
 /// <summary>
 /// Manages Android-specific performance optimizations:
-/// - ADPF PerformanceHintManager session (API 31+) targeting 60 FPS (16.6ms)
+/// - ADPF PerformanceHintManager session (API 31+) targeting 30 FPS (33.3ms)
 /// - Thermal status monitoring (API 29+)
 /// - 60Hz display mode lock (API 30+) to avoid 120Hz SurfaceFlinger overhead
 /// - Live telemetry snapshot (FPS, frame time ms, RAM MB, thermal state)
@@ -18,8 +18,7 @@ namespace Orts.Android;
 public sealed class AndroidPerformanceManager : IDisposable
 {
     private const string LogTag = "OpenRailsPerf";
-    private const long TargetFrameNs60 = 16_666_667L;
-    private const long TargetFrameNs30 = 33_333_333L;
+    private readonly long _targetFrameNs;
 
     private readonly PowerManager? _powerManager;
     private readonly PerformanceHintManager? _perfHintManager;
@@ -31,7 +30,7 @@ public sealed class AndroidPerformanceManager : IDisposable
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
     private int _consecutiveSlowFrames = 0;
-    private const int FastFrameThreshold = 30;  // 30 frames (~0.5s) under target before scaling up
+    private const int FastFrameThreshold = 30;  // 30 frames (~1.0s at default 30 FPS) under target before scaling up
     private const int SlowFrameThreshold = 5;   // 5 frames over target before scaling down
     private const float ScaleStep = 0.05f;      // 5% per adjustment
     private const float MinRenderScale = 0.4f;
@@ -42,8 +41,12 @@ public sealed class AndroidPerformanceManager : IDisposable
     public float LatestFps { get; private set; }
     public float LatestFrameMs { get; private set; }
 
-    public AndroidPerformanceManager(Context context, float baseRenderScale = 0.75f)
+    public AndroidPerformanceManager(
+        Context context,
+        float baseRenderScale = 0.75f,
+        int targetFps = 30)
     {
+        _targetFrameNs = 1_000_000_000L / Math.Clamp(targetFps, 15, 60);
         _baseRenderScale = Math.Clamp(baseRenderScale, MinRenderScale, MaxRenderScale);
         _powerManager = context.GetSystemService(Context.PowerService) as PowerManager;
         if (OperatingSystem.IsAndroidVersionAtLeast(31))
@@ -96,7 +99,7 @@ public sealed class AndroidPerformanceManager : IDisposable
         if (Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
         {
             float currentScale = Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale;
-            long targetNs = TargetFrameNs60; // 60 FPS target
+            long targetNs = _targetFrameNs;
             float targetScale = currentScale;
             bool scaleChanged = false;
 
@@ -173,7 +176,7 @@ public sealed class AndroidPerformanceManager : IDisposable
             {
                 _hintSession?.Close();
                 _renderTid = tid;
-                _hintSession = _perfHintManager.CreateHintSession(new[] { tid }, TargetFrameNs60);
+                _hintSession = _perfHintManager.CreateHintSession(new[] { tid }, _targetFrameNs);
                 Log.Info(LogTag, $"Created ADPF PerformanceHintSession on tid={tid}");
             }
 
