@@ -562,6 +562,12 @@ namespace Orts.Viewer3D
                 foreach (var shape in sceneryObjects)
                 {
                     // Only allow StaticShape and StaticTrackShape instances for now.
+#if ANDROID
+                    // Keep static track on the established non-instanced path on Android to avoid
+                    // incomplete track geometry with repeated track shapes.
+                    if (shape.GetType() == typeof(StaticTrackShape))
+                        continue;
+#endif
                     if (shape.GetType() != typeof(StaticShape) && shape.GetType() != typeof(StaticTrackShape))
                         continue;
 
