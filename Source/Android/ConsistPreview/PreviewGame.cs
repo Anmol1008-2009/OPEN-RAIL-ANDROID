@@ -801,7 +801,7 @@ namespace Orts.Android.ConsistPreview
                     var bounds = instance.CpuShape.Bounds;
                     var box = new BoundingBox(bounds.Min, bounds.Max);
 
-                    if (localRay.Intersects(box, out float? distance) && distance.HasValue && distance.Value < closestDistance)
+                    if (localRay.Intersects(ref box, out float? distance) && distance.HasValue && distance.Value < closestDistance)
                     {
                         closestDistance = distance.Value;
                         pickedId = entry.Id;
@@ -813,7 +813,7 @@ namespace Orts.Android.ConsistPreview
             var cb = callback;
             if (cb != null)
             {
-                MainThread.BeginInvokeOnMainThread(() => cb(pickedId));
+                global::Android.App.MainThread.BeginInvokeOnMainThread(() => cb(pickedId));
             }
         }
 

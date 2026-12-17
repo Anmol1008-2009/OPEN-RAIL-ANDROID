@@ -208,7 +208,7 @@ namespace Orts.Android.ConsistPreview
                     }
                     else if (candidate.EndsWith(".ace", StringComparison.OrdinalIgnoreCase))
                     {
-                        var texture = AceFile.Texture2DFromFile(_device, resolved);DDSLib.DDSFromFile(resolved, _device, true, out Microsoft.Xna.Framework.Graphics.Texture2D? texture);
+                        var texture = AceFile.Texture2DFromFile(_device, resolved);
                         if (texture != null) return texture;
                     }
                 }
