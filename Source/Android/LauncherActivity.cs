@@ -1871,7 +1871,7 @@ public class LauncherActivity : AndroidGameActivity
         var editor = new LinearLayout(this) { Orientation = Orientation.Vertical };
         editorScroll.AddView(editor);
         panel.AddView(editorScroll);
-        return editor;
+        return panel;
     }
 
     private LinearLayout CreateTabPanel()

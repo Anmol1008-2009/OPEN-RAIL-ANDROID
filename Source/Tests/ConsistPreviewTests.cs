@@ -277,8 +277,11 @@ namespace Orts.Tests.ConsistPreview
 
             cam.SetTarget(new PreviewCameraPoint(10f, 0f, 0f), animate: true);
             cam.Update(10f); // Large delta during transition
-            Assert.False(cam.IsTransitioning); // Should complete immediately due to cap
-            Assert.Equal(new PreviewCameraPoint(10f, 0f, 0f), cam.Target);
+            // The delta is capped at 0.25 s per update, so a 10 s delta only
+            // advances the 0.35 s transition to 0.25 s: it is still animating
+            // and the eased position has not reached the target yet.
+            Assert.True(cam.IsTransitioning);
+            Assert.Equal(new PreviewCameraPoint(0f, 0f, 0f), cam.Target);
         }
 
         // --------------------------------------------------------------------------
@@ -312,7 +315,10 @@ namespace Orts.Tests.ConsistPreview
 
             anim.SetAuthoritative(true, animate: true);
             Assert.True(anim.IsTransitioning);
-            Assert.True(anim.RotationDegrees > 0 && anim.RotationDegrees < 180f);
+            // SetAuthoritative only records the start/end of the animation; the
+            // rotation itself is advanced exclusively by Update(), so it stays
+            // at the authoritative start value (0) until the first Update.
+            Assert.Equal(0f, anim.RotationDegrees);
 
             anim.Update(PreviewFlipAnimation.TransitionDurationSeconds);
             Assert.False(anim.IsTransitioning);
