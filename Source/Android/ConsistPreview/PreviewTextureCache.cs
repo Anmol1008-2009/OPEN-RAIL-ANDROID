@@ -203,12 +203,12 @@ namespace Orts.Android.ConsistPreview
 
                     if (candidate.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
                     {
-                        DDSLib.DDSFromFile(resolved, _device, true, out var texture);
+                        DDSLib.DDSFromFile(resolved, _device, true, out Microsoft.Xna.Framework.Graphics.Texture2D? texture);
                         if (texture != null) return texture;
                     }
                     else if (candidate.EndsWith(".ace", StringComparison.OrdinalIgnoreCase))
                     {
-                        var texture = AceFile.Texture2DFromFile(_device, resolved);
+                        var texture = AceFile.Texture2DFromFile(_device, resolved);DDSLib.DDSFromFile(resolved, _device, true, out Microsoft.Xna.Framework.Graphics.Texture2D? texture);
                         if (texture != null) return texture;
                     }
                 }

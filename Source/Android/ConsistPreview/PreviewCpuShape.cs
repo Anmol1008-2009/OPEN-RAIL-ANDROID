@@ -358,7 +358,7 @@ namespace Orts.Android.ConsistPreview
                     group.AlphaTest,
                     group.Matrix,
                     group.Indices.ToArray(),
-                    bounds,
+                    bounds.Bounds,
                     bounds.HasValue));
             }
 

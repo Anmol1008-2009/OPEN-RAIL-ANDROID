@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using global::Android.App;
 using global::Android.Content;
 using global::Android.OS;
 using global::Android.Views;
@@ -258,7 +259,7 @@ public sealed class ConsistPreviewView : FrameLayout
                 throw new InvalidOperationException("PreviewGame did not create a GameView.");
 
             _game = game;
-            _gameView = gameView;
+            _gameView = gameView as MonoGameAndroidGameView;
 
             // Add the game view to this FrameLayout.
             AddView(gameView, new LayoutParams(
