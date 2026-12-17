@@ -40,6 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
+        ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
 
@@ -401,6 +402,11 @@ public class MainActivity : AndroidGameActivity
                 if (value != null) _buffer.Append(value);
                 FlushLine();
             }
+        }
+
+        public override void Flush()
+        {
+            lock (_lock) FlushLine();
         }
 
         private void FlushLine()

@@ -344,10 +344,15 @@ namespace Orts.Viewer3D
                         Trace.TraceInformation("Illegal characters in a file path are: \\ / : * ? \" < > |");
                         shapeFilePath = null;
                     }
-                    if (!File.Exists(shapeFilePath))
+                    if (shapeFilePath != null)
                     {
-                        Trace.TraceWarning("{0} scenery object {1} with StaticFlags {3:X8} references non-existent {2}", WFileName, worldObject.UID, shapeFilePath, worldObject.StaticFlags);
-                        shapeFilePath = null;
+                        shapeFilePath = FileSystemCompat.ResolvePath(shapeFilePath);
+                        if (!FileSystemCompat.FileExists(shapeFilePath, out var alreadyKnownMissing))
+                        {
+                            if (!alreadyKnownMissing)
+                                Trace.TraceWarning("{0} scenery object {1} with StaticFlags {3:X8} references non-existent {2}", WFileName, worldObject.UID, shapeFilePath, worldObject.StaticFlags);
+                            shapeFilePath = null;
+                        }
                     }
                 }
 
@@ -495,7 +500,10 @@ namespace Orts.Viewer3D
                         // and is included by MSTSexporter for Blender 2.8+ Release V4.0 or older
                         var animNodes = preTestShape.SharedShape.Animations?.FirstOrDefault()?.anim_nodes ?? new List<anim_node>();
 
-                        var isAnimatedClock = animNodes.Exists(node => Regex.IsMatch(node.Name, @"^orts_[hmsc]hand_clock", RegexOptions.IgnoreCase));
+                        var isAnimatedClock = animNodes.Exists(node =>
+                            node != null &&
+                            !string.IsNullOrEmpty(node.Name) &&
+                            Regex.IsMatch(node.Name, @"^orts_[hmsc]hand_clock", RegexOptions.IgnoreCase));
                         if (isAnimatedClock)
                         {
                             sceneryObjects.Add(new AnalogClockShape(viewer, shapeFilePath, worldMatrix, shadowCaster ? ShapeFlags.ShadowCaster : ShapeFlags.None));

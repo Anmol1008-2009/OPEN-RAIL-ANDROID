@@ -26,8 +26,21 @@ namespace ORTS.Common
     {
         public readonly TextWriter Writer;
         public readonly bool OnlyErrors;
-        public readonly int[] Counts = new int[5];
+        readonly object SyncRoot = new object();
+        readonly int[] CountsInternal = new int[5];
         int LinesNeeded;
+
+        // Return a snapshot so callers never observe a partially updated set of counters.
+        public int[] Counts
+        {
+            get
+            {
+                lock (SyncRoot)
+                {
+                    return (int[])CountsInternal.Clone();
+                }
+            }
+        }
 
         public ORTraceListener(TextWriter writer)
             : this(writer, false)
@@ -60,84 +73,111 @@ namespace ORTS.Common
 
         void TraceEventInternal(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string format, object[] args)
         {
-            // Convert eventType (an enum) back to an index so we can count the different types of error separately.
-            var errorLevel = (int)Math.Round(Math.Log((int)eventType) / Math.Log(2));
-            if (errorLevel < Counts.Length)
-                Counts[errorLevel]++;
-
-            // Event is less important than error (and critical) and we're logging only errors... bail.
-            if (eventType > TraceEventType.Error && OnlyErrors)
-                return;
-
-            var output = new StringBuilder();
-            while (LinesNeeded-- > 0) output.AppendLine();
-            output.Append(eventType);
-            output.Append(": ");
-            if (args.Length == 0)
-                output.Append(format);
-            else
-                output.AppendFormat(format, args);
-
-            // Log exception details if it is an exception.
-            if (eventCache.LogicalOperationStack.Contains(LogicalOperationWriteException))
+            lock (SyncRoot)
             {
-                // Attempt to clean up the stacks; the problem is that the exception stack only goes as far back as the call made inside the try block. We also have access to the
-                // full stack to this trace call, which goes via the catch block at the same level as the try block. We'd prefer to have the whole stack, so we need to find the
-                // join and stitch the stacks together.
-                var error = args[0] as Exception;
-                var errorStack = error.ToString().Replace("\r", "").Split('\n');
-                var catchStack = new StackTrace(true).ToString().Replace("\r", "").Split('\n');
-                var catchIndex = Array.IndexOf(catchStack, errorStack[errorStack.Length - 1]);
+                // Convert eventType (an enum) back to an index so we can count the different types of error separately.
+                var errorLevel = (int)Math.Round(Math.Log((int)eventType) / Math.Log(2));
+                if (errorLevel < CountsInternal.Length)
+                    CountsInternal[errorLevel]++;
 
-                output.AppendLine(error.ToString());
-                if (catchIndex >= 0) output.AppendLine(String.Join(Environment.NewLine, catchStack, catchIndex + 1, catchStack.Length - catchIndex - 1));
-            }
-            else
-            {
+                // Event is less important than error (and critical) and we're logging only errors... bail.
+                if (eventType > TraceEventType.Error && OnlyErrors)
+                    return;
+
+                var output = new StringBuilder();
+                while (LinesNeeded-- > 0) output.AppendLine();
+                output.Append(eventType);
+                output.Append(": ");
+                if (args.Length == 0)
+                    output.Append(format);
+                else
+                    output.AppendFormat(format, args);
+
+                // Log exception details if it is an exception.
+                if (eventCache.LogicalOperationStack.Contains(LogicalOperationWriteException))
+                {
+                    // Attempt to clean up the stacks; the problem is that the exception stack only goes as far back as the call made inside the try block. We also have access to the
+                    // full stack to this trace call, which goes via the catch block at the same level as the try block. We'd prefer to have the whole stack, so we need to find the
+                    // join and stitch the stacks together.
+                    var error = args[0] as Exception;
+                    var errorStack = error.ToString().Replace("\r", "").Split('\n');
+                    var catchStack = new StackTrace(true).ToString().Replace("\r", "").Split('\n');
+                    var catchIndex = Array.IndexOf(catchStack, errorStack[errorStack.Length - 1]);
+
+                    output.AppendLine(error.ToString());
+                    if (catchIndex >= 0) output.AppendLine(String.Join(Environment.NewLine, catchStack, catchIndex + 1, catchStack.Length - catchIndex - 1));
+                }
+                else
+                {
+                    output.AppendLine();
+
+                    // Only log a stack trace for critical and error levels.
+                    if ((eventType < TraceEventType.Warning) && (TraceOutputOptions & TraceOptions.Callstack) != 0)
+                        output.AppendLine(new StackTrace(true).ToString());
+                }
+
                 output.AppendLine();
-
-                // Only log a stack trace for critical and error levels.
-                if ((eventType < TraceEventType.Warning) && (TraceOutputOptions & TraceOptions.Callstack) != 0)
-                    output.AppendLine(new StackTrace(true).ToString());
+                Writer.Write(output);
+                LinesNeeded = 0;
             }
-
-            output.AppendLine();
-            Writer.Write(output);
-            LinesNeeded = 0;
         }
 
         public override void Write(string message)
         {
-            if (!OnlyErrors)
+            lock (SyncRoot)
             {
-                Writer.Write(message);
-                LinesNeeded = 2;
+                if (!OnlyErrors)
+                {
+                    Writer.Write(message);
+                    LinesNeeded = 2;
+                }
             }
         }
 
         public override void WriteLine(string message)
         {
-            if (!OnlyErrors)
+            lock (SyncRoot)
             {
-                Writer.WriteLine(message);
-                LinesNeeded = 1;
+                if (!OnlyErrors)
+                {
+                    Writer.WriteLine(message);
+                    LinesNeeded = 1;
+                }
+            }
+        }
+
+        public override void Flush()
+        {
+            lock (SyncRoot)
+            {
+                Writer.Flush();
+                base.Flush();
             }
         }
 
         public override void WriteLine(object o)
         {
-            if (o is Exception)
+            lock (SyncRoot)
             {
-                Trace.CorrelationManager.StartLogicalOperation(LogicalOperationWriteException);
-                if (o is FatalException)
-                    Trace.TraceError("", (o as FatalException).InnerException);
-                else
-                    Trace.TraceWarning("", o);
-                Trace.CorrelationManager.StopLogicalOperation();
-            }
-            else if (!OnlyErrors)
-            {
-                base.WriteLine(o);
+                if (o is Exception)
+                {
+                    Trace.CorrelationManager.StartLogicalOperation(LogicalOperationWriteException);
+                    try
+                    {
+                        if (o is FatalException)
+                            Trace.TraceError("", (o as FatalException).InnerException);
+                        else
+                            Trace.TraceWarning("", o);
+                    }
+                    finally
+                    {
+                        Trace.CorrelationManager.StopLogicalOperation();
+                    }
+                }
+                else if (!OnlyErrors)
+                {
+                    base.WriteLine(o);
+                }
             }
         }
 

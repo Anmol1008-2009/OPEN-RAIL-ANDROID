@@ -25,6 +25,7 @@ namespace ORTS.Common
     {
         public readonly TextWriter LogFile;
         public readonly TextWriter Console;
+        readonly object SyncRoot = new object();
 
         public FileTeeLogger(string fileName, TextWriter console)
         {
@@ -42,25 +43,88 @@ namespace ORTS.Common
 
         public override void Write(char value)
         {
-            // Everything in TextWriter boils down to Write(char), but
-            // actually implementing just this would be horribly inefficient
-            // since we open and close the file every time. Instead, we
-            // implement Write(string) and Write(char[], int, int) which
-            // should mean we only end up here if called directly by user
-            // code. Which we won't support unless necessary.
-            throw new NotImplementedException();
+            lock (SyncRoot)
+            {
+                try
+                {
+                    Console.Write(value);
+                }
+                finally
+                {
+                    LogFile.Write(value);
+                    LogFile.Flush();
+                }
+            }
         }
 
         public override void Write(string value)
         {
-            Console.Write(value);
-            LogFile.Write(value);
-            LogFile.Flush();
+            lock (SyncRoot)
+            {
+                try
+                {
+                    Console.Write(value);
+                }
+                finally
+                {
+                    LogFile.Write(value);
+                    LogFile.Flush();
+                }
+            }
         }
 
         public override void Write(char[] buffer, int index, int count)
         {
-            Write(new string(buffer, index, count));
+            lock (SyncRoot)
+            {
+                try
+                {
+                    Console.Write(buffer, index, count);
+                }
+                finally
+                {
+                    LogFile.Write(buffer, index, count);
+                    LogFile.Flush();
+                }
+            }
+        }
+
+        public override void Flush()
+        {
+            lock (SyncRoot)
+            {
+                try
+                {
+                    LogFile.Flush();
+                }
+                finally
+                {
+                    Console.Flush();
+                }
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (!disposing)
+            {
+                base.Dispose(disposing);
+                return;
+            }
+
+            try
+            {
+                // Flushes this writer before disposing the owned file.
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                lock (SyncRoot)
+                {
+                    // The console writer belongs to the caller and must not be disposed here.
+                    LogFile.Dispose();
+                }
+            }
         }
     }
 }

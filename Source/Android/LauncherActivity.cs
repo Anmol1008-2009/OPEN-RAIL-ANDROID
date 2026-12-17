@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using IOPath = System.IO.Path;
 using Android.App;
 using Android.Content;
@@ -18,6 +19,7 @@ using Android.Views;
 using Android.Widget;
 using Orts.Formats.Msts;
 using Orts.Formats.OR;
+using Orts.Android.ConsistPreview;
 using ORTS.Common;
 using ORTS.Settings;
 
@@ -30,7 +32,7 @@ namespace Orts.Android;
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode
 )]
-public class LauncherActivity : Activity
+public class LauncherActivity : AndroidGameActivity
 {
     private const string LogTag = "OpenRailsLauncher";
     private const string PrefsName = "OpenRailsLauncherPrefs";
@@ -64,6 +66,13 @@ public class LauncherActivity : Activity
     private Spinner? _builderStockSpinner;
     private TextView? _builderSummaryView;
     private LinearLayout? _builderItemsContainer;
+    private ConsistPreviewView? _builderPreview;
+    private string? _selectedBuilderCarId;
+    private bool _previewAttached;
+    private bool _activityResumed;
+    private int _selectedTab;
+    private bool _routeLaunchPending;
+
     private Spinner? _pathSpinner;
     private Spinner? _activitySpinner;
     private Spinner? _timetableSetSpinner;
@@ -94,7 +103,7 @@ public class LauncherActivity : Activity
     private TextView? _heroKicker;
 
     private readonly List<Button> _navButtons = new();
-    private readonly List<LinearLayout> _tabPanels = new();
+    private readonly List<View> _tabPanels = new();
 
     private readonly List<RouteEntry> _routes = new();
     private readonly List<ConsistEntry> _consists = new();
@@ -218,6 +227,7 @@ public class LauncherActivity : Activity
         public string RootDir { get; init; } = "";
         public bool IsEngine { get; init; }
         public bool Flip { get; set; }
+        public string PreviewId { get; } = Guid.NewGuid().ToString("N");
     }
     private record ActivityEntry(string Name, string ActFile, string Briefing);
     private record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
@@ -246,6 +256,8 @@ public class LauncherActivity : Activity
 
     protected override void OnPause()
     {
+        _activityResumed = false;
+        DetachBuilderPreview();
         base.OnPause();
         SavePrefs();
     }
@@ -253,6 +265,9 @@ public class LauncherActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
+        _activityResumed = true;
+        _routeLaunchPending = false;
+        SyncBuilderPreviewLifecycle();
         RefreshStorageStatus();
         ScanSaves();
         UpdateHeroBanner();
@@ -270,6 +285,13 @@ public class LauncherActivity : Activity
             }
         }
         catch { }
+    }
+
+    protected override void OnDestroy()
+    {
+        _activityResumed = false;
+        DetachBuilderPreview();
+        base.OnDestroy();
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
@@ -370,8 +392,9 @@ public class LauncherActivity : Activity
         _trainCullDistance = p.GetInt("trainCullDistance", 75);
         _disableWaterReflections = p.GetBoolean("disableWaterReflections", false);
         _simplifyShaderVariants = p.GetBoolean("simplifyShaderVariants", false);
-        _maxTrackLODs = p.GetInt("maxTrackLODs", 0);
-        _tightTrackCulling = p.GetBoolean("tightTrackCulling", false);
+        // Reset retired profile values; MainActivity maps 0 to unlimited additive track LODs.
+        _maxTrackLODs = 0;
+        _tightTrackCulling = false;
         _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
@@ -612,11 +635,11 @@ public class LauncherActivity : Activity
         _statusBanner.SetPadding(Dp(2), 0, 0, Dp(10));
         contentHost.AddView(_statusBanner);
 
-        var scroll = new ScrollView(this)
+        var panelStack = new FrameLayout(this)
         {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
+            LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
-        var panelStack = new FrameLayout(this);
 
         // ---------------- TAB 0: DRIVE ----------------
         var drivePanel = CreateTabPanel();
@@ -857,7 +880,7 @@ public class LauncherActivity : Activity
         envRow.AddView(wCol);
 
         _envCard.AddView(envRow);
-        panelStack.AddView(drivePanel);
+        AddScrollableTab(panelStack, drivePanel);
         RefreshDriveModeUi();
 
         // ---------------- TAB 1: GRAPHICS & HUD ----------------
@@ -1177,7 +1200,7 @@ public class LauncherActivity : Activity
         AddSwitch(renderCard, "LOD Viewing Extension (match far clip)", _lodViewingExtension, v => _lodViewingExtension = v);
         var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
         var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-target 30+ FPS)", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (>75m couplers/anim)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
+        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
         AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
         AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
@@ -1208,12 +1231,13 @@ public class LauncherActivity : Activity
             _shadowMapDistance = shadowDist;
             _shadowResolution = shadowRes;
             _particleLimit = particleLim;
-            _aggressiveTrainCulling = aggroTrainCull;
+            // Preserve detail-only optimizations without hiding whole cars.
+            _aggressiveTrainCulling = false;
             _trainCullDistance = trainCullDist;
             _disableWaterReflections = disableWater;
             _simplifyShaderVariants = simplifyShader;
-            _maxTrackLODs = maxTrackLods;
-            _tightTrackCulling = tightTrackCull;
+            _maxTrackLODs = 0;
+            _tightTrackCulling = false;
 
             resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
             fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
@@ -1247,7 +1271,7 @@ public class LauncherActivity : Activity
         btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, true, true, true, true, true, false, false, 4, 4000, 2048, 200, false, 150, false, false, 0, false);
         btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 3500, 100, -10, 0, 2048, 1024, 0.9f, true, false, true, true, true, false, false, 2, 2000, 1024, 100, false, 100, false, false, 3, false);
         btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 1, 1500, 1024, 60, false, 75, false, false, 2, false);
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, false, true, 0, 500, 512, 30, true, 50, true, true, 1, false);
+        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, false, true, 0, 500, 512, 30, false, 50, true, true, 1, false);
 
         // GUI & HUD Card
         var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
@@ -1294,7 +1318,7 @@ public class LauncherActivity : Activity
         AddHairlineDivider(guiCard);
         AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
         AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
-        panelStack.AddView(gfxPanel);
+        AddScrollableTab(panelStack, gfxPanel);
 
         // ---------------- TAB 2: SIMULATION & AUDIO ----------------
         var simPanel = CreateTabPanel();
@@ -1431,7 +1455,7 @@ public class LauncherActivity : Activity
         var ctrlCard = CreateGlassCard(simPanel, "TOUCH GESTURES & GAMEPAD BINDINGS");
         AddLabel(ctrlCard, "Touchscreen: 1-finger drag orbits/pans camera • 2-finger pinch zooms • Horizontal 2D cab swipe changes cab view • Back swipe opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", TextSecondary, 11.5f);
         AddLabel(ctrlCard, "Bluetooth / USB Controller: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn / Bell / Lights / Sand • R-Stick = Camera • Start = Pause.", TextMuted, 11.5f);
-        panelStack.AddView(simPanel);
+        AddScrollableTab(panelStack, simPanel);
 
         // ---------------- TAB 3: STORAGE ----------------
         var storagePanel = CreateTabPanel();
@@ -1513,10 +1537,10 @@ public class LauncherActivity : Activity
 
         storScroll.AddView(storRow);
         storCard.AddView(storScroll);
-        panelStack.AddView(storagePanel);
+        AddScrollableTab(panelStack, storagePanel);
 
         // ---------------- TAB 4: CONSIST BUILDER ----------------
-        var builderPanel = CreateTabPanel();
+        var builderPanel = CreateBuilderPanel();
         var bldHeaderCard = CreateGlassCard(builderPanel, "CUSTOM CONSIST CREATOR (.con)");
         AddLabel(bldHeaderCard, "Build train consists directly from TRAINS/TRAINSET (.eng / .wag) — no PC tool needed.", TextSecondary, 11.5f);
 
@@ -1618,8 +1642,7 @@ public class LauncherActivity : Activity
         panelStack.AddView(builderPanel);
         RefreshBuilderListUi();
 
-        scroll.AddView(panelStack);
-        contentHost.AddView(scroll);
+        contentHost.AddView(panelStack);
         root.AddView(contentHost);
         SetContentView(root);
 
@@ -1713,6 +1736,8 @@ public class LauncherActivity : Activity
 
     private void SelectTab(int index)
     {
+        _selectedTab = index;
+        SyncBuilderPreviewLifecycle();
         for (int i = 0; i < _tabPanels.Count; i++)
             _tabPanels[i].Visibility = i == index ? ViewStates.Visible : ViewStates.Gone;
 
@@ -1730,6 +1755,121 @@ public class LauncherActivity : Activity
         }
     }
 
+    private void SyncBuilderPreviewLifecycle()
+    {
+        if (_activityResumed && _selectedTab == 4 && !_routeLaunchPending)
+        {
+            if (!_previewAttached)
+            {
+                _builderPreview?.Attach();
+                _previewAttached = true;
+            }
+        }
+        else
+        {
+            DetachBuilderPreview();
+        }
+    }
+
+    private void DetachBuilderPreview()
+    {
+        if (!_previewAttached) return;
+        _previewAttached = false;
+        _builderPreview?.Detach();
+    }
+
+    private async Task<bool> StartRouteActivityAsync(Intent intent)
+    {
+        if (_routeLaunchPending) return false;
+        _routeLaunchPending = true;
+        DetachBuilderPreview();
+        try
+        {
+            if (_builderPreview != null)
+                await _builderPreview.DisposeBeforeRouteAsync().ConfigureAwait(true);
+            SavePrefs();
+            _activityResumed = false;
+            StartActivity(intent);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(LogTag, $"Could not release consist preview before route launch: {ex}");
+            if (_statusBanner != null)
+            {
+                _statusBanner.Text = "Route not started: the 3D preview could not be closed safely. Please retry.";
+                _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
+            }
+            return false;
+        }
+        finally
+        {
+            _routeLaunchPending = false;
+            if (!IsFinishing && !IsDestroyed) SyncBuilderPreviewLifecycle();
+        }
+    }
+
+    private LinearLayout CreateBuilderPanel()
+    {
+        var panel = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _tabPanels.Add(panel);
+        var previewCard = CreateGlassCard(panel, "3D CONSIST PREVIEW");
+        previewCard.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, 0, 1f)
+        { BottomMargin = Dp(6) };
+        _builderPreview = new ConsistPreviewView(this)
+        {
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _builderPreview.SetBackgroundColor(Color.ParseColor("#C8DCF0"));
+        _builderPreview.CarTapped += id => SelectBuilderCar(id);
+        _builderPreview.CarFlipRequested += FlipBuilderCar;
+        var previewSurface = new FrameLayout(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, 0, 1f)
+        };
+        previewSurface.AddView(_builderPreview);
+
+        var overlay = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+                GravityFlags.Top | GravityFlags.Right)
+            { TopMargin = Dp(8), RightMargin = Dp(8), LeftMargin = Dp(8) }
+        };
+        var oppositeBtn = CreateCapsuleChip("180 View", false, AccentBlue, 0, 32);
+        oppositeBtn.Click += (_, _) => _builderPreview?.Opposite();
+        overlay.AddView(oppositeBtn);
+        var resetBtn = CreateCapsuleChip("Reset View", false, AccentBlue, 0, 32);
+        resetBtn.Click += (_, _) => _builderPreview?.Reset();
+        overlay.AddView(resetBtn);
+        var flipBtn = CreateCapsuleChip("Flip Car", false, AccentAmber, 0, 32);
+        flipBtn.Click += (_, _) => _builderPreview?.Flip();
+        overlay.AddView(flipBtn);
+        previewSurface.AddView(overlay);
+        previewCard.AddView(previewSurface);
+
+        var editorScroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, 0, 1f)
+            { TopMargin = Dp(6) }
+        };
+        var editor = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        editorScroll.AddView(editor);
+        panel.AddView(editorScroll);
+        return editor;
+    }
+
     private LinearLayout CreateTabPanel()
     {
         var panel = new LinearLayout(this)
@@ -1737,8 +1877,20 @@ public class LauncherActivity : Activity
             Orientation = Orientation.Vertical,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         };
-        _tabPanels.Add(panel);
         return panel;
+    }
+
+    private void AddScrollableTab(FrameLayout host, LinearLayout panel)
+    {
+        var scroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        scroll.AddView(panel);
+        host.AddView(scroll);
+        _tabPanels.Add(scroll);
     }
 
     private LinearLayout CreateGlassCard(LinearLayout parent, string header)
@@ -2242,10 +2394,11 @@ public class LauncherActivity : Activity
 
     private void RefreshBuilderListUi()
     {
+        SyncBuilderPreview();
         int locos = _builderCars.Count(c => c.IsEngine);
         int wagons = _builderCars.Count - locos;
         if (_builderSummaryView != null)
-            _builderSummaryView.Text = $"{locos} Loco(s) • {wagons} Car(s) • Tap ⇄ to flip, ↑/↓ to reorder";
+            _builderSummaryView.Text = $"{locos} Loco(s) • {wagons} Car(s) • Tap a car to target it, ⇄ to flip, ↑/↓ to reorder";
 
         if (_builderItemsContainer == null) return;
         _builderItemsContainer.RemoveAllViews();
@@ -2257,22 +2410,25 @@ public class LauncherActivity : Activity
 
         for (int i = 0; i < _builderCars.Count; i++)
         {
-            int pos = i;
             var car = _builderCars[i];
+            string id = car.PreviewId;
+            int pos = _builderCars.IndexOf(car);
+            if (pos < 0) continue;
             var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             row.SetGravity(GravityFlags.CenterVertical);
             row.SetPadding(Dp(10), Dp(6), Dp(8), Dp(6));
             var rBg = new GradientDrawable();
-            rBg.SetColor(Color.ParseColor("#F8FAFC"));
+            rBg.SetColor(Color.ParseColor(id == _selectedBuilderCarId ? "#DCEEFF" : "#F8FAFC"));
             rBg.SetCornerRadius(Dp(10));
-            rBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
+            rBg.SetStroke(Dp(id == _selectedBuilderCarId ? 2 : 1), Color.ParseColor(id == _selectedBuilderCarId ? AccentBlue : "#CBD5E1"));
             row.Background = rBg;
             row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
+            row.Click += (_, _) => SelectBuilderCar(id);
 
             string revBadge = car.Flip ? " ⇄ REV" : "";
             var tv = new TextView(this)
             {
-                Text = $"#{i + 1}  {car.DisplayName}{revBadge}",
+                Text = $"#{pos + 1}  {car.DisplayName}{revBadge}",
                 TextSize = 13.5f
             };
             tv.SetTextColor(Color.ParseColor(car.IsEngine ? "#0284C7" : TextPrimary));
@@ -2281,18 +2437,14 @@ public class LauncherActivity : Activity
 
             var flipBtn = CreateCapsuleChip("⇄", car.Flip, AccentAmber, 38, 28);
             flipBtn.SetPadding(0, 0, 0, 0);
-            flipBtn.Click += (_, _) => { car.Flip = !car.Flip; RefreshBuilderListUi(); };
+            flipBtn.Click += (_, _) => FlipBuilderCar(id);
             row.AddView(flipBtn);
 
             if (pos > 0)
             {
                 var upBtn = CreateCapsuleChip("↑", false, AccentBlue, 36, 28);
                 upBtn.SetPadding(0, 0, 0, 0);
-                upBtn.Click += (_, _) =>
-                {
-                    (_builderCars[pos - 1], _builderCars[pos]) = (_builderCars[pos], _builderCars[pos - 1]);
-                    RefreshBuilderListUi();
-                };
+                upBtn.Click += (_, _) => MoveBuilderCar(id, -1);
                 row.AddView(upBtn);
             }
 
@@ -2300,21 +2452,64 @@ public class LauncherActivity : Activity
             {
                 var dnBtn = CreateCapsuleChip("↓", false, AccentBlue, 36, 28);
                 dnBtn.SetPadding(0, 0, 0, 0);
-                dnBtn.Click += (_, _) =>
-                {
-                    (_builderCars[pos + 1], _builderCars[pos]) = (_builderCars[pos], _builderCars[pos + 1]);
-                    RefreshBuilderListUi();
-                };
+                dnBtn.Click += (_, _) => MoveBuilderCar(id, 1);
                 row.AddView(dnBtn);
             }
 
             var delBtn = CreateCapsuleChip("✕", false, AccentRose, 36, 28);
             delBtn.SetPadding(0, 0, 0, 0);
-            delBtn.Click += (_, _) => { _builderCars.RemoveAt(pos); RefreshBuilderListUi(); };
+            delBtn.Click += (_, _) => DeleteBuilderCar(id);
             row.AddView(delBtn);
 
             _builderItemsContainer.AddView(row);
         }
+    }
+
+    private static string GetBuilderWagonPath(BuilderCarItem car) => IOPath.Combine(
+        car.RootDir, "TRAINS", "TRAINSET", car.FolderName, car.BaseName + (car.IsEngine ? ".eng" : ".wag"));
+
+    private void SyncBuilderPreview()
+    {
+        if (_selectedBuilderCarId == null || !_builderCars.Any(c => c.PreviewId == _selectedBuilderCarId))
+            _selectedBuilderCarId = _builderCars.FirstOrDefault()?.PreviewId;
+        if (_builderPreview == null) return;
+        _builderPreview.SetCars(_builderCars.Select(c => new ConsistPreviewCar(
+            c.PreviewId, GetBuilderWagonPath(c), c.Flip, c.DisplayName)).ToList());
+        if (_selectedBuilderCarId != null) _builderPreview.Select(_selectedBuilderCarId);
+    }
+
+    private void SelectBuilderCar(string id)
+    {
+        if (!_builderCars.Any(c => c.PreviewId == id)) return;
+        _selectedBuilderCarId = id;
+        _builderPreview?.Select(id);
+        RefreshBuilderListUi();
+    }
+
+    private void FlipBuilderCar(string id)
+    {
+        var car = _builderCars.FirstOrDefault(c => c.PreviewId == id);
+        if (car == null) return;
+        _selectedBuilderCarId = id;
+        car.Flip = !car.Flip;
+        RefreshBuilderListUi();
+    }
+
+    private void MoveBuilderCar(string id, int delta)
+    {
+        int pos = _builderCars.FindIndex(c => c.PreviewId == id);
+        int next = pos + delta;
+        if (pos < 0 || next < 0 || next >= _builderCars.Count) return;
+        (_builderCars[next], _builderCars[pos]) = (_builderCars[pos], _builderCars[next]);
+        RefreshBuilderListUi();
+    }
+
+    private void DeleteBuilderCar(string id)
+    {
+        int pos = _builderCars.FindIndex(c => c.PreviewId == id);
+        if (pos < 0) return;
+        _builderCars.RemoveAt(pos);
+        RefreshBuilderListUi();
     }
 
     private void LoadSelectedConsistIntoBuilder()
@@ -2715,15 +2910,13 @@ public class LauncherActivity : Activity
 
     private void LaunchBlankTest()
     {
-        SavePrefs();
         var intent = new Intent(this, typeof(MainActivity));
         intent.PutExtra("mode", "phase1");
-        StartActivity(intent);
+        _ = StartRouteActivityAsync(intent);
     }
 
     private void LaunchOpenRails()
     {
-        SavePrefs();
         var intent = new Intent(this, typeof(MainActivity));
         intent.PutExtra("mode", "runactivity");
 
@@ -2877,6 +3070,6 @@ public class LauncherActivity : Activity
         intent.PutExtra("tightTrackCulling", _tightTrackCulling);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
-        StartActivity(intent);
+        _ = StartRouteActivityAsync(intent);
     }
 }

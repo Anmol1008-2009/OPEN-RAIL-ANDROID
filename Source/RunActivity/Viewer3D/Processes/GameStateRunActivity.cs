@@ -272,6 +272,7 @@ namespace Orts.Viewer3D.Processes
                     // Turn off the watchdog since we're going down.
                     Game.WatchdogProcess.Stop();
                     Trace.WriteLine(new FatalException(error));
+                    CrashLogger.Flush();
                     if (settings.ShowErrorDialogs)
                     {
                         // If we had a load error but the inner error is one we handle here specially, unwrap it and discard the extra file information.

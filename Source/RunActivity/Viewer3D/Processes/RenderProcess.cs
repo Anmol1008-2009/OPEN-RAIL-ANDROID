@@ -36,8 +36,10 @@ namespace Orts.Viewer3D.Processes
         public static float AndroidRenderScale { get; set; } = 0.75f;
         public static int AndroidUpscaleMode { get; set; } = 2;
         public static float AndroidFsrSharpness { get; set; } = 0.75f;
-        public static Action<long, float, float> AndroidFrameHook;
+        public static Action<long, long, float, float> AndroidFrameHook;
+        const long MaximumAndroidFrameCadenceNs = 250_000_000;
         long _androidDrawStartTicks;
+        long _lastRenderFrameTicks;
 
         public Point DisplaySize { get; private set; }
         public GraphicsDevice GraphicsDevice { get { return Game.GraphicsDevice; } }
@@ -65,6 +67,8 @@ namespace Orts.Viewer3D.Processes
         public int[] PrimitivePerFrame { get; private set; }
         public int[] ShadowPrimitiveCount { get; private set; }
         public int[] ShadowPrimitivePerFrame { get; private set; }
+        // Number of submitted render items, not GPU draw calls or triangle count.
+        public int SubmittedPrimitiveCount { get; private set; }
 
         // Dynamic shadow map setup.
         public static int ShadowMapCount = -1; // number of shadow maps
@@ -164,6 +168,7 @@ namespace Orts.Viewer3D.Processes
             {
                 var displayMode = e.GraphicsDeviceInformation.Adapter.CurrentDisplayMode;
 #if ANDROID
+
                 if (AndroidUpscaleMode > 0)
                 {
                     pp.BackBufferWidth = displayMode.Width;
@@ -231,6 +236,9 @@ namespace Orts.Viewer3D.Processes
 
             CurrentFrame = new RenderFrame(Game);
             NextFrame = new RenderFrame(Game);
+            // Leave at 0 so the first rendered EndDraw only reports work duration;
+            // cadence sampling starts from the second rendered frame.
+            _lastRenderFrameTicks = 0;
         }
 
         void InitializeShadowMapLocations()
@@ -342,6 +350,7 @@ namespace Orts.Viewer3D.Processes
 
                 // Swap frames and start the next update (non-threaded updater does the whole update).
 #if ANDROID
+
                 // Only swap frames when the updater actually ran sim work. On skipped 30 Hz
                 // frames, re-draw the last valid frame; either way, hand NextFrame to the
                 // updater so it becomes the next scratch frame.
@@ -405,11 +414,14 @@ namespace Orts.Viewer3D.Processes
 
             Game.State.EndRender(CurrentFrame);
 
+            int submittedPrimitiveCount = 0;
             for (var i = 0; i < (int)RenderPrimitiveSequence.Sentinel; i++)
             {
                 PrimitivePerFrame[i] = PrimitiveCount[i];
+                submittedPrimitiveCount += PrimitivePerFrame[i];
                 PrimitiveCount[i] = 0;
             }
+            SubmittedPrimitiveCount = submittedPrimitiveCount;
             for (var shadowMapIndex = 0; shadowMapIndex < ShadowMapCount; shadowMapIndex++)
             {
                 ShadowPrimitivePerFrame[shadowMapIndex] = ShadowPrimitiveCount[shadowMapIndex];
@@ -421,15 +433,50 @@ namespace Orts.Viewer3D.Processes
 
             Profiler.Stop();
 
+
 #if ANDROID
             AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: false);
             Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
             var hook = AndroidFrameHook;
-            if (hook != null && _androidDrawStartTicks != 0)
+            long nowTicks = Stopwatch.GetTimestamp();
+            long drawWorkNs = 0;
+            if (_androidDrawStartTicks != 0)
             {
-                long elapsedTicks = Stopwatch.GetTimestamp() - _androidDrawStartTicks;
-                long elapsedNs = (long)(elapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
-                hook(elapsedNs, FrameRate.SmoothedValue, FrameTime.SmoothedValue * 1000f);
+                // CPU work spent between BeginDraw and EndDraw. This is what ADPF
+                // should see; present wait and updater idling are excluded.
+                long workTicks = nowTicks - _androidDrawStartTicks;
+                drawWorkNs = (long)(workTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+            }
+
+            // Cadence between successive rendered EndDraw calls. When the updater
+            // skips a 30 Hz frame the previous frame is re-drawn, so every rendered
+            // frame gets a timestamp and skipped updates still keep the cadence real.
+            long renderCadenceNs = 0;
+            if (_lastRenderFrameTicks != 0)
+            {
+                long cadenceTicks = nowTicks - _lastRenderFrameTicks;
+                renderCadenceNs = (long)(cadenceTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+            }
+            _lastRenderFrameTicks = nowTicks;
+
+            if (hook != null)
+            {
+                // Valid cadence: active gameplay only, within 250 ms of wall time.
+                // Loading stalls, pauses and resume gaps reset the sampler so they
+                // never pollute FPS or DRS; the first valid frame reports cadence 0.
+                bool validSample = Game.State is GameStateViewer3D
+                    && Game.IsActive
+                    && Game.LoaderProcess.Finished
+                    && !(Game.State as GameStateViewer3D).Viewer.Simulator.Paused
+                    && renderCadenceNs > 0
+                    && renderCadenceNs <= MaximumAndroidFrameCadenceNs;
+                if (validSample)
+                {
+                    float frameTimeS = renderCadenceNs / 1_000_000_000f;
+                    FrameRate.Update(frameTimeS, 1f / frameTimeS);
+                    FrameTime.Update(frameTimeS, frameTimeS);
+                }
+                hook(renderCadenceNs, drawWorkNs, FrameRate.SmoothedValue, FrameTime.SmoothedValue * 1000f);
             }
 #endif
         }

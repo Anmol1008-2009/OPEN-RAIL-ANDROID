@@ -27,9 +27,14 @@
       <Project>{1cc3bd5c-06c5-4784-b067-f93945a7ca2c}</Project>
       <Name>Orts.Parsers.OR</Name>
     </ProjectReference>
-    <ProjectReference Include="..\Orts.Parsers.Msts\Orts.Parsers.Msts.csproj" />
-    <ProjectReference Include="..\Orts.Common\Orts.Common.csproj" />
-    <ProjectReference Include="..\Orts.Parsers.OR\Orts.Parsers.OR.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Include pure preview types as linked files for testing (no Android/MonoGame deps) -->
+    <Compile Include="..\Android\ConsistPreview\ConsistPreviewLayout.cs" Link="ConsistPreview\ConsistPreviewLayout.cs" />
+    <Compile Include="..\Android\ConsistPreview\PreviewCamera.cs" Link="ConsistPreview\PreviewCamera.cs" />
+    <Compile Include="..\Android\ConsistPreview\MstsPreviewMetadata.cs" Link="ConsistPreview\MstsPreviewMetadata.cs" />
+    <Compile Include="..\Android\ConsistPreview\MstsPreviewMetadataReader.cs" Link="ConsistPreview\MstsPreviewMetadataReader.cs" />
+    <Compile Include="..\Android\ConsistPreview\ConsistPreviewCar.cs" Link="ConsistPreview\ConsistPreviewCar.cs" />
   </ItemGroup>
   <ItemGroup>
     <Service Include="{82A7F48D-3B50-4B1E-B82E-3ADA8210C358}" />

@@ -82,6 +82,7 @@ namespace ORTS.Common
         const float HistoryStepSize = 0.25f; // each unit = 1/4 second
 
         List<float>[] history = new List<float>[HistoryStepCount];
+        readonly List<float> _percentileScratch = new List<float>();
         float position;
         float smoothedP50 = float.NaN;
         float smoothedP95 = float.NaN;
@@ -114,7 +115,8 @@ namespace ORTS.Common
 
             if (position >= HistoryStepSize)
             {
-                var samples = new List<float>();
+                var samples = _percentileScratch;
+                samples.Clear();
                 foreach (var h in history)
                     samples.AddRange(h);
                 samples.Sort();

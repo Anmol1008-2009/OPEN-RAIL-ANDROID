@@ -637,6 +637,11 @@ namespace Orts.Viewer3D
 
         protected float AnimationKey;  // tracks position of points as they move left and right
         ShapePrimitive shapePrimitive;
+        // Conservative cached bounds of the generated sign panel, computed at load from the
+        // same vertices that build the primitive. Cached so the per-frame cost is a single
+        // vector add, and inflated so the cull can never remove a visible speed post.
+        readonly Vector3 shapeCenterLocal;
+        readonly float shapeRadius;
         public SpeedPostShape(Viewer viewer, string path, WorldPosition position, SpeedPostObj spo)
             : base(viewer, path, position)
         {
@@ -762,6 +767,34 @@ namespace Orts.Viewer3D
             IndexBuffer.SetData(newTList);
             shapePrimitive = new ShapePrimitive(material, new SharedShape.VertexBufferSet(newVList, viewer.GraphicsDevice), IndexBuffer, NumIndices / 3, new[] { -1 }, 0);
 
+            // Compute conservative cached bounds once, at load, from the same vertices that
+            // build the primitive. Vertices are in shape-local space; the sign panel lies in
+            // the local XY plane with a small constant Z offset, so the local extent is a
+            // safe bound for any digit count.
+            var boundsMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var boundsMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            for (var iVertex = 0; iVertex < NumVertices; iVertex++)
+            {
+                var vertexPosition = newVList[iVertex].Position;
+                boundsMin = Vector3.Min(boundsMin, vertexPosition);
+                boundsMax = Vector3.Max(boundsMax, vertexPosition);
+            }
+            var localCenter = (boundsMin + boundsMax) / 2;
+            // Rotate the local center by the sign placement (translation excluded) and convert
+            // to MSTS coordinates, where Z grows opposite to XNA. Cached, so per frame this is
+            // only ever added to the world position.
+            var signRotation = this.Location.XNAMatrix;
+            signRotation.Translation = Vector3.Zero;
+            shapeCenterLocal = Vector3.Transform(localCenter, signRotation);
+            shapeCenterLocal.Z *= -1;
+            // Radius is measured from the center to the furthest vertex. Rotation preserves
+            // distances, so the local extent is sufficient; the inflation covers sign layouts
+            // we have not seen and keeps the cull conservative.
+            var localRadius = Math.Max(boundsMax.X - localCenter.X, localCenter.X - boundsMin.X);
+            localRadius = Math.Max(localRadius, Math.Max(boundsMax.Y - localCenter.Y, localCenter.Y - boundsMin.Y));
+            localRadius = Math.Max(localRadius, Math.Max(boundsMax.Z - localCenter.Z, localCenter.Z - boundsMin.Z));
+            shapeRadius = Math.Max(localRadius * 1.25f + 1f, 5f);
+
         }
 
         static float GetTextureCoordX(char c)
@@ -795,8 +828,16 @@ namespace Orts.Viewer3D
             xnaXfmWrtCamTile = this.Location.XNAMatrix * xnaXfmWrtCamTile; // Catenate to world transformation
             // (Transformation is now with respect to camera-tile origin)
 
-            // TODO: Make this use AddAutoPrimitive instead.
-            frame.AddPrimitive(this.shapePrimitive.Material, this.shapePrimitive, RenderPrimitiveGroup.World, ref xnaXfmWrtCamTile, ShapeFlags.None);
+            // Route the digit panel through AddAutoPrimitive so it is culled with the same
+            // conservative, radius-aware range and frustum tests as every other world shape,
+            // instead of being submitted with no culling at all. The center and radius are
+            // computed once at load from the vertices that build the primitive.
+            // ShapeFlags.None keeps the previous shadow behaviour exactly: the panel is not
+            // treated as a shadow caster, so no new dynamic shadows appear.
+            var mstsLocation = this.Location.Location + shapeCenterLocal;
+            mstsLocation.X += dTileX * 2048;  // camera-tile relative, as Camera expects
+            mstsLocation.Z += dTileZ * 2048;
+            frame.AddAutoPrimitive(mstsLocation, shapeRadius, Viewer.Settings.ViewingDistance, this.shapePrimitive.Material, this.shapePrimitive, RenderPrimitiveGroup.World, ref xnaXfmWrtCamTile, ShapeFlags.None);
 
             // if there is no animation, that's normal and so no animation missing error is displayed
             if (SharedShape.Animations == null || SharedShape.Animations.Count == 0)

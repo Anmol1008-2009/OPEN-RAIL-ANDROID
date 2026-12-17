@@ -116,8 +116,11 @@ namespace Orts.Viewer3D.Processes
                     elapsedRealTime += AverageElapsedRealTime[i] / AverageElapsedRealTime.Length;
             }
 
-            // TODO: ComputeFPS should be called in UpdaterProcess.Update() but needs delta time.
+#if !ANDROID
+            // Desktop FPS uses the averaged updater cadence. Android samples the
+            // actual render-loop cadence in RenderProcess.EndDraw instead.
             Game.RenderProcess.ComputeFPS((float)elapsedRealTime);
+#endif
             Viewer.Update(frame, (float)elapsedRealTime);
         }
 

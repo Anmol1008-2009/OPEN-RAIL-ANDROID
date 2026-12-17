@@ -60,6 +60,7 @@ namespace Orts
         [ThreadName("Render")]
         static void Main(string[] args)
         {
+            CrashLogger.Install();
 #if !WINDOWS
             // Map hardcoded Windows DllImport names (e.g. "OpenAL32.dll") to the platform's native libraries.
             NativeLibrary.SetDllImportResolver(typeof(Program).Assembly, ResolveNativeLibrary);

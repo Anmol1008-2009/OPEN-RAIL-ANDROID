@@ -21,6 +21,7 @@ using Orts.Simulation.RollingStocks;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 
 namespace Orts.Viewer3D
@@ -88,39 +89,51 @@ namespace Orts.Viewer3D
             Name = name;
             IsExternal = isExternal;
             IsReleasedWithJump = isReleasedWithJump;
-            if (!WaveFileData.OpenWavFile(Name, ref BufferIDs, ref BufferLens, IsExternal, isReleasedWithJump, ref NumCuePoints, ref MstsMonoTreatment))
+            BufferIDs = new int[1];
+            BufferLens = new int[1];
+            try
+            {
+                if (!WaveFileData.OpenWavFile(Name, ref BufferIDs, ref BufferLens, IsExternal, isReleasedWithJump, ref NumCuePoints, ref MstsMonoTreatment))
+                {
+                    BufferIDs = new int[1];
+                    BufferLens = new int[1];
+                    _isValid = false;
+                    Trace.TraceWarning("Skipped unopenable wave file {0}", Name);
+                }
+                else
+                {
+                    _isValid = true;
+                    _isSingle = BufferIDs.Length == 1;
+                    _length = BufferLens.Sum();
+
+                    int tmp;
+                    int bid = BufferIDs[0];
+
+                    foreach (int i in BufferIDs)
+                        if (i != 0)
+                        {
+                            bid = i;
+                            break;
+                        }
+
+                    OpenAL.alGetBufferi(bid, OpenAL.AL_FREQUENCY, out tmp);
+                    Frequency = tmp;
+
+                    OpenAL.alGetBufferi(bid, OpenAL.AL_BITS, out tmp);
+                    BitsPerSample = tmp;
+
+                    OpenAL.alGetBufferi(bid, OpenAL.AL_CHANNELS, out tmp);
+                    Channels = tmp;
+
+                    CheckFactor = (CheckPointS * (float)(Frequency * Channels * BitsPerSample / 8));
+                }
+            }
+            catch (Exception error) when (error is FileNotFoundException || error is DirectoryNotFoundException || error is IOException || error is UnauthorizedAccessException)
             {
                 BufferIDs = new int[1];
-                BufferIDs[0] = 0;
+                BufferLens = new int[1];
                 _isValid = false;
-                Trace.TraceWarning("Skipped unopenable wave file {0}", Name);
-            }
-            else
-            {
-                _isValid = true;
-                _isSingle = BufferIDs.Length == 1;
-                _length = BufferLens.Sum();
-
-                int tmp;
-                int bid = BufferIDs[0];
-
-                foreach (int i in BufferIDs)
-                    if (i != 0)
-                    {
-                        bid = i;
-                        break;
-                    }
-
-                OpenAL.alGetBufferi(bid, OpenAL.AL_FREQUENCY, out tmp);
-                Frequency = tmp;
-
-                OpenAL.alGetBufferi(bid, OpenAL.AL_BITS, out tmp);
-                BitsPerSample = tmp;
-
-                OpenAL.alGetBufferi(bid, OpenAL.AL_CHANNELS, out tmp);
-                Channels = tmp;
-
-                CheckFactor = (CheckPointS * (float)(Frequency * Channels * BitsPerSample / 8));
+                Trace.TraceWarning("Skipped unavailable wave file {0}: {1}", Name, error.Message);
             }
         }
 
@@ -308,7 +321,8 @@ namespace Orts.Viewer3D
         /// <summary>
         /// Cache containing all wave data
         /// </summary>
-        public static Dictionary<string, SoundPiece> AllPieces = new Dictionary<string, SoundPiece>();
+        public static Dictionary<string, SoundPiece> AllPieces = new Dictionary<string, SoundPiece>(StringComparer.OrdinalIgnoreCase);
+        static readonly object AllPiecesLock = new object();
 
         /// <summary>
         /// Sets the Item's piece by its name.
@@ -324,17 +338,22 @@ namespace Orts.Viewer3D
 
             string n = GetKey(name, IsExternal, isReleasedWithJump);
 
-            if (AllPieces.ContainsKey(n))
+            lock (AllPiecesLock)
             {
-                SoundPiece = AllPieces[n];
-                SoundPiece.RefCount++;
-                if (SoundPiece.RefCount < 1)
-                    SoundPiece.RefCount = 1;
-            }
-            else
-            {
-                SoundPiece = new SoundPiece(name, IsExternal, isReleasedWithJump);
-                AllPieces.Add(n, SoundPiece);
+                if (AllPieces.TryGetValue(n, out var cachedPiece))
+                {
+                    SoundPiece = cachedPiece;
+                    SoundPiece.RefCount++;
+                    if (SoundPiece.RefCount < 1)
+                        SoundPiece.RefCount = 1;
+                    return;
+                }
+
+                var newPiece = new SoundPiece(name, IsExternal, isReleasedWithJump);
+                SoundPiece = newPiece;
+                // Failed/transient loads stay retryable instead of being cached as permanent misses.
+                if (newPiece.isValid)
+                    AllPieces[n] = newPiece;
             }
             // OpenAL soft loop points extension is disabled until a better way is found for handling smooth transitions with it.
             //SoftLoopPoints = SoundPiece.isSingle;
@@ -352,20 +371,26 @@ namespace Orts.Viewer3D
                 return;
 
             string key = GetKey(name, isExternal, isReleasedWithJump);
-            if (AllPieces.ContainsKey(key) && AllPieces[key].RefCount < 1)
+            lock (AllPiecesLock)
             {
-                AllPieces[key].Dispose();
-                AllPieces.Remove(key);
+                if (AllPieces.TryGetValue(key, out var piece) && piece.RefCount < 1)
+                {
+                    piece.Dispose();
+                    AllPieces.Remove(key);
+                }
             }
         }
 
         public static void ResetAllPieces()
         {
-            foreach (var piece in AllPieces.Values)
+            lock (AllPiecesLock)
             {
-                try { piece?.Dispose(); } catch { }
+                foreach (var piece in AllPieces.Values)
+                {
+                    try { piece?.Dispose(); } catch { }
+                }
+                AllPieces.Clear();
             }
-            AllPieces.Clear();
         }
 
         /// <summary>
@@ -975,6 +1000,7 @@ namespace Orts.Viewer3D
                         SoundQueue[QueueHeader % QUEUELENGHT].PlayState = PlayState.NOP;
                     }
                     else if (QueueHeader != QueueTail
+                        && SoundQueue[(QueueHeader - 1) % QUEUELENGHT].SoundPiece != null
                         && SoundQueue[(QueueHeader - 1) % QUEUELENGHT].SoundPiece.Name == Name
                         && SoundQueue[(QueueHeader - 1) % QUEUELENGHT].PlayMode == PlayMode.Loop
                         && Mode == PlayMode.Loop)
@@ -1033,7 +1059,7 @@ namespace Orts.Viewer3D
                                 }
                                 break;
                             case PlayMode.LoopRelease:
-                                if (prev.SoundPiece.Name == Name && Mode == PlayMode.Loop)
+                                if (prev.SoundPiece != null && prev.SoundPiece.Name == Name && Mode == PlayMode.Loop)
                                 {
                                     prevMode = Mode;
                                 }
@@ -1045,7 +1071,7 @@ namespace Orts.Viewer3D
                                 }
                                 break;
                             case PlayMode.OneShot:
-                                if (prev.SoundPiece.Name == Name && Mode == PlayMode.Loop)
+                                if (prev.SoundPiece != null && prev.SoundPiece.Name == Name && Mode == PlayMode.Loop)
                                 {
                                     prevMode = Mode;
                                 }
@@ -1098,7 +1124,7 @@ namespace Orts.Viewer3D
 
                 if ((SoundQueue[h % QUEUELENGHT].PlayMode == PlayMode.Loop ||
                     SoundQueue[h % QUEUELENGHT].PlayMode == PlayMode.LoopRelease ||
-                    (SoundQueue[h % QUEUELENGHT].PlayMode == PlayMode.OneShot && SoundQueue[h % QUEUELENGHT].SoundPiece.Length > 50000)
+                    (SoundQueue[h % QUEUELENGHT].PlayMode == PlayMode.OneShot && SoundQueue[h % QUEUELENGHT].SoundPiece != null && SoundQueue[h % QUEUELENGHT].SoundPiece.Length > 50000)
                     ) &&
                     (SoundQueue[h % QUEUELENGHT].PlayState == PlayState.New ||
                     SoundQueue[h % QUEUELENGHT].PlayState == PlayState.Playing))

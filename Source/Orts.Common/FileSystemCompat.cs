@@ -35,8 +35,15 @@ namespace ORTS.Common
     /// </summary>
     public static class FileSystemCompat
     {
-        private static readonly ConcurrentDictionary<string, Dictionary<string, string>> DirectoryCache =
+        static readonly ConcurrentDictionary<string, Dictionary<string, string>> DirectoryCache =
             new ConcurrentDictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+#if WINDOWS
+        static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
+#else
+        static readonly StringComparer PathComparer = StringComparer.Ordinal;
+#endif
+        static readonly ConcurrentDictionary<string, byte> MissingFileCache =
+            new ConcurrentDictionary<string, byte>(PathComparer);
 
         public static string NormalizePath(string path)
         {
@@ -47,6 +54,51 @@ namespace ORTS.Common
 #else
             return path.Replace('\\', '/');
 #endif
+        }
+
+        public static string GetPathCacheKey(string path)
+        {
+            return Path.GetFullPath(NormalizePath(path));
+        }
+
+        public static bool FileExists(string path)
+        {
+            return FileExists(path, out _);
+        }
+
+        /// <summary>
+        /// Checks for a file and atomically records an actual miss. The out parameter is true
+        /// only when another caller had already recorded this exact normalized path as missing.
+        /// I/O and decode exceptions are deliberately not represented by this cache.
+        /// </summary>
+        public static bool FileExists(string path, out bool alreadyKnownMissing)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                alreadyKnownMissing = false;
+                return false;
+            }
+
+            var key = GetPathCacheKey(path);
+            if (MissingFileCache.ContainsKey(key))
+            {
+                alreadyKnownMissing = true;
+                return false;
+            }
+
+            if (File.Exists(key))
+            {
+                alreadyKnownMissing = false;
+                return true;
+            }
+
+            alreadyKnownMissing = !MissingFileCache.TryAdd(key, 0);
+            return false;
+        }
+
+        public static bool IsKnownMissingFile(string path)
+        {
+            return !string.IsNullOrEmpty(path) && MissingFileCache.ContainsKey(GetPathCacheKey(path));
         }
 
         /// <summary>
@@ -62,6 +114,11 @@ namespace ORTS.Common
             if (string.IsNullOrEmpty(normalized) || File.Exists(normalized) || Directory.Exists(normalized))
                 return normalized;
 
+            // Avoid walking cached directory listings again for a known missing full path.
+            // The cache is cleared at route/activity load, not on successful unrelated lookups.
+            if (IsKnownMissingFile(normalized))
+                return normalized;
+
             string? resolved = ResolveCaseInsensitive(normalized);
             return resolved ?? normalized;
 #endif
@@ -70,6 +127,7 @@ namespace ORTS.Common
         public static void ClearCache()
         {
             DirectoryCache.Clear();
+            MissingFileCache.Clear();
         }
 
         private static string? ResolveCaseInsensitive(string normalizedPath)

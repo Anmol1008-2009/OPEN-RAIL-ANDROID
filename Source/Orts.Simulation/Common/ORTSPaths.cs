@@ -15,8 +15,11 @@
 // You should have received a copy of the GNU General Public License
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
+using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using ORTS.Common;
 
 
@@ -41,10 +44,34 @@ namespace Orts.Common
         }
 
         /// <summary>
-        /// Static variables to reduce occurrence of duplicate warning messages.
+        /// Negative cache for the entire ordered search request, including every root.
+        /// This prevents repeated sound lookups and duplicate first-miss warnings without
+        /// confusing an identical branch searched below a different set of roots.
         /// </summary>
-        static string badBranch = "";
-        static string badPath = "";
+#if WINDOWS
+        static readonly StringComparer RequestComparer = StringComparer.OrdinalIgnoreCase;
+#else
+        static readonly StringComparer RequestComparer = StringComparer.Ordinal;
+#endif
+        static readonly ConcurrentDictionary<string, byte> MissingRequests =
+            new ConcurrentDictionary<string, byte>(RequestComparer);
+
+        public static void ClearCache()
+        {
+            MissingRequests.Clear();
+        }
+
+        static string GetRequestKey(string[] pathArray, string branch)
+        {
+            var key = new StringBuilder();
+            foreach (var path in pathArray)
+            {
+                var fullPath = FileSystemCompat.GetPathCacheKey(Path.Combine(path ?? string.Empty, branch));
+                // Length-prefix each candidate so root boundaries cannot be ambiguous.
+                key.Append(fullPath.Length).Append(':').Append(fullPath).Append(';');
+            }
+            return key.ToString();
+        }
 
         /// <summary>
         /// Search an array of paths for a file. Paths must be in search sequence.
@@ -57,22 +84,22 @@ namespace Orts.Common
         {
             if (branch == null) return null;
 
+            var requestKey = GetRequestKey(pathArray, branch);
+            if (MissingRequests.ContainsKey(requestKey))
+                return null;
+
             foreach (var path in pathArray)
             {
                 if (path != null)
                 {
                     var fullPath = FileSystemCompat.ResolvePath(Path.Combine(path, branch));
-                    if (File.Exists(fullPath))
+                    if (FileSystemCompat.FileExists(fullPath))
                         return fullPath;
                 }
             }
-            var firstPath = pathArray[0];
-            if (branch != badBranch || firstPath != badPath)
-            {
-                Trace.TraceWarning("File {0} missing from {1}", branch, firstPath);
-                badBranch = branch;
-                badPath = firstPath;
-            }
+            // Only the thread that first registers this complete request emits the warning.
+            if (MissingRequests.TryAdd(requestKey, 0))
+                Trace.TraceWarning("File {0} missing from {1}", branch, pathArray[0]);
             return null;
         }
     }

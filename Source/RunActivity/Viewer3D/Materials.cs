@@ -110,12 +110,14 @@ namespace Orts.Viewer3D
                 case ".ace":
                     try
                     {
+                        var alreadyKnownMissing = false;
+
                         var depthPath = path;
                         for (var depth = 0; depth < SelectorDirectoryMaxDepth; depth++)
                         {
                             var dds = FileSystemCompat.ResolvePath(Path.ChangeExtension(depthPath, ".dds"));
                             var ace = FileSystemCompat.ResolvePath(Path.ChangeExtension(depthPath, ".ace"));
-                            if (File.Exists(dds))
+                            if (FileSystemCompat.FileExists(dds, out var ddsWasKnownMissing))
                             {
 #if ANDROID
                                 if (!Formats.Msts.MobileTextureCache.TryLoadCachedTexture(GraphicsDevice, dds, out Texture2D texture))
@@ -125,10 +127,11 @@ namespace Orts.Viewer3D
 #endif
                                 return TrackTexture(textureKey, texture);
                             }
-                            if (File.Exists(ace))
+                            if (FileSystemCompat.FileExists(ace, out var aceWasKnownMissing))
                             {
                                 return TrackTexture(textureKey, Formats.Msts.AceFile.Texture2DFromFile(GraphicsDevice, ace));
                             }
+                            alreadyKnownMissing |= ddsWasKnownMissing || aceWasKnownMissing;
                             if (defaultTexture != SharedMaterialManager.MissingTexture)
                             {
                                 // This texture has been set to use a non-standard default texture,
@@ -143,10 +146,12 @@ namespace Orts.Viewer3D
                             if (string.IsNullOrEmpty(directory) || !SelectorDirectoryNames.Contains(Path.GetFileName(directory))) break;
                             depthPath = Path.Combine(Path.GetDirectoryName(directory), Path.GetFileName(depthPath));
                         }
-                        if (required) Trace.TraceWarning("Ignored missing texture file: {0}", path);
+                        if (required && !alreadyKnownMissing) Trace.TraceWarning("Ignored missing texture file: {0}", path);
                     }
                     catch (Exception error)
                     {
+                        // Decode and I/O failures are not missing-asset results. Do not cache them:
+                        // a transient read failure must remain retryable.
                         Trace.WriteLine(new FileLoadException(path, error));
                     }
                     return defaultTexture;
