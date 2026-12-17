@@ -11,6 +11,7 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using ColorStateList = Android.Content.Res.ColorStateList;
+using Color = Android.Graphics.Color;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;

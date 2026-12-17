@@ -272,7 +272,6 @@ public sealed class ConsistPreviewView : FrameLayout
             // Game.Run() returns early without calling StartRunLoop(). We must
             // call Resume() ourselves after Run().
             game.Run();
-            gameView.Resume();
 
             // Apply any cars that were set before Attach.
             ApplyCarsLocked();

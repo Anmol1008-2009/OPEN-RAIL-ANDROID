@@ -343,20 +343,17 @@ namespace Orts.Android.ConsistPreview
                 VertexColorEnabled = true,
                 LightingEnabled = true,
                 AmbientLightColor = new Vector3(0.5f, 0.5f, 0.5f),
-                DirectionalLight0 = new DirectionalLight
-                {
-                    Direction = Vector3.Normalize(new Vector3(-1, -1, -1)),
-                    DiffuseColor = new Vector3(0.8f, 0.8f, 0.8f),
-                    SpecularColor = Vector3.Zero,
-                },
-                DirectionalLight1 = new DirectionalLight
-                {
-                    Direction = Vector3.Normalize(new Vector3(1, -2, 1)),
-                    DiffuseColor = new Vector3(0.3f, 0.3f, 0.3f),
-                    SpecularColor = Vector3.Zero,
-                },
                 FogEnabled = false,
             };
+
+            // DirectionalLight0 and DirectionalLight1 are read-only properties;
+            // configure their members directly instead of assigning via initializer.
+            _effect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-1, -1, -1));
+            _effect.DirectionalLight0.DiffuseColor = new Vector3(0.8f, 0.8f, 0.8f);
+            _effect.DirectionalLight0.SpecularColor = Vector3.Zero;
+            _effect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(1, -2, 1));
+            _effect.DirectionalLight1.DiffuseColor = new Vector3(0.3f, 0.3f, 0.3f);
+            _effect.DirectionalLight1.SpecularColor = Vector3.Zero;
 
             _textureCache = new PreviewTextureCache(GraphicsDevice);
 
