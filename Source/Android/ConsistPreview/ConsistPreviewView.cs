@@ -415,19 +415,19 @@ public sealed class ConsistPreviewView : FrameLayout
                         _capturedActivityGame = ActivityGameProperty?.GetValue(activity) as Game;
                         _capturedStaticActivity = StaticActivityProperty?.GetValue(null) as AndroidGameActivity;
                         StaticActivityProperty?.SetValue(null, activity);
-                        var game = new PreviewGame(Context);
-                        var gameView = game.GameView;
-                        if (gameView == null)
-                            gameView = game.Services.GetService(typeof(View)) as View;
-                        if (gameView != null)
+                        var newGame = new PreviewGame(Context);
+                        var newGameView = newGame.GameView;
+                        if (newGameView == null)
+                            newGameView = newGame.Services.GetService(typeof(View)) as View;
+                        if (newGameView != null)
                         {
-                            _game = game;
-                            _gameView = gameView as MonoGameAndroidGameView;
-                            AddView(gameView, new LayoutParams(
+                            _game = newGame;
+                            _gameView = newGameView as MonoGameAndroidGameView;
+                            AddView(newGameView, new LayoutParams(
                                 ViewGroup.LayoutParams.MatchParent,
                                 ViewGroup.LayoutParams.MatchParent));
-                            gameView.SetOnTouchListener(new PreviewTouchListener(this));
-                            game.Run();
+                            newGameView.SetOnTouchListener(new PreviewTouchListener(this));
+                            newGame.Run();
                             ApplyCarsLocked();
                         }
                     }
