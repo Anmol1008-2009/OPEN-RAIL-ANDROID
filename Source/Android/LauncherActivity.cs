@@ -238,6 +238,8 @@ public class LauncherActivity : AndroidGameActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        // Install last-chance crash logging before any UI/preview construction.
+        ORTS.Common.CrashLogger.Install();
         Window?.SetStatusBarColor(Color.ParseColor("#EBF4FF"));
         Window?.SetNavigationBarColor(Color.ParseColor("#EEF4FC"));
         LoadPrefs();

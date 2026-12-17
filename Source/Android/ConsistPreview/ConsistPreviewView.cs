@@ -61,15 +61,36 @@ public sealed class ConsistPreviewView : FrameLayout
     // an internal setter. Game.Activity is a static property with an internal
     // setter. The preview must capture and restore both so that creating and
     // disposing a preview game never corrupts the host activity's own game.
+    // If trimming removes these members, preview is gracefully disabled instead
+    // of crashing with TypeInitializationException.
     // ---------------------------------------------------------------------------
 
-    private static readonly PropertyInfo ActivityGameProperty =
-        typeof(AndroidGameActivity).GetProperty("Game", BindingFlags.Instance | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("MonoGame 3.8.6 AndroidGameActivity.Game property not found.");
+    private static readonly PropertyInfo? ActivityGameProperty;
+    private static readonly PropertyInfo? StaticActivityProperty;
+    private static readonly bool _previewDisabled;
 
-    private static readonly PropertyInfo StaticActivityProperty =
-        typeof(Game).GetProperty("Activity", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("MonoGame 3.8.6 Game.Activity property not found.");
+    static ConsistPreviewView()
+    {
+        try
+        {
+            ActivityGameProperty = typeof(AndroidGameActivity).GetProperty("Game",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            StaticActivityProperty = typeof(Game).GetProperty("Activity",
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            _previewDisabled = ActivityGameProperty == null || StaticActivityProperty == null;
+            if (_previewDisabled)
+                global::Android.Util.Log.Warn("ConsistPreview",
+                    "MonoGame 3.8.6 Game/AndroidGameActivity members not found; preview disabled.");
+        }
+        catch (Exception ex)
+        {
+            ActivityGameProperty = null;
+            StaticActivityProperty = null;
+            _previewDisabled = true;
+            global::Android.Util.Log.Warn("ConsistPreview",
+                $"Failed to resolve MonoGame reflection members: {ex}");
+        }
+    }
 
     // ---------------------------------------------------------------------------
     // State
@@ -91,6 +112,8 @@ public sealed class ConsistPreviewView : FrameLayout
     // Teardown tracking.
     private Task? _teardownTask;
     private bool _stopping;
+    private bool _pendingAttach;
+    private CancellationTokenSource? _applyCarsCts;
 
     // Gesture state.
     private bool _gestureActive;
@@ -236,8 +259,9 @@ public sealed class ConsistPreviewView : FrameLayout
             if (_game != null) return; // already attached
             if (_teardownTask != null && !_teardownTask.IsCompleted)
             {
-                // Teardown still in flight; cannot start new attach
-                throw new InvalidOperationException("Preview teardown still in progress; cannot Attach.");
+                // Teardown still in flight; queue reattach instead of crashing.
+                _pendingAttach = true;
+                return;
             }
             _stopping = false;
             _teardownTask = null;
@@ -255,6 +279,11 @@ public sealed class ConsistPreviewView : FrameLayout
 
             var game = new PreviewGame(Context);
             var gameView = game.GameView;
+            if (gameView == null)
+            {
+                // Fallback: retrieve the GameView from the game's service container.
+                gameView = game.Services.GetService(typeof(View)) as View;
+            }
             if (gameView == null)
                 throw new InvalidOperationException("PreviewGame did not create a GameView.");
 
@@ -331,6 +360,9 @@ public sealed class ConsistPreviewView : FrameLayout
     {
         if (_teardownTask != null) return _teardownTask;
 
+        // Cancel any in-flight ApplyCarsLocked metadata work.
+        _applyCarsCts?.Cancel();
+
         var game = _game;
         var gameView = _gameView;
 
@@ -372,6 +404,34 @@ public sealed class ConsistPreviewView : FrameLayout
                 RestoreCapturedStateLocked();
                 _game = null;
                 _gameView = null;
+                if (_pendingAttach)
+                {
+                    _pendingAttach = false;
+                    _teardownTask = null;
+                    // Reattach now that teardown has completed.
+                    var activity = Context as AndroidGameActivity;
+                    if (activity != null)
+                    {
+                        _capturedActivityGame = ActivityGameProperty?.GetValue(activity) as Game;
+                        _capturedStaticActivity = StaticActivityProperty?.GetValue(null) as AndroidGameActivity;
+                        StaticActivityProperty?.SetValue(null, activity);
+                        var game = new PreviewGame(Context);
+                        var gameView = game.GameView;
+                        if (gameView == null)
+                            gameView = game.Services.GetService(typeof(View)) as View;
+                        if (gameView != null)
+                        {
+                            _game = game;
+                            _gameView = gameView as MonoGameAndroidGameView;
+                            AddView(gameView, new LayoutParams(
+                                ViewGroup.LayoutParams.MatchParent,
+                                ViewGroup.LayoutParams.MatchParent));
+                            gameView.SetOnTouchListener(new PreviewTouchListener(this));
+                            game.Run();
+                            ApplyCarsLocked();
+                        }
+                    }
+                }
             }
         }
     }
@@ -409,16 +469,28 @@ public sealed class ConsistPreviewView : FrameLayout
             return;
         }
 
-        // Build initial layout with default lengths; update with real metadata on background thread
-        var layoutCars = new ConsistPreviewLayoutCar[_cars.Count];
-        for (var i = 0; i < _cars.Count; i++)
+        // Cancel any in-flight metadata refresh so only the latest call wins.
+        _applyCarsCts?.Cancel();
+        _applyCarsCts = new CancellationTokenSource();
+        var cts = _applyCarsCts;
+
+        // Snapshot cars under lock so background work never races against SetCars.
+        var carsSnapshot = new List<ConsistPreviewCar>();
+        lock (_sync)
         {
-            var car = _cars[i];
+            carsSnapshot.AddRange(_cars);
+        }
+
+        // Build initial layout with default lengths; update with real metadata on background thread
+        var layoutCars = new ConsistPreviewLayoutCar[carsSnapshot.Count];
+        for (var i = 0; i < carsSnapshot.Count; i++)
+        {
+            var car = carsSnapshot[i];
             layoutCars[i] = new ConsistPreviewLayoutCar(car.Id, ConsistPreviewLayout.DefaultCarLengthMeters, car.Flipped);
         }
 
         var layout = ConsistPreviewLayout.Create(layoutCars);
-        game.SetConsist(_cars, layout);
+        game.SetConsist(carsSnapshot, layout);
 
         // Background: read metadata and update layout with real lengths
         _ = Task.Run(async () =>
@@ -426,8 +498,11 @@ public sealed class ConsistPreviewView : FrameLayout
             var carMetadata = new Dictionary<string, MstsPreviewMetadata>();
             var shapePaths = new Dictionary<string, string>();
 
-            foreach (var car in _cars)
+            foreach (var car in carsSnapshot)
             {
+                if (cts.Token.IsCancellationRequested)
+                    return;
+
                 var metadata = MstsPreviewMetadataReader.Read(car.WagonFilePath);
                 carMetadata[car.Id] = metadata;
                 if (metadata.ParsedSuccessfully && !string.IsNullOrEmpty(metadata.SelectedShapePath))
@@ -436,11 +511,17 @@ public sealed class ConsistPreviewView : FrameLayout
                 }
             }
 
+            if (cts.Token.IsCancellationRequested)
+                return;
+
             // Build new layout with actual lengths from metadata
-            var updatedLayoutCars = new ConsistPreviewLayoutCar[_cars.Count];
-            for (var i = 0; i < _cars.Count; i++)
+            var updatedLayoutCars = new ConsistPreviewLayoutCar[carsSnapshot.Count];
+            for (var i = 0; i < carsSnapshot.Count; i++)
             {
-                var car = _cars[i];
+                if (cts.Token.IsCancellationRequested)
+                    return;
+
+                var car = carsSnapshot[i];
                 if (carMetadata.TryGetValue(car.Id, out var metadata) && metadata.HasValidSize)
                 {
                     updatedLayoutCars[i] = new ConsistPreviewLayoutCar(car.Id, metadata.LengthM, car.Flipped);
@@ -459,6 +540,9 @@ public sealed class ConsistPreviewView : FrameLayout
             {
                 new Handler(mainLooper).Post(() =>
                 {
+                    if (cts.Token.IsCancellationRequested)
+                        return;
+
                     lock (_sync)
                     {
                         if (_game != null && !_stopping)

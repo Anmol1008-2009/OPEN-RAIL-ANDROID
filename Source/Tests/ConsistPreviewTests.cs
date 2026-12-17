@@ -50,28 +50,32 @@ namespace Orts.Tests.ConsistPreview
 
             Assert.Equal(3, layout.Count);
             Assert.Equal(0.5f, layout.CouplingGapMeters);
+            // 3 cars + 2 gaps = 20 + 0.5 + 25 + 0.5 + 18 = 64
             Assert.Equal(20f + 0.5f + 25f + 0.5f + 18f, layout.TotalLengthMeters);
 
-            // Car 1: centred at -32.25, spans -42.25 to -22.25
+            // The layout is centred on the origin: the first car starts at
+            // -TotalLength/2 and each following car is placed after the previous
+            // one, separated by exactly one gap.
+            // Car 1: centred at -22, spans -32 to -12
             var e1 = layout.Cars[0];
             Assert.Equal("car1", e1.Id);
-            Assert.Equal(-42.25f, e1.MinZMeters, 2);
-            Assert.Equal(-22.25f, e1.MaxZMeters, 2);
-            Assert.Equal(-32.25f, e1.CenterZMeters, 2);
+            Assert.Equal(-32f, e1.MinZMeters, 2);
+            Assert.Equal(-12f, e1.MaxZMeters, 2);
+            Assert.Equal(-22f, e1.CenterZMeters, 2);
 
-            // Car 2: centred at -10.25, spans -21.75 to 1.25
+            // Car 2: centred at 1, spans -11.5 to 13.5
             var e2 = layout.Cars[1];
             Assert.Equal("car2", e2.Id);
-            Assert.Equal(-21.75f, e2.MinZMeters, 2);
-            Assert.Equal(1.25f, e2.MaxZMeters, 2);
-            Assert.Equal(-10.25f, e2.CenterZMeters, 2);
+            Assert.Equal(-11.5f, e2.MinZMeters, 2);
+            Assert.Equal(13.5f, e2.MaxZMeters, 2);
+            Assert.Equal(1f, e2.CenterZMeters, 2);
 
-            // Car 3: centred at 10.25, spans 1.25 to 19.25
+            // Car 3: centred at 23, spans 14 to 32
             var e3 = layout.Cars[2];
             Assert.Equal("car3", e3.Id);
-            Assert.Equal(1.25f, e3.MinZMeters, 2);
-            Assert.Equal(19.25f, e3.MaxZMeters, 2);
-            Assert.Equal(10.25f, e3.CenterZMeters, 2);
+            Assert.Equal(14f, e3.MinZMeters, 2);
+            Assert.Equal(32f, e3.MaxZMeters, 2);
+            Assert.Equal(23f, e3.CenterZMeters, 2);
         }
 
         [Fact]
@@ -158,7 +162,10 @@ namespace Orts.Tests.ConsistPreview
             cam.Orbit(0, 100f); // Try to go above maximum
             Assert.Equal(PreviewCamera.MaxPitchDegrees, cam.PitchDegrees);
 
-            cam.Orbit(0, 10f); // Within range
+            // Pitch is derived from the clamped value, so after the maximum clamp
+            // a small positive delta can no longer exceed the default + delta.
+            cam.Reset(animate: false);
+            cam.Orbit(0, 10f); // Within range from the reset default
             Assert.Equal(PreviewCamera.DefaultPitchDegrees + 10f, cam.PitchDegrees);
         }
 
@@ -173,7 +180,10 @@ namespace Orts.Tests.ConsistPreview
             cam.Zoom(1000f); // Try to go above maximum
             Assert.Equal(PreviewCamera.MaxDistanceMeters, cam.DistanceMeters);
 
-            cam.Zoom(5f); // Within range
+            // Distance is derived from the clamped value, so after the maximum
+            // clamp a small positive delta cannot exceed the default + delta.
+            cam.Reset(animate: false);
+            cam.Zoom(5f); // Within range from the reset default
             Assert.Equal(PreviewCamera.DefaultDistanceMeters + 5f, cam.DistanceMeters);
         }
 
@@ -189,7 +199,7 @@ namespace Orts.Tests.ConsistPreview
             Assert.Equal(270f, cam.AzimuthDegrees);
 
             cam.Orbit(450f, 0);
-            Assert.Equal(360f, cam.AzimuthDegrees); // 270 + 450 = 720 -> 0
+            Assert.Equal(0f, cam.AzimuthDegrees); // 270 + 450 = 720 -> 0 (normalized to [0, 360))
         }
 
         [Fact]
@@ -343,9 +353,210 @@ namespace Orts.Tests.ConsistPreview
         [Fact]
         public void MetadataReader_FreightAnimSelected_OverMainShape()
         {
-            // This test would need a temp .wag file with both WagonShape and FreightAnim
-            // For now we verify the logic via the metadata object
-            Assert.True(true); // Placeholder - actual test needs temp file
+            string directory = CreateTempDirectory();
+            try
+            {
+                // FreightAnim wins over WagonShape because the freight animation shape carries the
+                // load-specific geometry, which is what the preview draws.
+                File.WriteAllText(Path.Combine(directory, "car.wag"), SimisHeader + "\nWagon (\n" +
+                    "   Size ( 2.5 3.0 18.5 )\n" +
+                    "   WagonShape ( main.s )\n" +
+                    "   FreightAnim ( freight.s 0 0 1 )\n" +
+                    ")\n");
+                File.WriteAllText(Path.Combine(directory, "main.s"), "main shape stub");
+                File.WriteAllText(Path.Combine(directory, "freight.s"), "freight shape stub");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.wag"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.Equal(18.5f, metadata.LengthM, 3);
+                Assert.True(metadata.HasValidSize);
+                Assert.Equal(2.5f, metadata!.WidthM!.Value, 3);
+                Assert.Equal(3.0f, metadata.HeightM!.Value, 3);
+                Assert.True(metadata.HasShape);
+                Assert.EndsWith("main.s", metadata.MainShapePath!);
+                Assert.EndsWith("freight.s", metadata.FreightShapePath!);
+                Assert.EndsWith("freight.s", metadata.SelectedShapePath!);
+                Assert.True(metadata.UsesFreightShape);
+                Assert.Equal(0, metadata.WarningCount);
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_NoSizeBlock_UsesDefaultLength()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                File.WriteAllText(Path.Combine(directory, "car.wag"), SimisHeader + "\nWagon (\n" +
+                    "   WagonShape ( main.s )\n" +
+                    ")\n");
+                File.WriteAllText(Path.Combine(directory, "main.s"), "main shape stub");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.wag"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.False(metadata.HasValidSize);
+                Assert.Equal(MstsPreviewMetadataReader.DefaultLengthM, metadata.LengthM);
+                Assert.True(metadata.HasShape);
+                Assert.False(metadata.UsesFreightShape);
+                AssertWarning(metadata, message => message.Contains("No wagon(Size)"));
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_InvalidLength_UsesDefaultLength()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                // A negative length is not a usable physical length.
+                File.WriteAllText(Path.Combine(directory, "car.wag"), SimisHeader + "\nWagon (\n" +
+                    "   Size ( 2.5 3.0 -1 )\n" +
+                    "   WagonShape ( main.s )\n" +
+                    ")\n");
+                File.WriteAllText(Path.Combine(directory, "main.s"), "main shape stub");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.wag"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.False(metadata.HasValidSize);
+                Assert.Equal(MstsPreviewMetadataReader.DefaultLengthM, metadata.LengthM);
+                Assert.Equal(2.5f, metadata!.WidthM!.Value, 3);
+                AssertWarning(metadata, message => message.Contains("invalid length"));
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_MissingShapeFiles_WarnAndHaveNoShape()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                // Both referenced shapes are deliberately absent from disk.
+                File.WriteAllText(Path.Combine(directory, "car.wag"), SimisHeader + "\nWagon (\n" +
+                    "   Size ( 2.5 3.0 18.5 )\n" +
+                    "   WagonShape ( main.s )\n" +
+                    "   FreightAnim ( freight.s 0 0 1 )\n" +
+                    ")\n");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.wag"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.True(metadata.HasValidSize);
+                Assert.Null(metadata.MainShapePath);
+                Assert.Null(metadata.FreightShapePath);
+                Assert.Null(metadata.SelectedShapePath);
+                Assert.False(metadata.HasShape);
+                Assert.False(metadata.UsesFreightShape);
+                AssertWarning(metadata, message => message.Contains("references missing shape"));
+                AssertWarning(metadata, message => message.Contains("No drawable shape"));
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_FreightAnimMissing_FallsBackToMainShape()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                File.WriteAllText(Path.Combine(directory, "car.wag"), SimisHeader + "\nWagon (\n" +
+                    "   Size ( 2.5 3.0 18.5 )\n" +
+                    "   WagonShape ( main.s )\n" +
+                    "   FreightAnim ( freight.s 0 0 1 )\n" +
+                    ")\n");
+                File.WriteAllText(Path.Combine(directory, "main.s"), "main shape stub");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.wag"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.NotNull(metadata.MainShapePath);
+                Assert.Null(metadata.FreightShapePath);
+                Assert.Equal(metadata.MainShapePath, metadata.SelectedShapePath);
+                Assert.True(metadata.HasShape);
+                Assert.False(metadata.UsesFreightShape);
+                AssertWarning(metadata, message => message.Contains("references missing shape"));
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_EngineBlockFallback_WhenNoWagonBlock()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                File.WriteAllText(Path.Combine(directory, "car.eng"), SimisHeader + "\nEngine (\n" +
+                    "   Size ( 2.6 3.4 21.0 )\n" +
+                    "   WagonShape ( engine.s )\n" +
+                    ")\n");
+                File.WriteAllText(Path.Combine(directory, "engine.s"), "engine shape stub");
+
+                var metadata = ReadRollingStock(Path.Combine(directory, "car.eng"));
+
+                Assert.True(metadata.ParsedSuccessfully);
+                Assert.Equal(21.0f, metadata.LengthM, 3);
+                Assert.True(metadata.HasShape);
+                Assert.EndsWith("engine.s", metadata.SelectedShapePath!);
+                Assert.False(metadata.UsesFreightShape);
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_MissingFile_ReportsWarning()
+        {
+            string directory = CreateTempDirectory();
+            try
+            {
+                string missing = Path.Combine(directory, "absent.wag");
+
+                var metadata = ReadRollingStock(missing);
+
+                Assert.False(metadata.ParsedSuccessfully);
+                Assert.False(metadata.HasValidSize);
+                Assert.Equal(MstsPreviewMetadataReader.DefaultLengthM, metadata.LengthM);
+                Assert.Null(metadata.SelectedShapePath);
+                AssertWarning(metadata, message => message.Contains("does not exist"));
+            }
+            finally
+            {
+                DeleteTempDirectory(directory);
+            }
+        }
+
+        [Fact]
+        public void MetadataReader_NoPath_ReportsWarning()
+        {
+            var metadata = MstsPreviewMetadataReader.Read("   ");
+
+            Assert.False(metadata.ParsedSuccessfully);
+            Assert.False(metadata.HasValidSize);
+            Assert.Equal(MstsPreviewMetadataReader.DefaultLengthM, metadata.LengthM);
+            Assert.Null(metadata.SelectedShapePath);
+            AssertWarning(metadata, message => message.Contains("No rolling-stock path"));
         }
 
         // --------------------------------------------------------------------------
@@ -414,6 +625,63 @@ namespace Orts.Tests.ConsistPreview
                 0);
 
             Assert.Equal("trains", metadata.SelectedShapeDirectory);
+        }
+
+        // --------------------------------------------------------------------------
+        // Helpers for rolling-stock fixture tests
+        // --------------------------------------------------------------------------
+
+        // MSTS rolling-stock files begin with a SIMIS signature line, which STFReader reads and
+        // discards; the actual content starts on line 2.
+        private const string SimisHeader = "SIMISA@@@@@@@@@@JINX0v1_________v_0";
+
+        private static MstsPreviewMetadata ReadRollingStock(string path)
+        {
+            // FileSystemCompat caches directory listings and known-missing paths statically, so the
+            // cache must be cleared around each fixture read to keep the tests independent.
+            ORTS.Common.FileSystemCompat.ClearCache();
+            try
+            {
+                return MstsPreviewMetadataReader.Read(path);
+            }
+            finally
+            {
+                ORTS.Common.FileSystemCompat.ClearCache();
+            }
+        }
+
+        private static string CreateTempDirectory()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "orts-consist-preview-" + Guid.NewGuid().ToString("n"));
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        private static void DeleteTempDirectory(string directory)
+        {
+            try
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+            catch (IOException)
+            {
+                // Cleanup failures must not mask a real test result.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        private static void AssertWarning(MstsPreviewMetadata metadata, Predicate<string> contains)
+        {
+            Assert.True(metadata.WarningCount > 0, "Expected at least one warning.");
+            foreach (string warning in metadata.Warnings)
+            {
+                if (contains(warning))
+                    return;
+            }
+            Assert.True(false, $"No matching warning found in: {string.Join(" | ", metadata.Warnings)}");
         }
     }
 }

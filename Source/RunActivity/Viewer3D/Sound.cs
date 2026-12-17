@@ -3009,6 +3009,7 @@ namespace Orts.Viewer3D
         /// Index of the file to play inside <see cref="Files"/> vector
         /// </summary>
         public int iFile;
+        private readonly HashSet<int> MissingFileIndexes = new HashSet<int>();
         public ORTSSoundPlayCommand(SoundStream ortsStream, Orts.Formats.Msts.SoundPlayCommand mstsSoundPlayCommand)
             : base(ortsStream)
         {
@@ -3036,6 +3037,17 @@ namespace Orts.Viewer3D
                 ++iFile;
                 if (iFile >= Files.Length)
                     iFile = 0;
+
+                // Skip indexes already known to be missing so we don't keep
+                // re-probing the disk for them on every play attempt.
+                var tried = 0;
+                while (MissingFileIndexes.Contains(iFile) && tried < Files.Length)
+                {
+                    ++iFile;
+                    if (iFile >= Files.Length)
+                        iFile = 0;
+                    tried++;
+                }
             }
             else if (SelectionMethod == Orts.Formats.Msts.SoundCommand.SelectionMethods.RandomSelection)
             {
@@ -3045,10 +3057,15 @@ namespace Orts.Viewer3D
             //<CJComment>SMSFolder is often same as BasePath, which means this searches the more general folder 
             // before the more specific folder. This is surely not intended.</CJComment>
             string[] pathArray = {ORTSStream.SoundSource.SMSFolder, 
-                                     Program.Simulator.RoutePath + @"/SOUND", 
-                                     Program.Simulator.BasePath + @"/SOUND"};
+                                     Program.Simulator.RoutePath + @"\/SOUND", 
+                                     Program.Simulator.BasePath + @"\/SOUND"};
             var fullPath = ORTSPaths.GetFileFromFolders(pathArray, Files[iFile]);
-            return (fullPath != null) ? fullPath : "";
+            if (fullPath == null)
+            {
+                MissingFileIndexes.Add(iFile);
+                return "";
+            }
+            return fullPath;
         }
     }
 
