@@ -77,7 +77,7 @@ namespace Orts.Android.ConsistPreview
         /// <summary>Total warnings observed, including warnings omitted after the bounded list filled.</summary>
         internal int WarningCount { get; }
 
-        internal static PreviewCpuShape Load(string shapeFilePath, CancellationToken cancellationToken = default)
+        internal static PreviewCpuShape Load(string shapeFilePath, System.Threading.CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(shapeFilePath))
                 throw new ArgumentException("A shape file path is required.", nameof(shapeFilePath));
@@ -218,7 +218,7 @@ namespace Orts.Android.ConsistPreview
         private static VertexPositionNormalTexture[] CreateVertices(
             Orts.Formats.Msts.sub_object subObject,
             Orts.Formats.Msts.shape shape,
-            CancellationToken cancellationToken)
+            System.Threading.CancellationToken cancellationToken)
         {
             var vertices = new VertexPositionNormalTexture[subObject.vertices.Count];
             for (var index = 0; index < subObject.vertices.Count; index++)
@@ -264,7 +264,7 @@ namespace Orts.Android.ConsistPreview
             Matrix[] matrices,
             int subObjectIndex,
             Action<string> addWarning,
-            CancellationToken cancellationToken)
+            System.Threading.CancellationToken cancellationToken)
         {
             var groups = new List<PrimitiveGroup>();
             var groupIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
