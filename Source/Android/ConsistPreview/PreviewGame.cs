@@ -24,6 +24,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
+using Android.OS;
 using Android.Views;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -801,7 +802,8 @@ namespace Orts.Android.ConsistPreview
                     var bounds = instance.CpuShape.Bounds;
                     var box = new BoundingBox(bounds.Min, bounds.Max);
 
-                    if (localRay.Intersects(ref box, out float? distance) && distance.HasValue && distance.Value < closestDistance)
+                    localRay.Intersects(ref box, out float? distance);
+                    if (distance.HasValue && distance.Value < closestDistance)
                     {
                         closestDistance = distance.Value;
                         pickedId = entry.Id;
@@ -813,7 +815,7 @@ namespace Orts.Android.ConsistPreview
             var cb = callback;
             if (cb != null)
             {
-                global::Android.App.MainThread.BeginInvokeOnMainThread(() => cb(pickedId));
+                new Handler(Looper.MainLooper).Post(() => cb(pickedId));
             }
         }
 

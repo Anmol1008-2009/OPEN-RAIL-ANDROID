@@ -454,15 +454,15 @@ public sealed class ConsistPreviewView : FrameLayout
             var updatedLayout = ConsistPreviewLayout.Create(updatedLayoutCars);
 
             // Apply updated layout on UI thread
-            global::Android.App.MainThread.BeginInvokeOnMainThread(() =>
-            {
-                lock (_sync)
+            new Handler(Looper.MainLooper).Post(() =>
                 {
-                    if (_game != null && !_stopping)
+                    lock (_sync)
                     {
-                        _game.UpdateLayout(updatedLayout);
+                        if (_game != null && !_stopping)
+                        {
+                            _game.UpdateLayout(updatedLayout);
+                        }
                     }
-                }
             });
         });
     }
