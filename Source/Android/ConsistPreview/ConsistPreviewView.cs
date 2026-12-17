@@ -454,7 +454,10 @@ public sealed class ConsistPreviewView : FrameLayout
             var updatedLayout = ConsistPreviewLayout.Create(updatedLayoutCars);
 
             // Apply updated layout on UI thread
-            new Handler(Looper.MainLooper).Post(() =>
+            var mainLooper = Looper.MainLooper;
+            if (mainLooper != null)
+            {
+                new Handler(mainLooper).Post(() =>
                 {
                     lock (_sync)
                     {
@@ -463,7 +466,8 @@ public sealed class ConsistPreviewView : FrameLayout
                             _game.UpdateLayout(updatedLayout);
                         }
                     }
-            });
+                });
+            }
         });
     }
 

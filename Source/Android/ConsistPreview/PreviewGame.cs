@@ -30,6 +30,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input.Touch;
 using Orts.Android.ConsistPreview;
+using SystemOperationCanceledException = System.OperationCanceledException;
 
 namespace Orts.Android.ConsistPreview
 {
@@ -111,7 +112,6 @@ namespace Orts.Android.ConsistPreview
         private bool _pickRequested;
         private float _pickX;
         private float _pickY;
-        private string? _pickedCarId;
         private Action<string?>? _pickCallback;
 
         // Lifecycle
@@ -901,7 +901,7 @@ namespace Orts.Android.ConsistPreview
                                 await UploadShapeToGpuAsync(carId, cpuShape, generation, token, isFreight: false).ConfigureAwait(false);
                             }
                         }
-                        catch (OperationCanceledException) { }
+                        catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
                             global::Android.Util.Log.Error("ConsistPreview", $"Main shape load failed for {carId}: {ex}");
@@ -939,7 +939,7 @@ namespace Orts.Android.ConsistPreview
                                 await UploadShapeToGpuAsync(carId, cpuShape, generation, token, isFreight: true).ConfigureAwait(false);
                             }
                         }
-                        catch (OperationCanceledException) { }
+                        catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
                             global::Android.Util.Log.Error("ConsistPreview", $"Freight shape load failed for {carId}: {ex}");
@@ -955,7 +955,7 @@ namespace Orts.Android.ConsistPreview
 
                 await Task.WhenAll(shapeTasks).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) { }
+            catch (SystemOperationCanceledException) { }
             catch (Exception ex)
             {
                 global::Android.Util.Log.Error("ConsistPreview", $"Generation {generation} failed: {ex}");
