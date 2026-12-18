@@ -20,6 +20,7 @@
 using Orts.Simulation;
 using Orts.Simulation.RollingStocks;
 using Orts.Viewer3D.RollingStock;
+using Microsoft.Xna.Framework;
 using ORTS.Common;
 using System;
 using System.Collections.Generic;
@@ -128,7 +129,7 @@ namespace Orts.Viewer3D
         public void LoadPrep()
         {
             var visibleCars = new List<TrainCar>();
-            var removeDistance = Viewer.Settings.ViewingDistance * (AndroidCullDistantTrainDetails ? 1.1f : 1.5f);
+            var removeDistance = Viewer.Settings.ViewingDistance * 1.5f;
             visibleCars.Add(Viewer.PlayerLocomotive);
             foreach (var train in Viewer.Simulator.Trains)
                 foreach (var car in train.Cars)
@@ -142,18 +143,29 @@ namespace Orts.Viewer3D
         public void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
             var cars = Cars;
-            float maxDist = Viewer.Settings.ViewingDistance;
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
-                    continue;
+                if (car.Car != PlayerCar)
+                {
+                    var dTileX = car.Car.WorldPosition.TileX - Viewer.Camera.TileX;
+                    var dTileZ = car.Car.WorldPosition.TileZ - Viewer.Camera.TileZ;
+                    var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                    if (!Viewer.Camera.InFov(mstsLoc, Math.Max(car.Car.CarLengthM, 40f)))
+                        continue;
+                }
                 car.PrepareFrame(frame, elapsedTime);
             }
             // Do the lights separately for proper alpha sorting
             foreach (var car in cars.Values)
             {
-                if (AndroidCullDistantTrainDetails && car.Car != PlayerCar && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.Car.WorldPosition.WorldLocation) > maxDist)
-                    continue;
+                if (car.Car != PlayerCar)
+                {
+                    var dTileX = car.Car.WorldPosition.TileX - Viewer.Camera.TileX;
+                    var dTileZ = car.Car.WorldPosition.TileZ - Viewer.Camera.TileZ;
+                    var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                    if (!Viewer.Camera.InFov(mstsLoc, Math.Max(car.Car.CarLengthM, 40f)))
+                        continue;
+                }
                 car.lightDrawer?.PrepareFrame(frame, elapsedTime);
             }
         }
