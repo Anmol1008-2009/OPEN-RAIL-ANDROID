@@ -140,6 +140,8 @@ namespace Orts.Viewer3D
         AutoZBias = 2,
         // Shape is an interior and must be rendered in a separate group.
         Interior = 4,
+        // Shape is rolling stock: cull with standard FOV margin and never shrink its lowest-LOD viewing distance.
+        RollingStock = 8,
         // NOTE: Use powers of 2 for values!
     }
 
@@ -2623,7 +2625,8 @@ namespace Orts.Viewer3D
 
                 // If this LOD group is not in the FOV, skip the whole LOD group.
                 // Use strict screen culling for non-track, non-interior shapes so offscreen trees/buildings don't burn GPU.
-                bool inFov = (flags & (ShapeFlags.AutoZBias | ShapeFlags.Interior)) == 0
+                // Rolling stock uses the standard (loose) FOV test so coaches are never culled while visible.
+                bool inFov = (flags & (ShapeFlags.AutoZBias | ShapeFlags.Interior | ShapeFlags.RollingStock)) == 0
                     ? Viewer.Camera.InFovTight(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius)
                     : Viewer.Camera.InFov(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius);
                 if (!inFov)
@@ -2684,7 +2687,7 @@ namespace Orts.Viewer3D
                     {
                         var xnaMatrix = Matrix.Identity;
                         var hi = shapePrimitive.HierarchyIndex;
-                        if (matrixVisible != null && !matrixVisible[hi]) continue;
+                        if (matrixVisible != null && hi >= 0 && hi < matrixVisible.Length && !matrixVisible[hi]) continue;
                         while (hi >= 0 && hi < shapePrimitive.Hierarchy.Length)
                         {
                             Matrix.Multiply(ref xnaMatrix, ref animatedXNAMatrices[hi], out xnaMatrix);
@@ -2698,7 +2701,14 @@ namespace Orts.Viewer3D
                         // TODO make shadows depend on shape overrides
 
                         var interior = (flags & ShapeFlags.Interior) != 0;
-                        frame.AddAutoPrimitive(mstsLocation, distanceDetail.ViewSphereRadius, distanceDetail.ViewingDistance * lodBias, shapePrimitive.Material, shapePrimitive, interior ? RenderPrimitiveGroup.Interior : RenderPrimitiveGroup.World, ref xnaMatrix, flags);
+                        // Keep the extended lowest-LOD viewing distance intact: multiplying float.MaxValue by the
+                        // LODBias scale (which reaches 0 at LODBias = -100) would turn it into 0 and hide the shape.
+                        var effectiveViewingDistance = Viewer.Settings.LODViewingExtension
+                            && displayDetailLevel == lodControl.DistanceLevels.Length - 1
+                            && distanceDetail.ViewingDistance == float.MaxValue
+                            ? distanceDetail.ViewingDistance
+                            : distanceDetail.ViewingDistance * lodBias;
+                        frame.AddAutoPrimitive(mstsLocation, distanceDetail.ViewSphereRadius, effectiveViewingDistance, shapePrimitive.Material, shapePrimitive, interior ? RenderPrimitiveGroup.Interior : RenderPrimitiveGroup.World, ref xnaMatrix, flags);
                     }
                 }
             }

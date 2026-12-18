@@ -349,10 +349,16 @@ namespace Orts.Viewer3D.RollingStock
             }
 
             // Wipers and bell animation
+            // Android: skip only these small-detail animations for distant cars; the locomotive body always renders.
+            if (!TrainDrawer.AndroidCullDistantTrainDetails
+                || WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) <= 150f
+                || Car == Viewer.PlayerLocomotive)
+            {
             Wipers.UpdateLoop(Locomotive.Wiper, elapsedTime);
             Bell.UpdateLoop(Locomotive.Bell, elapsedTime, TrainCarShape.SharedShape.CustomAnimationFPS);
             Item1Continuous.UpdateLoop(Locomotive.GenericItem1, elapsedTime, TrainCarShape.SharedShape.CustomAnimationFPS);
             Item2Continuous.UpdateLoop(Locomotive.GenericItem2, elapsedTime, TrainCarShape.SharedShape.CustomAnimationFPS);
+            }
 
             // Draw 2D CAB View - by GeorgeS
             if (Viewer.Camera.AttachedCar == this.MSTSWagon &&

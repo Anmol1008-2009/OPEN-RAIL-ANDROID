@@ -651,7 +651,7 @@ namespace Orts.Viewer3D
         {
             if (float.IsPositiveInfinity(objectViewingDistance) || (Camera != null && Camera.InRange(mstsLocation, objectRadius, objectViewingDistance)))
             {
-                bool tightCull = group == RenderPrimitiveGroup.World && (flags & ShapeFlags.AutoZBias) == 0 && !float.IsPositiveInfinity(objectViewingDistance);
+                bool tightCull = group == RenderPrimitiveGroup.World && (flags & (ShapeFlags.AutoZBias | ShapeFlags.RollingStock)) == 0 && !float.IsPositiveInfinity(objectViewingDistance);
                 if (Camera != null && (tightCull ? Camera.InFovTight(mstsLocation, objectRadius) : Camera.InFov(mstsLocation, objectRadius)))
                     AddPrimitive(material, primitive, group, ref xnaMatrix, flags);
             }

@@ -111,6 +111,10 @@ namespace Orts.Viewer3D.RollingStock
         int bogieMatrix1, bogieMatrix2 = 0;
         FreightAnimationsViewer FreightAnimations;
 
+        // Android: matrix visibility mask used to hide only small distant details (mirrors, wipers, brake parts)
+        // while the main car body, doors, windows, bogies, wheels and pantographs always stay rendered.
+        private readonly bool[] _distantDetailMatrixVisible;
+
         public MSTSWagonViewer(Viewer viewer, MSTSWagon car)
             : base(viewer, car)
         {
@@ -246,7 +250,7 @@ namespace Orts.Viewer3D.RollingStock
             var wagonFolderSlash = Path.GetDirectoryName(car.WagFilePath) + @"/";
 
             TrainCarShape = car.MainShapeFileName != string.Empty
-                ? new PoseableShape(viewer, wagonFolderSlash + car.MainShapeFileName + '\0' + wagonFolderSlash, car.WorldPosition, ShapeFlags.ShadowCaster)
+                ? new PoseableShape(viewer, wagonFolderSlash + car.MainShapeFileName + '\0' + wagonFolderSlash, car.WorldPosition, ShapeFlags.ShadowCaster | ShapeFlags.RollingStock)
                 : new PoseableShape(viewer, null, car.WorldPosition);
 
             // This insection initialises the MSTS style freight animation - can either be for a coal load, which will adjust with usage, or a static animation, such as additional shape.
@@ -254,7 +258,7 @@ namespace Orts.Viewer3D.RollingStock
             {
                 
                 car.HasFreightAnim = true;
-                FreightShape = new AnimatedShape(viewer, wagonFolderSlash + car.FreightShapeFileName + '\0' + wagonFolderSlash, new WorldPosition(car.WorldPosition), ShapeFlags.ShadowCaster);
+                FreightShape = new AnimatedShape(viewer, wagonFolderSlash + car.FreightShapeFileName + '\0' + wagonFolderSlash, new WorldPosition(car.WorldPosition), ShapeFlags.ShadowCaster | ShapeFlags.RollingStock);
 
                 // Reproducing MSTS "bug" of not allowing tender animation in case both minLevel and maxLevel are 0 or maxLevel <  minLevel 
                 // Applies to both a standard tender locomotive or a tank locomotive (where coal load is on same "wagon" as the locomotive -  for the coal load on a tender or tank locomotive - in operation it will raise or lower with caol usage
@@ -458,7 +462,46 @@ namespace Orts.Viewer3D.RollingStock
             BrakeRigging.SetFrameClamp(Math.Max(MSTSWagon.BrakeSystem.GetNormalizedCylTravel(), MSTSWagon.GetTrainHandbrakeStatus() ? 1.0f : 0.0f) * 10.0f);
             UnloadingParts.SetState(MSTSWagon.UnloadingPartsOpen);
 
+            // Android: precompute which matrices are "small distant details" (mirrors, wipers, brake parts).
+            // Everything else - body, doors, windows, bogies, wheels, pantographs - stays always visible so
+            // coaches never disappear by distance; only these tiny parts can be skipped when far away.
+            if (TrainCarShape.SharedShape != null && TrainCarShape.SharedShape.Matrices.Length > 0)
+            {
+                var detailParts = new[] { Mirrors, Wipers, BrakeCylinders, Handbrakes, BrakeRigging };
+                var visible = new bool[TrainCarShape.SharedShape.Matrices.Length];
+                for (var i = 0; i < visible.Length; i++)
+                    visible[i] = true;
+                if (detailParts.Any(p => !p.Empty()))
+                {
+                    var hierarchy = TrainCarShape.Hierarchy ?? new int[0];
+                    foreach (var part in detailParts)
+                    {
+                        if (part == null || part.Empty())
+                            continue;
+                        foreach (var matrix in part.MatrixIndexes)
+                        {
+                            HideMatrixHierarchy(visible, hierarchy, matrix);
+                        }
+                    }
+                }
+                _distantDetailMatrixVisible = visible;
+            }
+
             InitializeUserInputCommands();
+        }
+
+        // Android: hide a detail matrix and, recursively, any matrices parented under it so no orphaned
+        // detail sub-parts are left floating when the parent detail part is hidden.
+        static void HideMatrixHierarchy(bool[] visible, int[] hierarchy, int matrix)
+        {
+            if (matrix < 0 || matrix >= visible.Length || !visible[matrix])
+                return;
+            visible[matrix] = false;
+            for (var i = 0; i < hierarchy.Length; i++)
+            {
+                if (hierarchy[i] == matrix)
+                    HideMatrixHierarchy(visible, hierarchy, i);
+            }
         }
 
         void MatchMatrixToPart(MSTSWagon car, int matrix, int bogieMatrix)
@@ -699,29 +742,43 @@ namespace Orts.Viewer3D.RollingStock
         public override void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
             float carCamDist = WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation);
-            if (!TrainDrawer.AndroidCullDistantTrainDetails || carCamDist <= 150f || Car == Viewer.PlayerLocomotive)
+            // Android: distance-based culling skips only SMALL details (couplers beyond 75 m, mirrors/wipers/
+            // brake details beyond 150 m). The car itself is always rendered whenever it is within the camera's
+            // viewing distance and FOV - coaches must never disappear just because they are far away.
+            bool cullDetails = TrainDrawer.AndroidCullDistantTrainDetails && carCamDist > 150f && Car != Viewer.PlayerLocomotive;
+            bool cullCouplers = TrainDrawer.AndroidCullDistantTrainDetails && carCamDist > 75f;
+            // Pantographs always keep updating their state regardless of distance.
+            Pantograph1.UpdateState(MSTSWagon.Pantographs[1].CommandUp, elapsedTime);
+            Pantograph2.UpdateState(MSTSWagon.Pantographs[2].CommandUp, elapsedTime);
+            if (MSTSWagon.Pantographs.List.Count > 2) Pantograph3.UpdateState(MSTSWagon.Pantographs[3].CommandUp, elapsedTime);
+            if (MSTSWagon.Pantographs.List.Count > 3) Pantograph4.UpdateState(MSTSWagon.Pantographs[4].CommandUp, elapsedTime);
+            if (!cullDetails)
             {
-                Pantograph1.UpdateState(MSTSWagon.Pantographs[1].CommandUp, elapsedTime);
-                Pantograph2.UpdateState(MSTSWagon.Pantographs[2].CommandUp, elapsedTime);
-                if (MSTSWagon.Pantographs.List.Count > 2) Pantograph3.UpdateState(MSTSWagon.Pantographs[3].CommandUp, elapsedTime);
-                if (MSTSWagon.Pantographs.List.Count > 3) Pantograph4.UpdateState(MSTSWagon.Pantographs[4].CommandUp, elapsedTime);
-                LeftDoor.UpdateState(MSTSWagon.LeftDoor.State >= DoorState.Opening, elapsedTime);
-                RightDoor.UpdateState(MSTSWagon.RightDoor.State >= DoorState.Opening, elapsedTime);
-                Mirrors.UpdateState(MSTSWagon.MirrorOpen, elapsedTime);
-                LeftWindowFront.UpdateState(MSTSWagon.WindowStates[MSTSWagon.LeftWindowFrontIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
-                RightWindowFront.UpdateState(MSTSWagon.WindowStates[MSTSWagon.RightWindowFrontIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
-                LeftWindowRear.UpdateState(MSTSWagon.WindowStates[MSTSWagon.LeftWindowRearIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
-                RightWindowRear.UpdateState(MSTSWagon.WindowStates[MSTSWagon.RightWindowRearIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
-                UnloadingParts.UpdateState(MSTSWagon.UnloadingPartsOpen, elapsedTime);
-                Item1TwoState.UpdateState(MSTSWagon.GenericItem1, elapsedTime);
-                Item2TwoState.UpdateState(MSTSWagon.GenericItem2, elapsedTime);
-                BrakeCylinders.UpdateFrameClamp(MSTSWagon.BrakeSystem.GetNormalizedCylTravel() * 10.0f, elapsedTime, 10.0f);
-                Handbrakes.UpdateState(MSTSWagon.GetTrainHandbrakeStatus(), elapsedTime);
-                BrakeRigging.UpdateFrameClamp(Math.Max(MSTSWagon.BrakeSystem.GetNormalizedCylTravel(), MSTSWagon.GetTrainHandbrakeStatus() ? 1.0f : 0.0f) * 10.0f, elapsedTime, 10.0f);
-                UpdateAnimation(frame, elapsedTime);
+                    LeftDoor.UpdateState(MSTSWagon.LeftDoor.State >= DoorState.Opening, elapsedTime);
+                    RightDoor.UpdateState(MSTSWagon.RightDoor.State >= DoorState.Opening, elapsedTime);
+                    Mirrors.UpdateState(MSTSWagon.MirrorOpen, elapsedTime);
+                    LeftWindowFront.UpdateState(MSTSWagon.WindowStates[MSTSWagon.LeftWindowFrontIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
+                    RightWindowFront.UpdateState(MSTSWagon.WindowStates[MSTSWagon.RightWindowFrontIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
+                    LeftWindowRear.UpdateState(MSTSWagon.WindowStates[MSTSWagon.LeftWindowRearIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
+                    RightWindowRear.UpdateState(MSTSWagon.WindowStates[MSTSWagon.RightWindowRearIndex] >= MSTSWagon.WindowState.Opening, elapsedTime);
+                    UnloadingParts.UpdateState(MSTSWagon.UnloadingPartsOpen, elapsedTime);
+                    Item1TwoState.UpdateState(MSTSWagon.GenericItem1, elapsedTime);
+                    Item2TwoState.UpdateState(MSTSWagon.GenericItem2, elapsedTime);
+                    BrakeCylinders.UpdateFrameClamp(MSTSWagon.BrakeSystem.GetNormalizedCylTravel() * 10.0f, elapsedTime, 10.0f);
+                    Handbrakes.UpdateState(MSTSWagon.GetTrainHandbrakeStatus(), elapsedTime);
+                    BrakeRigging.UpdateFrameClamp(Math.Max(MSTSWagon.BrakeSystem.GetNormalizedCylTravel(), MSTSWagon.GetTrainHandbrakeStatus() ? 1.0f : 0.0f) * 10.0f, elapsedTime, 10.0f);
             }
 
+            // Bogie alignment and the actual draw submission always run so coaches never disappear by distance;
+            // only which detail matrices get drawn is decided inside UpdateAnimation.
+            UpdateAnimation(frame, elapsedTime, cullDetails, cullCouplers);
+
             var car = Car as MSTSWagon;
+
+            // Android: distant steam/smoke particle effects are also small details - skip them for far-away
+            // cars but always keep them for locomotives and for anything near the camera.
+            if (!cullDetails || car is MSTSLocomotive)
+            {
             // Steam leak in heating hose
             foreach (var drawer in HeatingHose)
             {
@@ -799,7 +856,7 @@ namespace Orts.Viewer3D.RollingStock
             foreach (List<ParticleEmitterViewer> drawers in ParticleDrawers.Values)
                 foreach (ParticleEmitterViewer drawer in drawers)
                     drawer.PrepareFrame(frame, elapsedTime);
-
+            }
             if (!(car is MSTSLocomotive) && (LeftWindowFront.MaxFrame > 0 || RightWindowFront.MaxFrame > 0))
             {
                 if (LeftWindowFront.MaxFrame > 0)
@@ -810,13 +867,21 @@ namespace Orts.Viewer3D.RollingStock
         }
 
 
-        private void UpdateAnimation(RenderFrame frame, ElapsedTime elapsedTime)
+        // Android: cullDetails skips only small-detail animation (wipers, mirrors, brake parts, wheel spin)
+        // for distant cars; cullCouplers skips coupler animation. Neither ever hides the coach body itself.
+        private void UpdateAnimation(RenderFrame frame, ElapsedTime elapsedTime, bool cullDetails, bool cullCouplers)
         {
             float distanceTravelledM; // Distance travelled by non-driven wheels
             float AnimationWheelRadiusM = MSTSWagon.WheelRadiusM; // Radius of non driven wheels
             float AnimationDriveWheelRadiusM = MSTSWagon.DriverWheelRadiusM; // Radius of driven wheels
 
-            if (MSTSWagon is MSTSLocomotive loco)
+            // Android: when the car is far away, skip only the wheel/running-gear ANIMATION updates;
+            // the wheels and bogies are still drawn (bogie alignment below + the shape draw at the end).
+            if (cullDetails)
+            {
+                distanceTravelledM = 0;
+            }
+            else if (MSTSWagon is MSTSLocomotive loco)
             {
                 //TODO: next code line has been modified to flip trainset physics in order to get viewing direction coincident with loco direction when using rear cab.
                 // To achieve the same result with other means, without flipping trainset physics, the line should be changed as follows:
@@ -928,7 +993,7 @@ namespace Orts.Viewer3D.RollingStock
                 TrainCarShape.XNAMatrices[p.iMatrix] = Car.VibrationInverseMatrix * m;
             }
 
-            if ((!TrainDrawer.AndroidCullDistantTrainDetails || WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) <= 75f)
+            if (!cullCouplers
                 && (MSTSWagon.Train?.IsPlayerDriven ?? false) && !Car.Simulator.Settings.SimpleControlPhysics)
             {
                 UpdateCouplers(frame, elapsedTime);
@@ -1057,7 +1122,12 @@ namespace Orts.Viewer3D.RollingStock
                     return;
 
                 // We are outside the passenger cabin
-                TrainCarShape.PrepareFrame(frame, elapsedTime);
+                // Android: for distant cars draw with the detail-visibility mask so only small parts
+                // (mirrors, wipers, brake details) are skipped; the coach body itself always renders.
+                if (cullDetails && _distantDetailMatrixVisible != null)
+                    TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, _distantDetailMatrixVisible);
+                else
+                    TrainCarShape.PrepareFrame(frame, elapsedTime);
             }
 
         }
