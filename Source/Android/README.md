@@ -219,7 +219,15 @@ Based on the timing worker's completion report, the following changes are presen
 | `LauncherActivity.OnCreate()` now installs `ORTS.Common.CrashLogger.Install()` as first line after `base.OnCreate`, so early launcher crashes produce diagnostics. | `Source/Android/LauncherActivity.cs` | Implemented; static validation only. |
 | `ORTSSoundPlayCommand` restores `MissingFileIndexes` HashSet: sequential selection skips known-missing indexes on retry, `GetNextFile()` records missing indexes when `fullPath == null` and returns `""`, avoiding repeated disk probes on missing sounds. | `Source/RunActivity/Viewer3D/Sound.cs` | Implemented; static validation only. |
 
-The preview runtime (`PreviewGame`), public `ConsistPreviewView`, and launcher integration are fully present in `Source/Android/ConsistPreview/` (10 files) and wired into `LauncherActivity` Tab 4 ("Consist Builder"). `SetCars`, `Select`, `Flip`, `Reset`, `Opposite`, touch orbit/pitch/pinch, 180° View / Reset View / Flip Car buttons, and the `Attach`/`Detach`/`DisposeBeforeRouteAsync` lifecycle contract are all implemented and statically reviewed. Device testing of touch gestures and visual rendering remains pending.
+The preview runtime (`PreviewGame`), public `ConsistPreviewView`, and launcher integration are fully present in `Source/Android/ConsistPreview/` (10 files) and wired into `LauncherActivity` Tab 1 ("Consist Studio"). `SetCars`, `Select`, `Flip`, `Reset`, `Opposite`, touch orbit/pitch/pinch, 180° View / Reset View / Flip Car buttons, and the `Attach`/`Detach`/`DisposeBeforeRouteAsync` lifecycle contract are all implemented and statically reviewed. Device testing of touch gestures and visual rendering remains pending.
+
+## Modern Dark Rail-Sim Launcher (`LauncherActivity`, `LauncherTheme`, `ConsistMetrics`)
+
+`LauncherActivity.cs`, `LauncherTheme.cs`, and `ConsistMetrics.cs` provide the landscape-first dark rail-sim Android launcher with >=48dp touch targets and zero desktop dropdown `Spinner`s:
+
+- **Left Navigation Rail (4 tabs):** **Drive** (Activity / Explore / Explore+ AI / Timetable / Resume), **Consist Studio** (3D preview + virtualized consist browser & `.con` builder), **Routes** (searchable route catalog + storage/maintenance tools), and **Settings** (graphics presets, HUD, audio & simulation physics).
+- **Top Status Bar:** Live display of selected route, active consist name, vehicle count (`L+W`), and cached total train length (`m`) / mass (`t`) calculated via `ConsistFile`, `ServiceFile`, and `STFReader` without starting the 3D simulator.
+- **Graphics Presets:** `Mali Balanced 30 FPS`, `Smooth 40 FPS`, and `High Visuals`, mapping cleanly into the existing `MainActivity` `Intent` extras (`performanceTarget`, `renderScale`, `upscaleMode`, `viewingDistance`, etc.) with all simulation/gameplay code untouched.
 
 ### Deferred pending A/B or device testing
 

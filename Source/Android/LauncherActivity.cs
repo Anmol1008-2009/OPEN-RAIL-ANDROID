@@ -1,11 +1,15 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
+using CultureInfo = System.Globalization.CultureInfo;
+using NumberStyles = System.Globalization.NumberStyles;
 using IOPath = System.IO.Path;
 using Android.App;
 using Android.Content;
@@ -15,6 +19,7 @@ using Color = Android.Graphics.Color;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
+using Android.Text;
 using Android.Util;
 using Android.Views;
 using Android.Widget;
@@ -40,95 +45,143 @@ public class LauncherActivity : AndroidGameActivity
     private const string PrefsName = "OpenRailsLauncherPrefs";
     private const string BackupLauncherPrefsFile = "/storage/emulated/0/OpenRails/launcher_prefs.ini";
 
-    // Light Frosted iPadOS / Apple Glass palette
-    private const string BgRoot = "#EEF4FC";
-    private const string BgSidebar = "#DCE9F8";
-    private const string BgCard = "#EBFFFFFF";
-    private const string BgTrack = "#E2E9F2";
-    private const string BgControl = "#EDF2F8";
-    private const string AccentRose = "#0A84FF";
-    private const string AccentRoseBright = "#007AFF";
-    private const string AccentBlue = "#0284C7";
-    private const string AccentGreen = "#16A34A";
-    private const string AccentAmber = "#D97706";
-    private const string TextPrimary = "#0F172A";
-    private const string TextSecondary = "#475569";
-    private const string TextMuted = "#64748B";
+    private const string PresetBalanced30 = "Mali Balanced 30 FPS";
+    private const string PresetSmooth40 = "Smooth 40 FPS";
+    private const string PresetHighVisuals = "High Visuals";
 
-    private TextView? _storageBadge;
-    private TextView? _routeCountBadge;
-    private LinearLayout? _foldersListContainer;
-    private Button? _grantStorageBtn;
-    private Spinner? _routeSpinner;
-    private TextView? _routeDescView;
-    private Spinner? _consistSpinner;
-    private EditText? _consistSearchInput;
-    private EditText? _builderNameInput;
-    private EditText? _builderStockSearch;
-    private Spinner? _builderStockSpinner;
-    private TextView? _builderSummaryView;
-    private LinearLayout? _builderItemsContainer;
-    private ConsistPreviewView? _builderPreview;
-    private string? _selectedBuilderCarId;
-    private bool _previewAttached;
-    private bool _activityResumed;
+    // Nav & tab hosts
+    private readonly List<LinearLayout> _navTabBoxes = new();
+    private readonly List<TextView> _navTabLabels = new();
+    private readonly List<View> _navIndicators = new();
+    private readonly List<View> _tabPanels = new();
     private int _selectedTab;
+    private bool _activityResumed;
+    private bool _previewAttached;
     private bool _routeLaunchPending;
 
-    private Spinner? _pathSpinner;
-    private Spinner? _activitySpinner;
-    private Spinner? _timetableSetSpinner;
-    private Spinner? _timetableSpinner;
-    private Spinner? _timetableTrainSpinner;
-    private Spinner? _daySpinner;
-    private Spinner? _ttWeatherFileSpinner;
-    private Spinner? _saveSpinner;
-    private TextView? _activityBriefingView;
-    private TextView? _timetableBriefingView;
-    private LinearLayout? _routeSelectCard;
-    private LinearLayout? _explorerSubPanel;
-    private LinearLayout? _activitySubPanel;
-    private LinearLayout? _timetableSubPanel;
-    private LinearLayout? _resumeSubPanel;
-    private LinearLayout? _envCard;
-    private LinearLayout? _timeCol;
-    private Spinner? _timeSpinner;
-    private Spinner? _seasonSpinner;
-    private Spinner? _weatherSpinner;
-    private Spinner? _unitsSpinner;
-    private Spinner? _pressureUnitsSpinner;
+    // Top status bar views
+    private TextView? _topRouteValue;
+    private TextView? _topConsistValue;
+    private TextView? _topVehiclesValue;
+    private TextView? _topSpecValue;
     private TextView? _statusBanner;
+    private TextView? _storageBadge;
+    private TextView? _routeCountBadge;
 
-    // Hero Now-Playing card texts
+    // Drive Hero views
+    private ImageView? _heroThumbImg;
+    private TextView? _heroThumbMono;
+    private TextView? _heroKicker;
     private TextView? _heroTitle;
     private TextView? _heroSubtitle;
-    private TextView? _heroKicker;
+    private TextView? _heroDesc;
+    private Button? _heroPresetPill;
 
-    private readonly List<Button> _navButtons = new();
-    private readonly List<View> _tabPanels = new();
+    // Drive tab selectors & containers
+    private readonly List<(Button Btn, int Mode)> _driveModeButtons = new();
+    private LinearLayout? _explorerGridContainer;
+    private LinearLayout? _activitySection;
+    private LinearLayout? _timetableSection;
+    private LinearLayout? _resumeSection;
+    private LinearLayout? _envCard;
+    private LinearLayout? _timeSection;
+
+    private TextView? _driveRouteValue;
+    private TextView? _driveRouteDescView;
+    private TextView? _drivePathValue;
+    private LinearLayout? _quickPathChipsRow;
+    private EditText? _driveConsistSearch;
+    private TextView? _driveConsistValue;
+    private TextView? _driveConsistSpec;
+    private LinearLayout? _quickConsistChipsRow;
+
+    private EditText? _activitySearchInput;
+    private TextView? _activityValue;
+    private TextView? _activityBriefingView;
+    private LinearLayout? _activityQuickList;
+
+    private TextView? _ttSetValue;
+    private TextView? _ttSheetValue;
+    private TextView? _ttTrainValue;
+    private TextView? _ttWeatherFileValue;
+    private TextView? _ttBriefingView;
+    private readonly List<Button> _dayChips = new();
+    private readonly List<Button> _timeChips = new();
+    private readonly List<Button> _seasonChips = new();
+    private readonly List<Button> _weatherChips = new();
+    private bool _syncingConsistSearch;
+
+    private LinearLayout? _savesListContainer;
+
+    // Consist Studio views
+    private ConsistPreviewView? _builderPreview;
+    private EditText? _studioConsistSearch;
+    private global::Android.Widget.ListView? _studioConsistListView;
+    private StudioConsistAdapter? _studioConsistAdapter;
+    private EditText? _builderNameInput;
+    private EditText? _builderStockSearch;
+    private TextView? _builderStockValue;
+    private TextView? _builderSummaryView;
+    private LinearLayout? _builderItemsContainer;
+    private string? _selectedBuilderCarId;
+    private int _builderTypeFilter = 0; // 0 = All, 1 = Locos, 2 = Wagons
+
+    // Routes tab views
+    private EditText? _routeSearchInput;
+    private int _routeElectrifiedFilter = 0; // 0 = All, 1 = Electrified, 2 = Non-Electrified
+    private readonly List<Button> _routeFilterButtons = new();
+    private Button? _routesModeCatalogBtn;
+    private Button? _routesModeStorageBtn;
+    private LinearLayout? _routesCatalogContainer;
+    private ScrollView? _routesStorageContainer;
+    private global::Android.Widget.ListView? _routesListView;
+    private RouteCardsAdapter? _routeCardsAdapter;
+    private LinearLayout? _foldersListContainer;
+    private Button? _grantStorageBtn;
+
+    // Settings tab sync hooks
+    private TextView? _profileBadge;
+    private Action? _refreshSettingsUi;
+
+    // Data collections
+    private readonly ConsistMetricsCache _metricsCache = new();
+    private CancellationTokenSource? _metricsCts;
 
     private readonly List<RouteEntry> _routes = new();
+    private readonly List<RouteEntry> _filteredRoutes = new();
     private readonly List<ConsistEntry> _consists = new();
     private readonly List<ConsistEntry> _filteredConsists = new();
     private readonly List<StockEntry> _allStock = new();
     private readonly List<StockEntry> _filteredStock = new();
     private readonly List<BuilderCarItem> _builderCars = new();
-    private int _builderTypeFilter = 0; // 0 = All, 1 = Locos, 2 = Wagons
     private readonly List<string> _paths = new();
     private readonly List<ActivityEntry> _activities = new();
+    private readonly List<ActivityEntry> _filteredActivities = new();
     private readonly List<TimetableSetEntry> _timetableSets = new();
     private readonly List<TimetableFileLite> _timetables = new();
     private readonly List<TimetableFileLite.TrainInformation> _timetableTrains = new();
     private readonly List<string> _ttWeatherFiles = new();
     private readonly List<SaveEntry> _saves = new();
 
-    private int _driveMode = 0; // 0 = Explorer, 1 = Activity, 2 = Resume Save, 3 = Explore+ AI, 4 = Timetable
+    // Direct selection indices (replacing desktop Spinners)
+    private int _selectedRouteIdx = -1;
+    private int _selectedPathIdx = -1;
+    private int _selectedConsistIdx = -1;
+    private int _selectedActivityIdx = -1;
+    private int _selectedTimetableSetIdx = -1;
+    private int _selectedTimetableIdx = -1;
+    private int _selectedTimetableTrainIdx = -1;
+    private int _selectedTtWeatherFileIdx = 0; // 0 = Season & Weather
+    private int _selectedSaveIdx = -1;
+    private int _selectedStockIdx = -1;
+
+    private int _driveMode = 0; // 0 = Explore, 1 = Activity, 2 = Resume Save, 3 = Explore+ AI, 4 = Timetable
     private int _dayIdx = 0;
     private string _lastRouteDir = string.Empty;
     private string _lastPathFile = string.Empty;
     private string _lastConsistFile = string.Empty;
 
-    // Persisted settings
+    // Persisted settings (passed 1:1 to MainActivity)
     private int _viewingDistance = 2000;
     private int _viewingFov = 45;
     private int _dayAmbientLight = 20;
@@ -178,6 +231,7 @@ public class LauncherActivity : AndroidGameActivity
     private float _mipBias = 0.0f;
     private bool _modelInstancing = true;
     private bool _performanceTuner = true;
+    private int _performanceTarget = 30;
     private bool _lock60Hz = true;
     private bool _showTelemetry = true;
     private int _lodBias = -35;
@@ -186,7 +240,7 @@ public class LauncherActivity : AndroidGameActivity
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
-    private int _shadowMapCount = 2;
+    private int _shadowMapCount = 1;
     private int _shadowMapDistance = 1500;
     private int _particleLimit = 60;
     private bool _aggressiveTrainCulling = false;
@@ -195,15 +249,14 @@ public class LauncherActivity : AndroidGameActivity
     private bool _simplifyShaderVariants = false;
     private int _maxTrackLODs = 0;
     private bool _tightTrackCulling = false;
-    private string _graphicsProfile = "Medium";
+    private string _graphicsProfile = PresetBalanced30;
     private bool _applyingProfile = false;
-    private TextView? _profileBadge;
     private int _timeIdx = 1;
     private int _seasonIdx = 1;
     private int _weatherIdx = 0;
     private int _unitsIdx = 0;
 
-    private static readonly string[] DayLabels = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+    private static readonly string[] DayLabels = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
     private static readonly string[] TimeValues = { "06:30", "12:00", "18:30", "22:00" };
     private static readonly string[] TimeLabels = { "06:30 Dawn", "12:00 Noon", "18:30 Sunset", "22:00 Night" };
     private static readonly string[] SeasonLabels = { "Spring", "Summer", "Autumn", "Winter" };
@@ -211,8 +264,18 @@ public class LauncherActivity : AndroidGameActivity
     private static readonly string[] UnitsValues = { "Player", "Metric", "US", "UK" };
     private static readonly string[] PressureUnitsValues = { "Automatic", "bar", "PSI", "inHg", "kgf/cm²" };
 
-    private record RouteEntry(string Name, string RouteDir, string Description);
-    private record ConsistEntry(string DisplayName, string FilePath);
+    internal sealed record RouteEntry(
+        string Name,
+        string RouteDir,
+        string Description,
+        bool IsElectrified,
+        string? GraphicFile,
+        string? LoadingScreenFile,
+        int PathCount,
+        int ActivityCount);
+
+    internal sealed record ConsistEntry(string DisplayName, string FilePath, string RawName);
+
     private sealed class StockEntry
     {
         public string DisplayName { get; init; } = "";
@@ -221,6 +284,7 @@ public class LauncherActivity : AndroidGameActivity
         public string RootDir { get; init; } = "";
         public bool IsEngine { get; init; }
     }
+
     private sealed class BuilderCarItem
     {
         public string DisplayName { get; init; } = "";
@@ -231,17 +295,17 @@ public class LauncherActivity : AndroidGameActivity
         public bool Flip { get; set; }
         public string PreviewId { get; } = Guid.NewGuid().ToString("N");
     }
-    private record ActivityEntry(string Name, string ActFile, string Briefing);
-    private record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
-    private record SaveEntry(string Label, string SaveFile);
+
+    private sealed record ActivityEntry(string Name, string ActFile, string Briefing);
+    private sealed record TimetableSetEntry(string Description, string FilePath, List<TimetableFileLite> Timetables);
+    private sealed record SaveEntry(string Label, string SaveFile);
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        // Install last-chance crash logging before any UI/preview construction.
         ORTS.Common.CrashLogger.Install();
-        Window?.SetStatusBarColor(Color.ParseColor("#EBF4FF"));
-        Window?.SetNavigationBarColor(Color.ParseColor("#EEF4FC"));
+        Window?.SetStatusBarColor(Color.ParseColor(LauncherTheme.BgRootTop));
+        Window?.SetNavigationBarColor(Color.ParseColor(LauncherTheme.BgRail));
         LoadPrefs();
         BuildUi();
         if (OperatingSystem.IsAndroidVersionAtLeast(30))
@@ -249,7 +313,7 @@ public class LauncherActivity : AndroidGameActivity
             try
             {
                 Window?.InsetsController?.SetSystemBarsAppearance(
-                    (int)WindowInsetsControllerAppearance.LightStatusBars,
+                    0,
                     (int)WindowInsetsControllerAppearance.LightStatusBars);
             }
             catch { }
@@ -274,27 +338,16 @@ public class LauncherActivity : AndroidGameActivity
         SyncBuilderPreviewLifecycle();
         RefreshStorageStatus();
         ScanSaves();
-        UpdateHeroBanner();
-        try
-        {
-            const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
-            if (File.Exists(logPath) && _statusBanner != null)
-            {
-                var errLine = File.ReadLines(logPath).LastOrDefault(l => l.StartsWith("Error:", StringComparison.Ordinal));
-                if (!string.IsNullOrEmpty(errLine))
-                {
-                    _statusBanner.Text = "Last run error: " + errLine;
-                    _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
-                }
-            }
-        }
-        catch { }
+        UpdateAllStatusDisplays();
+        CheckLastDebugLogError();
     }
 
     protected override void OnDestroy()
     {
         _activityResumed = false;
+        _metricsCts?.Cancel();
         DetachBuilderPreview();
+        _metricsCache.ClearAll();
         base.OnDestroy();
     }
 
@@ -318,6 +371,24 @@ public class LauncherActivity : AndroidGameActivity
                 ScanContent();
             }
         }
+    }
+
+    private void CheckLastDebugLogError()
+    {
+        try
+        {
+            const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
+            if (File.Exists(logPath) && _statusBanner != null)
+            {
+                var errLine = File.ReadLines(logPath).LastOrDefault(l => l.StartsWith("Error:", StringComparison.Ordinal));
+                if (!string.IsNullOrEmpty(errLine))
+                {
+                    _statusBanner.Text = "Last run error: " + errLine;
+                    _statusBanner.SetTextColor(Color.ParseColor(LauncherTheme.AccentRed));
+                }
+            }
+        }
+        catch { }
     }
 
     private void LoadPrefs()
@@ -380,6 +451,7 @@ public class LauncherActivity : AndroidGameActivity
         _mipBias = p.GetFloat("mipBias", 0.0f);
         _modelInstancing = p.GetBoolean("modelInstancing", true);
         _performanceTuner = p.GetBoolean("performanceTuner", true);
+        _performanceTarget = p.GetInt("performanceTarget", 30);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
@@ -389,17 +461,25 @@ public class LauncherActivity : AndroidGameActivity
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
-        _shadowMapCount = p.GetInt("shadowMapCount", 2);
+        _shadowMapCount = p.GetInt("shadowMapCount", 1);
         _shadowMapDistance = p.GetInt("shadowMapDistance", 1500);
         _particleLimit = p.GetInt("particleLimit", 60);
         _aggressiveTrainCulling = p.GetBoolean("aggressiveTrainCulling", false);
         _trainCullDistance = p.GetInt("trainCullDistance", 75);
         _disableWaterReflections = p.GetBoolean("disableWaterReflections", false);
         _simplifyShaderVariants = p.GetBoolean("simplifyShaderVariants", false);
-        // Reset retired profile values; MainActivity maps 0 to unlimited additive track LODs.
         _maxTrackLODs = 0;
         _tightTrackCulling = false;
-        _graphicsProfile = p.GetString("graphicsProfile", "Medium") ?? "Medium";
+
+        var rawProfile = p.GetString("graphicsProfile", PresetBalanced30) ?? PresetBalanced30;
+        _graphicsProfile = rawProfile switch
+        {
+            "Medium" => PresetBalanced30,
+            "High" or "Ultra" => PresetHighVisuals,
+            "Low-End" => PresetSmooth40,
+            _ => rawProfile
+        };
+
         _timeIdx = p.GetInt("timeIdx", 1);
         _seasonIdx = p.GetInt("seasonIdx", 1);
         _weatherIdx = p.GetInt("weatherIdx", 0);
@@ -454,12 +534,12 @@ public class LauncherActivity : AndroidGameActivity
         e.PutBoolean("simpleControls", _simpleControls);
         e.PutInt("driveMode", _driveMode);
         e.PutInt("dayIdx", _dayIdx);
-        int rIdx = _routeSpinner?.SelectedItemPosition ?? -1;
-        if (rIdx >= 0 && rIdx < _routes.Count) e.PutString("lastRouteDir", _routes[rIdx].RouteDir);
-        int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
-        if (pIdx >= 0 && pIdx < _paths.Count) e.PutString("lastPathFile", _paths[pIdx]);
-        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
-        if (cIdx >= 0 && cIdx < _filteredConsists.Count) e.PutString("lastConsistFile", _filteredConsists[cIdx].FilePath);
+        if (_selectedRouteIdx >= 0 && _selectedRouteIdx < _routes.Count)
+            e.PutString("lastRouteDir", _routes[_selectedRouteIdx].RouteDir);
+        if (_selectedPathIdx >= 0 && _selectedPathIdx < _paths.Count)
+            e.PutString("lastPathFile", _paths[_selectedPathIdx]);
+        if (_selectedConsistIdx >= 0 && _selectedConsistIdx < _filteredConsists.Count)
+            e.PutString("lastConsistFile", _filteredConsists[_selectedConsistIdx].FilePath);
         e.PutFloat("renderScale", _renderScale);
         e.PutInt("upscaleMode", _upscaleMode);
         e.PutFloat("fsrSharpness", _fsrSharpness);
@@ -467,6 +547,7 @@ public class LauncherActivity : AndroidGameActivity
         e.PutFloat("mipBias", _mipBias);
         e.PutBoolean("modelInstancing", _modelInstancing);
         e.PutBoolean("performanceTuner", _performanceTuner);
+        e.PutInt("performanceTarget", _performanceTarget);
         e.PutBoolean("lock60Hz", _lock60Hz);
         e.PutBoolean("showTelemetry", _showTelemetry);
         e.PutInt("lodBias", _lodBias);
@@ -540,27 +621,21 @@ public class LauncherActivity : AndroidGameActivity
         catch { }
     }
 
+    // -----------------------------------------------------------------------
+    // UI Construction (Dark Rail-Sim Landscape Layout, >=48dp touch targets)
+    // -----------------------------------------------------------------------
+
     private void BuildUi()
     {
         var root = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var meshBg = new GradientDrawable(
-            GradientDrawable.Orientation.TlBr,
-            new[]
-            {
-                Color.ParseColor("#E4F1FE").ToArgb(),
-                Color.ParseColor("#F3F7FC").ToArgb(),
-                Color.ParseColor("#F4EEFF").ToArgb(),
-                Color.ParseColor("#FFF4EB").ToArgb()
-            });
-        root.Background = meshBg;
+        root.Background = LauncherTheme.CreateRootCanvasDrawable();
 
-        // 1. Left Frosted Light iPadOS Sidebar Rail
+        // 1. Left Dark Navigation Rail
         var rail = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        rail.SetBackgroundColor(Color.Argb(205, 245, 249, 255));
+        rail.SetBackgroundColor(Color.ParseColor(LauncherTheme.BgRail));
         rail.SetPadding(Dp(12), Dp(14), Dp(12), Dp(12));
-        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(196), ViewGroup.LayoutParams.MatchParent);
+        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(208), ViewGroup.LayoutParams.MatchParent);
 
-        // Brand Header with glowing Apple-style icon tile
         var brandRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         brandRow.SetGravity(GravityFlags.CenterVertical);
         brandRow.SetPadding(Dp(4), 0, 0, Dp(14));
@@ -568,921 +643,859 @@ public class LauncherActivity : AndroidGameActivity
         var logoTile = new TextView(this)
         {
             Text = "OR",
-            TextSize = 13f,
+            TextSize = 14f,
             Gravity = GravityFlags.Center
         };
-        logoTile.SetTextColor(Color.White);
+        logoTile.SetTextColor(Color.ParseColor("#081018"));
         logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        var logoBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#38BDF8").ToArgb(), Color.ParseColor("#0284C7").ToArgb() });
+        var logoBg = new GradientDrawable(
+            GradientDrawable.Orientation.TlBr,
+            new[] { Color.ParseColor(LauncherTheme.AccentAmberSoft).ToArgb(), Color.ParseColor(LauncherTheme.AccentAmber).ToArgb() });
         logoBg.SetCornerRadius(Dp(10));
         logoTile.Background = logoBg;
-        logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)) { RightMargin = Dp(10) };
+        logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(38), Dp(38)) { RightMargin = Dp(10) };
         brandRow.AddView(logoTile);
 
-        var brandTextCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var brandTitle = new TextView(this) { Text = "OPEN RAILS", TextSize = 16.5f };
-        brandTitle.SetTextColor(Color.ParseColor(TextPrimary));
+        var brandCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var brandTitle = new TextView(this) { Text = "OPEN RAILS", TextSize = 16f };
+        brandTitle.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
         brandTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        brandTextCol.AddView(brandTitle);
+        brandCol.AddView(brandTitle);
 
-        var brandSub = new TextView(this) { Text = "ARM64 • GLES3", TextSize = 10.5f };
-        brandSub.SetTextColor(Color.ParseColor("#0284C7"));
+        var brandSub = new TextView(this) { Text = "MOBILE CAB DESK", TextSize = 10f };
+        brandSub.SetTextColor(Color.ParseColor(LauncherTheme.AccentCyan));
         brandSub.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        brandTextCol.AddView(brandSub);
-        brandRow.AddView(brandTextCol);
+        brandCol.AddView(brandSub);
+        brandRow.AddView(brandCol);
         rail.AddView(brandRow);
 
-        AddNavTab(rail, "▶   Listen & Drive", 0);
-        AddNavTab(rail, "✦   Graphics & HUD", 1);
-        AddNavTab(rail, "◉   Sim & Audio", 2);
-        AddNavTab(rail, "▤   Library & Files", 3);
-        AddNavTab(rail, "⊞   Consist Builder", 4);
+        AddNavItem(rail, "Drive", "Activity / Explore", 0);
+        AddNavItem(rail, "Consist Studio", "3D Preview & Builder", 1);
+        AddNavItem(rail, "Routes", "Catalog & Folders", 2);
+        AddNavItem(rail, "Settings", "Presets, HUD & Sim", 3);
 
-        var spacer = new View(this)
+        rail.AddView(new View(this)
         {
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
-        };
-        rail.AddView(spacer);
+        });
 
-        _routeCountBadge = CreateSidebarPill("0 routes • 0 consists", TextSecondary);
+        _routeCountBadge = CreateRailPill("0 routes • 0 consists", LauncherTheme.TextSecondary);
         rail.AddView(_routeCountBadge);
 
-        _storageBadge = CreateSidebarPill("Checking storage...", TextSecondary);
+        _storageBadge = CreateRailPill("Checking storage...", LauncherTheme.TextSecondary);
+        _storageBadge.Clickable = true;
+        _storageBadge.Click += (_, _) =>
+        {
+            if (!AndroidStorageHelper.HasAllFilesAccess())
+                AndroidStorageHelper.RequestAllFilesAccess(this);
+            else
+            {
+                SelectTab(2);
+                ToggleRoutesSubView(showStorage: true);
+            }
+        };
         ((LinearLayout.LayoutParams)_storageBadge.LayoutParameters!).TopMargin = Dp(6);
         rail.AddView(_storageBadge);
 
-        var ramBadge = CreateSidebarPill(GetDeviceRamText(), TextMuted);
+        var ramBadge = CreateRailPill(GetDeviceRamText(), LauncherTheme.TextMuted);
         ((LinearLayout.LayoutParams)ramBadge.LayoutParameters!).TopMargin = Dp(6);
         rail.AddView(ramBadge);
 
         root.AddView(rail);
 
-        // Thin vertical glass divider
         var divider = new View(this)
         {
             LayoutParameters = new LinearLayout.LayoutParams(Dp(1), ViewGroup.LayoutParams.MatchParent)
         };
-        divider.SetBackgroundColor(Color.Argb(32, 15, 23, 42));
+        divider.SetBackgroundColor(Color.ParseColor(LauncherTheme.BorderSubtle));
         root.AddView(divider);
 
-        // 2. Right Main Stage
-        var contentHost = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        contentHost.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
-        contentHost.SetPadding(Dp(18), Dp(12), Dp(18), Dp(12));
+        // 2. Right Stage: Top Status Bar + Active Panel Stack
+        var stage = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        stage.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
+        stage.SetPadding(Dp(16), Dp(10), Dp(16), Dp(10));
+
+        BuildTopStatusBar(stage);
 
         _statusBanner = new TextView(this)
         {
             Text = "Ready — choose your route, path, and consist.",
-            TextSize = 13.5f
+            TextSize = 12f
         };
-        _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
-        _statusBanner.SetPadding(Dp(2), 0, 0, Dp(10));
-        contentHost.AddView(_statusBanner);
+        _statusBanner.SetSingleLine(true);
+        _statusBanner.Ellipsize = TextUtils.TruncateAt.End;
+        _statusBanner.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+        _statusBanner.SetPadding(Dp(2), Dp(4), Dp(2), Dp(8));
+        stage.AddView(_statusBanner);
 
         var panelStack = new FrameLayout(this)
         {
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, 0, 1f)
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
 
-        // ---------------- TAB 0: DRIVE ----------------
-        var drivePanel = CreateTabPanel();
+        panelStack.AddView(BuildDriveTab());
+        panelStack.AddView(BuildConsistStudioTab());
+        panelStack.AddView(BuildRoutesTab());
+        panelStack.AddView(BuildSettingsTab());
 
-        // Light Frosted Sky Hero Card
-        var heroCard = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var heroBg = new GradientDrawable(GradientDrawable.Orientation.TlBr, new[] { Color.ParseColor("#E6F4FF").ToArgb(), Color.ParseColor("#F3EEFF").ToArgb() });
-        heroBg.SetCornerRadius(Dp(20));
-        heroBg.SetStroke(Dp(1), Color.Argb(220, 255, 255, 255));
-        heroCard.Background = heroBg;
+        stage.AddView(panelStack);
+        root.AddView(stage);
+        SetContentView(root);
+
+        SelectTab(0);
+    }
+
+    private void BuildTopStatusBar(LinearLayout stage)
+    {
+        var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        bar.Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.BgStatusBar, LauncherTheme.BorderSubtle, 14, 1);
+        bar.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
+        bar.SetGravity(GravityFlags.CenterVertical);
+        bar.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+
+        LinearLayout MakeTelemetrySlot(string label, out TextView valView, float weight, string valColor, Action? onTap = null)
+        {
+            var col = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            col.SetMinimumHeight(Dp(40));
+            col.SetGravity(GravityFlags.CenterVertical);
+            col.SetPadding(Dp(8), Dp(2), Dp(8), Dp(2));
+            col.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, weight);
+
+            var lbl = new TextView(this) { Text = label, TextSize = 9.5f };
+            lbl.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+            lbl.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+            col.AddView(lbl);
+
+            valView = new TextView(this) { Text = "—", TextSize = 13f };
+            valView.SetTextColor(Color.ParseColor(valColor));
+            valView.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+            valView.SetSingleLine(true);
+            valView.Ellipsize = TextUtils.TruncateAt.End;
+            col.AddView(valView);
+
+            if (onTap != null)
+            {
+                col.Clickable = true;
+                col.Focusable = true;
+                col.Background = LauncherTheme.MakeRippleBg(this, new ColorDrawable(Color.Transparent));
+                col.Click += (_, _) => onTap();
+            }
+            return col;
+        }
+
+        View MakeSlotSep()
+        {
+            var v = new View(this)
+            {
+                LayoutParameters = new LinearLayout.LayoutParams(Dp(1), Dp(28)) { LeftMargin = Dp(4), RightMargin = Dp(4) }
+            };
+            v.SetBackgroundColor(Color.ParseColor(LauncherTheme.BorderSubtle));
+            return v;
+        }
+
+        bar.AddView(MakeTelemetrySlot("ROUTE", out _topRouteValue, 1.3f, LauncherTheme.TextPrimary, () => SelectTab(2)));
+        bar.AddView(MakeSlotSep());
+        bar.AddView(MakeTelemetrySlot("ACTIVE CONSIST", out _topConsistValue, 1.4f, LauncherTheme.AccentAmberSoft, () => SelectTab(1)));
+        bar.AddView(MakeSlotSep());
+        bar.AddView(MakeTelemetrySlot("VEHICLES", out _topVehiclesValue, 0.9f, LauncherTheme.AccentCyan));
+        bar.AddView(MakeSlotSep());
+        bar.AddView(MakeTelemetrySlot("LENGTH • MASS", out _topSpecValue, 1.0f, LauncherTheme.AccentGreen));
+
+        stage.AddView(bar);
+    }
+
+    private void AddNavItem(LinearLayout rail, string title, string subtitle, int index)
+    {
+        var box = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Clickable = true,
+            Focusable = true
+        };
+        box.SetGravity(GravityFlags.CenterVertical);
+        box.SetMinimumHeight(Dp(54));
+        box.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = Dp(6)
+        };
+        box.LayoutParameters = lp;
+
+        var indicator = new View(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(4), Dp(28)) { RightMargin = Dp(10) }
+        };
+        box.AddView(indicator);
+
+        var textCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        textCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+
+        var titleTv = new TextView(this) { Text = title, TextSize = 14.5f };
+        titleTv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        textCol.AddView(titleTv);
+
+        var subTv = new TextView(this) { Text = subtitle, TextSize = 11f };
+        subTv.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+        textCol.AddView(subTv);
+
+        box.AddView(textCol);
+        box.Click += (_, _) => SelectTab(index);
+
+        _navTabBoxes.Add(box);
+        _navTabLabels.Add(titleTv);
+        _navIndicators.Add(indicator);
+        rail.AddView(box);
+    }
+
+    private TextView CreateRailPill(string text, string fgHex)
+    {
+        var tv = new TextView(this) { Text = text, TextSize = 11.5f };
+        tv.SetTextColor(Color.ParseColor(fgHex));
+        tv.SetMinimumHeight(Dp(34));
+        tv.SetGravity(GravityFlags.CenterVertical);
+        tv.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
+        tv.Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.BgControl, LauncherTheme.BorderSubtle, 10, 1);
+        tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        return tv;
+    }
+
+    // -----------------------------------------------------------------------
+    // TAB 0: DRIVE (Hero + Mode Bar + Mission Cards + Quick Environment Chips)
+    // -----------------------------------------------------------------------
+
+    private View BuildDriveTab()
+    {
+        var scroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        panel.SetPadding(0, 0, Dp(2), Dp(12));
+
+        // Hero Dispatch Card
+        var hero = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var heroBg = new GradientDrawable(
+            GradientDrawable.Orientation.TlBr,
+            new[] { Color.ParseColor("#18273B").ToArgb(), Color.ParseColor("#121D2D").ToArgb() });
+        heroBg.SetCornerRadius(Dp(18));
+        heroBg.SetStroke(Dp(1), Color.ParseColor(LauncherTheme.BorderStrong));
+        hero.Background = heroBg;
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
-            heroCard.Elevation = Dp(3);
-        heroCard.SetPadding(Dp(18), Dp(16), Dp(18), Dp(16));
-        heroCard.SetGravity(GravityFlags.CenterVertical);
-        heroCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            hero.Elevation = Dp(3);
+        hero.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
+        hero.SetGravity(GravityFlags.CenterVertical);
+        hero.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
             BottomMargin = Dp(12)
         };
 
-        var heroLeft = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        heroLeft.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(14) };
+        // Route Thumbnail inside Hero
+        var thumbFrame = new FrameLayout(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(96), Dp(72)) { RightMargin = Dp(14) }
+        };
+        _heroThumbMono = new TextView(this)
+        {
+            Text = "OR",
+            TextSize = 20f,
+            Gravity = GravityFlags.Center,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _heroThumbMono.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
+        _heroThumbMono.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        _heroThumbMono.Background = ConsistMetricsCache.CreateRouteBadgeDrawable(this, "OR", true);
+        thumbFrame.AddView(_heroThumbMono);
 
-        _heroKicker = new TextView(this) { Text = "READY TO DRIVE", TextSize = 11.5f };
-        _heroKicker.SetTextColor(Color.ParseColor("#0284C7"));
+        _heroThumbImg = new ImageView(this)
+        {
+            Visibility = ViewStates.Gone,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _heroThumbImg.SetScaleType(ImageView.ScaleType.CenterCrop);
+        thumbFrame.AddView(_heroThumbImg);
+        hero.AddView(thumbFrame);
+
+        var heroCenter = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        heroCenter.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(14) };
+
+        _heroKicker = new TextView(this) { Text = "EXPLORE ROUTE", TextSize = 11f };
+        _heroKicker.SetTextColor(Color.ParseColor(LauncherTheme.AccentAmberSoft));
         _heroKicker.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        heroLeft.AddView(_heroKicker);
+        heroCenter.AddView(_heroKicker);
 
-        _heroTitle = new TextView(this) { Text = "Select a Route", TextSize = 22f };
-        _heroTitle.SetTextColor(Color.ParseColor(TextPrimary));
+        _heroTitle = new TextView(this) { Text = "No Route Selected", TextSize = 20f };
+        _heroTitle.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
         _heroTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        _heroTitle.SetPadding(0, Dp(2), 0, Dp(3));
-        heroLeft.AddView(_heroTitle);
+        _heroTitle.SetSingleLine(true);
+        _heroTitle.Ellipsize = TextUtils.TruncateAt.End;
+        heroCenter.AddView(_heroTitle);
 
-        _heroSubtitle = new TextView(this) { Text = "Configure consist & path below", TextSize = 13.5f };
-        _heroSubtitle.SetTextColor(Color.ParseColor(TextSecondary));
-        heroLeft.AddView(_heroSubtitle);
-        heroCard.AddView(heroLeft);
+        _heroSubtitle = new TextView(this) { Text = "Select route, path & consist below", TextSize = 13f };
+        _heroSubtitle.SetTextColor(Color.ParseColor(LauncherTheme.TextSecondary));
+        _heroSubtitle.SetMaxLines(2);
+        _heroSubtitle.Ellipsize = TextUtils.TruncateAt.End;
+        heroCenter.AddView(_heroSubtitle);
+
+        _heroDesc = new TextView(this) { Text = string.Empty, TextSize = 11.5f, Visibility = ViewStates.Gone };
+        _heroDesc.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+        _heroDesc.SetMaxLines(2);
+        _heroDesc.Ellipsize = TextUtils.TruncateAt.End;
+        _heroDesc.SetPadding(0, Dp(4), 0, 0);
+        heroCenter.AddView(_heroDesc);
+        hero.AddView(heroCenter);
 
         var heroRight = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        heroRight.SetGravity(GravityFlags.Right);
-        var driveBtn = CreateGradientPillButton("▶  Start Sim", "#38BDF8", "#0284C7", 15.5f, 158, 48);
-        driveBtn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        heroRight.SetGravity(GravityFlags.Right | GravityFlags.CenterVertical);
+
+        var driveBtn = LauncherTheme.MakePrimaryDriveButton(this, "▶  DRIVE");
         driveBtn.Click += (_, _) => LaunchOpenRails();
         heroRight.AddView(driveBtn);
 
-        var testBtn = CreateCapsuleChip("60 FPS Test", false, AccentBlue, 152, 32);
-        ((LinearLayout.LayoutParams)testBtn.LayoutParameters!).TopMargin = Dp(6);
-        testBtn.Click += (_, _) => LaunchBlankTest();
-        heroRight.AddView(testBtn);
-        heroCard.AddView(heroRight);
-        drivePanel.AddView(heroCard);
+        _heroPresetPill = LauncherTheme.MakeChipButton(this, _graphicsProfile, true, LauncherTheme.AccentAmber, 48, 184);
+        ((LinearLayout.LayoutParams)_heroPresetPill.LayoutParameters!).RightMargin = 0;
+        ((LinearLayout.LayoutParams)_heroPresetPill.LayoutParameters!).TopMargin = Dp(8);
+        _heroPresetPill.Click += (_, _) => SelectTab(3);
+        heroRight.AddView(_heroPresetPill);
 
-        // Drive Mode + Route / Activity / Resume Card
-        var routeCard = CreateGlassCard(drivePanel, "DRIVE MODE & CONTENT");
+        hero.AddView(heroRight);
+        panel.AddView(hero);
 
+        // Drive Mode Chip Strip (48dp)
+        var modeCard = LauncherTheme.MakeCard(panel, null, null, null, 10);
+        modeCard.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
         var modeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var modeTrack = CreateSegmentedTrack();
-        var modeGroup = new List<(Button Btn, int Val)>();
-        void RefreshDriveModeUi()
+        var modeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        foreach (var (lbl, m) in new[]
         {
-            foreach (var (b, v) in modeGroup)
-                StyleSegmentChip(b, _driveMode == v, AccentRose);
-            bool explorerOrPlus = _driveMode == 0 || _driveMode == 3;
-            bool needsEnv = explorerOrPlus || _driveMode == 4;
-            if (_routeSelectCard != null) _routeSelectCard.Visibility = _driveMode == 2 ? ViewStates.Gone : ViewStates.Visible;
-            if (_explorerSubPanel != null) _explorerSubPanel.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
-            if (_activitySubPanel != null) _activitySubPanel.Visibility = _driveMode == 1 ? ViewStates.Visible : ViewStates.Gone;
-            if (_timetableSubPanel != null) _timetableSubPanel.Visibility = _driveMode == 4 ? ViewStates.Visible : ViewStates.Gone;
-            if (_resumeSubPanel != null) _resumeSubPanel.Visibility = _driveMode == 2 ? ViewStates.Visible : ViewStates.Gone;
-            if (_envCard != null) _envCard.Visibility = needsEnv ? ViewStates.Visible : ViewStates.Gone;
-            if (_timeCol != null) _timeCol.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
-            UpdateHeroBanner();
-        }
-        foreach (var (lbl, m) in new[] { ("Explorer", 0), ("Explore+ AI", 3), ("Activity", 1), ("Timetable", 4), ("Resume", 2) })
+            ("Explore", 0),
+            ("Activity", 1),
+            ("Explore+ AI", 3),
+            ("Timetable", 4),
+            ("Resume Save", 2)
+        })
         {
-            var chip = CreateSegmentChip(lbl, AccentRose);
-            modeGroup.Add((chip, m));
+            var chip = LauncherTheme.MakeChipButton(this, lbl, _driveMode == m, LauncherTheme.AccentCyan);
+            _driveModeButtons.Add((chip, m));
             chip.Click += (_, _) =>
             {
                 _driveMode = m;
                 RefreshDriveModeUi();
             };
-            modeTrack.AddView(chip);
+            modeRow.AddView(chip);
         }
-        modeScroll.AddView(modeTrack);
-        routeCard.AddView(modeScroll);
+        modeScroll.AddView(modeRow);
+        modeCard.AddView(modeScroll);
 
-        _routeSelectCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        AddLabel(_routeSelectCard, "Route", TextSecondary, 11.5f);
-        _routeSpinner = CreateFrostedSpinner();
-        _routeSpinner.ItemSelected += (_, _) => { RefreshRoutePaths(); UpdateHeroBanner(); };
-        _routeSelectCard.AddView(_routeSpinner);
-        _routeDescView = AddLabel(_routeSelectCard, string.Empty, TextMuted, 11f);
-        _routeDescView.Visibility = ViewStates.Gone;
-        routeCard.AddView(_routeSelectCard);
+        // Mode 0/3: Explore Landscape Two-Column Cards (Route & Path | Consist)
+        _explorerGridContainer = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        _explorerGridContainer.WeightSum = 2f;
 
-        _explorerSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var pathConsistRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        pathConsistRow.WeightSum = 2f;
-        var pathCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        pathCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
-        AddLabel(pathCol, "Explore Path (.pat)", TextSecondary, 11.5f);
-        _pathSpinner = CreateFrostedSpinner();
-        _pathSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
-        pathCol.AddView(_pathSpinner);
-        pathConsistRow.AddView(pathCol);
+        var routePathCard = LauncherTheme.MakeCard(this, null, "ROUTE & START PATH", LauncherTheme.AccentCyan, 12);
+        routePathCard.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6), BottomMargin = Dp(12) };
 
-        var conCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        conCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
-        AddLabel(conCol, "Consist (.con)", TextSecondary, 11.5f);
-        _consistSearchInput = new EditText(this)
+        var routePickerRow = LauncherTheme.MakeTouchSelectorRow(this, "SELECTED ROUTE", "Choose Route", out _driveRouteValue);
+        routePickerRow.Click += (_, _) => OpenRoutePickerDialog();
+        routePathCard.AddView(routePickerRow);
+
+        _driveRouteDescView = LauncherTheme.MakeLabel(this, routePathCard, string.Empty, LauncherTheme.TextMuted, 11.5f);
+        _driveRouteDescView.SetMaxLines(2);
+        _driveRouteDescView.Ellipsize = TextUtils.TruncateAt.End;
+        _driveRouteDescView.Visibility = ViewStates.Gone;
+
+        var pathPickerRow = LauncherTheme.MakeTouchSelectorRow(this, "START PATH (.pat)", "Choose Path", out _drivePathValue);
+        pathPickerRow.Click += (_, _) => OpenPathPickerDialog();
+        routePathCard.AddView(pathPickerRow);
+
+        LauncherTheme.MakeLabel(this, routePathCard, "Quick Paths", LauncherTheme.TextMuted, 11f, true);
+        var quickPathScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        _quickPathChipsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        quickPathScroll.AddView(_quickPathChipsRow);
+        routePathCard.AddView(quickPathScroll);
+
+        var consistCard = LauncherTheme.MakeCard(this, null, "ACTIVE CONSIST", LauncherTheme.AccentAmber, 12);
+        consistCard.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), BottomMargin = Dp(12) };
+
+        _driveConsistSearch = LauncherTheme.MakeSearchBox(this, "Filter consists (e.g. WAP7, Rajdhani, ICF)...");
+        _driveConsistSearch.TextChanged += (_, _) =>
         {
-            Hint = "Filter consists (e.g. BNSF, Dash9)...",
-            TextSize = 12f
+            if (_syncingConsistSearch) return;
+            _syncingConsistSearch = true;
+            if (_studioConsistSearch != null && _studioConsistSearch.Text != _driveConsistSearch.Text)
+                _studioConsistSearch.Text = _driveConsistSearch.Text;
+            _syncingConsistSearch = false;
+            ApplyConsistFilter(_driveConsistSearch.Text);
         };
-        _consistSearchInput.SetSingleLine(true);
-        _consistSearchInput.SetTextColor(Color.ParseColor(TextPrimary));
-        _consistSearchInput.SetHintTextColor(Color.ParseColor(TextMuted));
-        var searchBg = new GradientDrawable();
-        searchBg.SetColor(Color.ParseColor("#F8FAFC"));
-        searchBg.SetCornerRadius(Dp(10));
-        searchBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        _consistSearchInput.Background = searchBg;
-        _consistSearchInput.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
-        _consistSearchInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(4) };
-        _consistSearchInput.TextChanged += (_, _) => ApplyConsistFilter();
-        conCol.AddView(_consistSearchInput);
-        _consistSpinner = CreateFrostedSpinner();
-        _consistSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
-        conCol.AddView(_consistSpinner);
-        pathConsistRow.AddView(conCol);
-        _explorerSubPanel.AddView(pathConsistRow);
-        routeCard.AddView(_explorerSubPanel);
+        consistCard.AddView(_driveConsistSearch);
 
-        _activitySubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        AddLabel(_activitySubPanel, "Activity (.act) — AI Traffic & Schedule", TextSecondary, 11.5f);
-        _activitySpinner = CreateFrostedSpinner();
-        _activitySpinner.ItemSelected += (_, _) => UpdateActivityBriefing();
-        _activitySubPanel.AddView(_activitySpinner);
-        _activityBriefingView = AddLabel(_activitySubPanel, "Select an activity to view briefing.", TextMuted, 11.5f);
-        routeCard.AddView(_activitySubPanel);
+        var consistPickerRow = LauncherTheme.MakeTouchSelectorRow(this, "CONSIST (.con)", "Choose Consist", out _driveConsistValue);
+        consistPickerRow.Click += (_, _) => OpenConsistPickerDialog();
+        consistCard.AddView(consistPickerRow);
 
-        _timetableSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var ttTopRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        ttTopRow.WeightSum = 2f;
-        var ttSetCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        ttSetCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
-        AddLabel(ttSetCol, "Timetable Set (.timetable_or)", TextSecondary, 11.5f);
-        _timetableSetSpinner = CreateFrostedSpinner();
-        _timetableSetSpinner.ItemSelected += (_, _) => RefreshTimetables();
-        ttSetCol.AddView(_timetableSetSpinner);
-        ttTopRow.AddView(ttSetCol);
+        _driveConsistSpec = LauncherTheme.MakeLabel(this, consistCard, "Select a consist to inspect vehicle length & mass", LauncherTheme.AccentCyan, 12f, true);
 
-        var ttCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        ttCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
-        AddLabel(ttCol, "Timetable Sheet", TextSecondary, 11.5f);
-        _timetableSpinner = CreateFrostedSpinner();
-        _timetableSpinner.ItemSelected += (_, _) => RefreshTimetableTrains();
-        ttCol.AddView(_timetableSpinner);
-        ttTopRow.AddView(ttCol);
-        _timetableSubPanel.AddView(ttTopRow);
+        var quickConsistScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        _quickConsistChipsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        quickConsistScroll.AddView(_quickConsistChipsRow);
+        consistCard.AddView(quickConsistScroll);
 
-        var ttBotRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        ttBotRow.WeightSum = 2f;
-        var ttTrCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        ttTrCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
-        AddLabel(ttTrCol, "Player Train Service", TextSecondary, 11.5f);
-        _timetableTrainSpinner = CreateFrostedSpinner();
-        _timetableTrainSpinner.ItemSelected += (_, _) => UpdateTimetableBriefing();
-        ttTrCol.AddView(_timetableTrainSpinner);
-        ttBotRow.AddView(ttTrCol);
+        var openStudioBtn = LauncherTheme.MakeChipButton(this, "Open in Consist Studio ›", false, LauncherTheme.AccentAmber);
+        ((LinearLayout.LayoutParams)openStudioBtn.LayoutParameters!).TopMargin = Dp(8);
+        openStudioBtn.Click += (_, _) => SelectTab(1);
+        consistCard.AddView(openStudioBtn);
 
-        var ttDayCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        ttDayCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
-        AddLabel(ttDayCol, "Day of Week", TextSecondary, 11.5f);
-        _daySpinner = CreateFrostedSpinner();
-        _daySpinner.Adapter = new DarkSpinnerAdapter(this, DayLabels);
-        _daySpinner.SetSelection(Math.Clamp(_dayIdx, 0, DayLabels.Length - 1));
-        _daySpinner.ItemSelected += (_, e) => { _dayIdx = e.Position; UpdateHeroBanner(); };
-        ttDayCol.AddView(_daySpinner);
-        ttBotRow.AddView(ttDayCol);
-        _timetableSubPanel.AddView(ttBotRow);
+        _explorerGridContainer.AddView(routePathCard);
+        _explorerGridContainer.AddView(consistCard);
+        panel.AddView(_explorerGridContainer);
 
-        AddLabel(_timetableSubPanel, "Timetable Weather File (.weather-or)", TextSecondary, 11.5f);
-        _ttWeatherFileSpinner = CreateFrostedSpinner();
-        _timetableSubPanel.AddView(_ttWeatherFileSpinner);
-        _timetableBriefingView = AddLabel(_timetableSubPanel, "Select a timetable train to view schedule & consist.", TextMuted, 11.5f);
-        routeCard.AddView(_timetableSubPanel);
+        // Mode 1: Activity Selector & Briefing
+        _activitySection = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        _activitySection.WeightSum = 2f;
 
-        _resumeSubPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        AddLabel(_resumeSubPanel, "Saved Games (.save) — Press SAVE F2 in-game to create", TextSecondary, 11.5f);
-        _saveSpinner = CreateFrostedSpinner();
-        _saveSpinner.ItemSelected += (_, _) => UpdateHeroBanner();
-        _resumeSubPanel.AddView(_saveSpinner);
-        var saveBtnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var delSaveBtn = CreateCapsuleChip("Delete Selected Save", false, AccentRose, 0, 32);
+        var actListCard = LauncherTheme.MakeCard(this, null, "ACTIVITY (.act) — AI TRAFFIC & SCHEDULE", LauncherTheme.AccentAmber, 12);
+        actListCard.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6), BottomMargin = Dp(12) };
+
+        var actRouteRow = LauncherTheme.MakeTouchSelectorRow(this, "ROUTE", "Choose Route", out var actRouteValView);
+        actRouteRow.Click += (_, _) => OpenRoutePickerDialog();
+        actListCard.AddView(actRouteRow);
+        // Sync route value via hero/top status + dedicated sync hook inside RefreshDriveModeUi
+        actListCard.Tag = actRouteValView;
+
+        _activitySearchInput = LauncherTheme.MakeSearchBox(this, "Filter activities...");
+        _activitySearchInput.TextChanged += (_, _) => ApplyActivityFilter();
+        actListCard.AddView(_activitySearchInput);
+
+        var actPickRow = LauncherTheme.MakeTouchSelectorRow(this, "SELECTED ACTIVITY", "Choose Activity", out _activityValue);
+        actPickRow.Click += (_, _) => OpenActivityPickerDialog();
+        actListCard.AddView(actPickRow);
+
+        _activityQuickList = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        actListCard.AddView(_activityQuickList);
+
+        var actBriefCard = LauncherTheme.MakeCard(this, null, "MISSION BRIEFING", LauncherTheme.AccentCyan, 12);
+        actBriefCard.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), BottomMargin = Dp(12) };
+        _activityBriefingView = LauncherTheme.MakeLabel(this, actBriefCard, "Select an activity to view its schedule & briefing.", LauncherTheme.TextSecondary, 13f);
+
+        _activitySection.AddView(actListCard);
+        _activitySection.AddView(actBriefCard);
+        panel.AddView(_activitySection);
+
+        // Mode 4: Timetable
+        _timetableSection = LauncherTheme.MakeCard(panel, "TIMETABLE MODE (24H AI SCHEDULE)", LauncherTheme.AccentCyan, 12);
+        var ttRouteRow = LauncherTheme.MakeTouchSelectorRow(this, "ROUTE", "Choose Route", out var ttRouteValView);
+        ttRouteRow.Click += (_, _) => OpenRoutePickerDialog();
+        _timetableSection.AddView(ttRouteRow);
+        _timetableSection.Tag = ttRouteValView;
+
+        var ttGridTop = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 2f };
+        var ttSetRow = LauncherTheme.MakeTouchSelectorRow(this, "TIMETABLE SET", "None", out _ttSetValue);
+        ttSetRow.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6), BottomMargin = Dp(8) };
+        ttSetRow.Click += (_, _) => OpenTimetableSetPickerDialog();
+        ttGridTop.AddView(ttSetRow);
+
+        var ttSheetRow = LauncherTheme.MakeTouchSelectorRow(this, "TIMETABLE SHEET", "None", out _ttSheetValue);
+        ttSheetRow.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), BottomMargin = Dp(8) };
+        ttSheetRow.Click += (_, _) => OpenTimetableSheetPickerDialog();
+        ttGridTop.AddView(ttSheetRow);
+        _timetableSection.AddView(ttGridTop);
+
+        var ttGridBot = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 2f };
+        var ttTrainRow = LauncherTheme.MakeTouchSelectorRow(this, "PLAYER TRAIN SERVICE", "None", out _ttTrainValue);
+        ttTrainRow.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6), BottomMargin = Dp(8) };
+        ttTrainRow.Click += (_, _) => OpenTimetableTrainPickerDialog();
+        ttGridBot.AddView(ttTrainRow);
+
+        var ttWeatherRow = LauncherTheme.MakeTouchSelectorRow(this, "WEATHER FILE (.weather-or)", "Use Season & Weather", out _ttWeatherFileValue);
+        ttWeatherRow.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), BottomMargin = Dp(8) };
+        ttWeatherRow.Click += (_, _) => OpenTtWeatherFilePickerDialog();
+        ttGridBot.AddView(ttWeatherRow);
+        _timetableSection.AddView(ttGridBot);
+
+        LauncherTheme.MakeLabel(this, _timetableSection, "DAY OF WEEK", LauncherTheme.TextMuted, 11f, true);
+        var dayScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var dayRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        for (int i = 0; i < DayLabels.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, DayLabels[i], _dayIdx == cap, LauncherTheme.AccentCyan);
+            chip.Click += (_, _) => { _dayIdx = cap; RefreshEnvAndDayChips(); UpdateAllStatusDisplays(); };
+            _dayChips.Add(chip);
+            dayRow.AddView(chip);
+        }
+        dayScroll.AddView(dayRow);
+        _timetableSection.AddView(dayScroll);
+
+        _ttBriefingView = LauncherTheme.MakeLabel(this, _timetableSection, "Select a timetable train to view schedule & consist.", LauncherTheme.TextMuted, 12.5f);
+
+        // Mode 2: Resume Save
+        _resumeSection = LauncherTheme.MakeCard(panel, "SAVED SESSIONS (.save)", LauncherTheme.AccentGreen, 12);
+        var saveActRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        saveActRow.SetPadding(0, 0, 0, Dp(8));
+        var refSaveBtn = LauncherTheme.MakeChipButton(this, "↻ Refresh Saves", false, LauncherTheme.AccentCyan);
+        refSaveBtn.Click += (_, _) => { ScanSaves(); UpdateAllStatusDisplays(); };
+        saveActRow.AddView(refSaveBtn);
+        var delSaveBtn = LauncherTheme.MakeChipButton(this, "Delete Selected Save", false, LauncherTheme.AccentRed);
         delSaveBtn.Click += (_, _) => DeleteSelectedSave();
-        saveBtnRow.AddView(delSaveBtn);
-        var refSaveBtn = CreateCapsuleChip("Refresh Saves", false, AccentBlue, 0, 32);
-        refSaveBtn.Click += (_, _) => { ScanSaves(); UpdateHeroBanner(); };
-        saveBtnRow.AddView(refSaveBtn);
-        _resumeSubPanel.AddView(saveBtnRow);
-        routeCard.AddView(_resumeSubPanel);
+        saveActRow.AddView(delSaveBtn);
+        _resumeSection.AddView(saveActRow);
+        _savesListContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _resumeSection.AddView(_savesListContainer);
 
-        // Environment Card (Explorer mode)
-        _envCard = CreateGlassCard(drivePanel, "ENVIRONMENT");
-        var envRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        envRow.WeightSum = 3f;
+        // Environment Quick Chips Card (Start Time, Season, Weather)
+        _envCard = LauncherTheme.MakeCard(panel, "START TIME, SEASON & WEATHER", LauncherTheme.AccentGreen, 12);
+        _timeSection = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        LauncherTheme.MakeLabel(this, _timeSection, "Start Time", LauncherTheme.TextMuted, 11f, true);
+        var timeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var timeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        for (int i = 0; i < TimeLabels.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, TimeLabels[i], _timeIdx == cap, LauncherTheme.AccentAmber);
+            chip.Click += (_, _) => { _timeIdx = cap; RefreshEnvAndDayChips(); UpdateAllStatusDisplays(); };
+            _timeChips.Add(chip);
+            timeRow.AddView(chip);
+        }
+        timeScroll.AddView(timeRow);
+        _timeSection.AddView(timeScroll);
+        _envCard.AddView(_timeSection);
 
-        _timeCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        _timeCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
-        AddLabel(_timeCol, "Time of Day", TextSecondary, 11.5f);
-        _timeSpinner = CreateFrostedSpinner();
-        _timeSpinner.Adapter = new DarkSpinnerAdapter(this, TimeLabels);
-        _timeSpinner.SetSelection(Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1));
-        _timeSpinner.ItemSelected += (_, e) => { _timeIdx = e.Position; UpdateHeroBanner(); };
-        _timeCol.AddView(_timeSpinner);
-        envRow.AddView(_timeCol);
+        var seasonWeatherGrid = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 2f };
+        seasonWeatherGrid.SetPadding(0, Dp(6), 0, 0);
 
         var sCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6), RightMargin = Dp(6) };
-        AddLabel(sCol, "Season", TextSecondary, 11.5f);
-        _seasonSpinner = CreateFrostedSpinner();
-        _seasonSpinner.Adapter = new DarkSpinnerAdapter(this, SeasonLabels);
-        _seasonSpinner.SetSelection(Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1));
-        _seasonSpinner.ItemSelected += (_, e) => { _seasonIdx = e.Position; UpdateHeroBanner(); };
-        sCol.AddView(_seasonSpinner);
-        envRow.AddView(sCol);
+        sCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
+        LauncherTheme.MakeLabel(this, sCol, "Season", LauncherTheme.TextMuted, 11f, true);
+        var sScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var sRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        for (int i = 0; i < SeasonLabels.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, SeasonLabels[i], _seasonIdx == cap, LauncherTheme.AccentCyan);
+            chip.Click += (_, _) => { _seasonIdx = cap; RefreshEnvAndDayChips(); UpdateAllStatusDisplays(); };
+            _seasonChips.Add(chip);
+            sRow.AddView(chip);
+        }
+        sScroll.AddView(sRow);
+        sCol.AddView(sScroll);
 
         var wCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        wCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(6) };
-        AddLabel(wCol, "Weather", TextSecondary, 11.5f);
-        _weatherSpinner = CreateFrostedSpinner();
-        _weatherSpinner.Adapter = new DarkSpinnerAdapter(this, WeatherLabels);
-        _weatherSpinner.SetSelection(Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1));
-        _weatherSpinner.ItemSelected += (_, e) => { _weatherIdx = e.Position; UpdateHeroBanner(); };
-        wCol.AddView(_weatherSpinner);
-        envRow.AddView(wCol);
+        wCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = Dp(8) };
+        LauncherTheme.MakeLabel(this, wCol, "Weather", LauncherTheme.TextMuted, 11f, true);
+        var wScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var wRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        for (int i = 0; i < WeatherLabels.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, WeatherLabels[i], _weatherIdx == cap, LauncherTheme.AccentGreen);
+            chip.Click += (_, _) => { _weatherIdx = cap; RefreshEnvAndDayChips(); UpdateAllStatusDisplays(); };
+            _weatherChips.Add(chip);
+            wRow.AddView(chip);
+        }
+        wScroll.AddView(wRow);
+        wCol.AddView(wScroll);
 
-        _envCard.AddView(envRow);
-        AddScrollableTab(panelStack, drivePanel);
+        seasonWeatherGrid.AddView(sCol);
+        seasonWeatherGrid.AddView(wCol);
+        _envCard.AddView(seasonWeatherGrid);
+
+        scroll.AddView(panel);
+        _tabPanels.Add(scroll);
         RefreshDriveModeUi();
+        RefreshEnvAndDayChips();
+        return scroll;
+    }
 
-        // ---------------- TAB 1: GRAPHICS & HUD ----------------
-        var gfxPanel = CreateTabPanel();
+    // -----------------------------------------------------------------------
+    // TAB 1: CONSIST STUDIO (3D Preview + Virtualized Consist List + Builder)
+    // -----------------------------------------------------------------------
 
-        // Profile Card with Highlighted Segmented Bar
-        var renderCard = CreateGlassCard(gfxPanel, "GRAPHICS PROFILE & PERFORMANCE");
-        _profileBadge = AddLabel(renderCard, $"Profile: {_graphicsProfile}  (adjust any control below for Custom)", AccentRoseBright, 14f);
-
-        var profileGroup = new List<(Button Btn, string Key)>();
-        var profileTrack = CreateSegmentedTrack();
-        void RefreshProfileChips()
+    private View BuildConsistStudioTab()
+    {
+        var splitRoot = new LinearLayout(this)
         {
-            foreach (var (b, k) in profileGroup)
-                StyleSegmentChip(b, string.Equals(_graphicsProfile, k, StringComparison.OrdinalIgnoreCase), AccentRose);
-        }
-        var btnUltra = CreateSegmentChip("Ultra", AccentRose);
-        var btnHigh = CreateSegmentChip("High", AccentRose);
-        var btnMed = CreateSegmentChip("Medium (Rec)", AccentRose);
-        var btnLow = CreateSegmentChip("Low-End", AccentRose);
-        profileGroup.Add((btnUltra, "Ultra"));
-        profileGroup.Add((btnHigh, "High"));
-        profileGroup.Add((btnMed, "Medium"));
-        profileGroup.Add((btnLow, "Low-End"));
-        profileTrack.AddView(btnUltra);
-        profileTrack.AddView(btnHigh);
-        profileTrack.AddView(btnMed);
-        profileTrack.AddView(btnLow);
-        renderCard.AddView(profileTrack);
-        RefreshProfileChips();
-
-        // Render Resolution Scale segmented bar
-        var resLbl = AddLabel(renderCard, $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%", TextPrimary, 12.5f);
-        var resTrack = CreateSegmentedTrack();
-        var resGroup = new List<(Button Btn, float Val)>();
-        void RefreshResChips()
-        {
-            foreach (var (b, v) in resGroup)
-                StyleSegmentChip(b, Math.Abs(_renderScale - v) < 0.03f, AccentBlue);
-        }
-        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("75% Rec", 0.75f), ("85%", 0.85f), ("100%", 1.00f) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentBlue);
-            resGroup.Add((chip, rs));
-            chip.Click += (_, _) =>
-            {
-                _renderScale = rs;
-                resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
-                RefreshResChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            resTrack.AddView(chip);
-        }
-        renderCard.AddView(resTrack);
-        RefreshResChips();
-
-        // Upscaler (AMD FSR 1.0) segmented bar
-        string UpscaleLabel(int m) => m == 2 ? "FSR 1.0 Full (EASU + RCAS)" : (m == 1 ? "FSR 1.0 RCAS (Fast Sharp)" : "Hardware Bilinear");
-        var fsrLbl = AddLabel(renderCard, $"Upscaler: {UpscaleLabel(_upscaleMode)}", TextPrimary, 12.5f);
-        var fsrTrack = CreateSegmentedTrack();
-        var fsrGroup = new List<(Button Btn, int Val)>();
-        void RefreshFsrChips()
-        {
-            foreach (var (b, v) in fsrGroup)
-                StyleSegmentChip(b, _upscaleMode == v, AccentRose);
-        }
-        foreach (var (lbl, m) in new[] { ("HW Fast", 0), ("FSR RCAS", 1), ("FSR 1.0 Full", 2) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentRose);
-            fsrGroup.Add((chip, m));
-            chip.Click += (_, _) =>
-            {
-                _upscaleMode = m;
-                fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
-                RefreshFsrChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            fsrTrack.AddView(chip);
-        }
-        renderCard.AddView(fsrTrack);
-        RefreshFsrChips();
-
-        var fsrSharpLbl = AddLabel(renderCard, $"FSR Sharpness: {(int)Math.Round(_fsrSharpness * 100)}%", TextPrimary, 12.5f);
-        var fsrSharpSeek = CreateStyledSeekBar(100, (int)Math.Round(_fsrSharpness * 100));
-        fsrSharpSeek.ProgressChanged += (_, e) =>
-        {
-            _fsrSharpness = e.Progress / 100f;
-            fsrSharpLbl.Text = $"FSR Sharpness: {e.Progress}%";
+            Orientation = Orientation.Horizontal,
+            WeightSum = 2f,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
-        renderCard.AddView(fsrSharpSeek);
 
-        // Texture Filtering segmented bar
-        var anisoLbl = AddLabel(renderCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}", TextPrimary, 12.5f);
-        var anisoTrack = CreateSegmentedTrack();
-        var anisoGroup = new List<(Button Btn, int Val)>();
-        void RefreshAnisoChips()
-        {
-            foreach (var (b, v) in anisoGroup)
-                StyleSegmentChip(b, _maxAnisotropy == v, AccentBlue);
-        }
-        foreach (var (lbl, aniso, mb) in new[] { ("Fast 1x", 1, 0.3f), ("Balanced 2x", 2, 0.0f), ("Sharp 4x", 4, 0.0f) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentBlue);
-            anisoGroup.Add((chip, aniso));
-            chip.Click += (_, _) =>
-            {
-                _maxAnisotropy = aniso;
-                _mipBias = mb;
-                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}";
-                RefreshAnisoChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            anisoTrack.AddView(chip);
-        }
-        renderCard.AddView(anisoTrack);
-        RefreshAnisoChips();
+        // Left Half: 3D Preview + Quick Consists Browser
+        var leftCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f) { RightMargin = Dp(8) };
 
-        // Texture Compression & Max Size
-        string TexModeLabel(int m) => m == 1 ? "16-bit Opaque (2x Less RAM)" : "Full 32-bit RGBA (Sharp)";
-        var texModeLbl = AddLabel(renderCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px", TextPrimary, 12.5f);
-        var texModeTrack = CreateSegmentedTrack();
-        var texModeGroup = new List<(Button Btn, int Val)>();
-        void RefreshTexModeChips()
-        {
-            foreach (var (b, v) in texModeGroup)
-                StyleSegmentChip(b, _textureMode == v, AccentRose);
-        }
-        foreach (var (lbl, mVal) in new[] { ("Full 32-bit (Rec)", 0), ("16-bit Opaque", 1) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentRose);
-            texModeGroup.Add((chip, mVal));
-            chip.Click += (_, _) =>
-            {
-                _textureMode = mVal;
-                texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-                RefreshTexModeChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            texModeTrack.AddView(chip);
-        }
-        renderCard.AddView(texModeTrack);
-        RefreshTexModeChips();
+        var previewCard = LauncherTheme.MakeCard(leftCol, "3D CONSIST PREVIEW", LauncherTheme.AccentCyan, 10);
+        previewCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1.05f) { BottomMargin = Dp(10) };
 
-        var texSzTrack = CreateSegmentedTrack();
-        var texSzGroup = new List<(Button Btn, int Val)>();
-        void RefreshTexSzChips()
+        var previewSurface = new FrameLayout(this)
         {
-            foreach (var (b, v) in texSzGroup)
-                StyleSegmentChip(b, _maxTextureSize == v, AccentBlue);
-        }
-        foreach (var sz in new[] { 512, 1024, 2048 })
-        {
-            var chip = CreateSegmentChip($"Max {sz}px", AccentBlue);
-            texSzGroup.Add((chip, sz));
-            chip.Click += (_, _) =>
-            {
-                _maxTextureSize = sz;
-                texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-                RefreshTexSzChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            texSzTrack.AddView(chip);
-        }
-        renderCard.AddView(texSzTrack);
-        RefreshTexSzChips();
-
-        // LRU Budget & Forest Density
-        var budgetLbl = AddLabel(renderCard, $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%", TextPrimary, 12.5f);
-        var budgetTrack = CreateSegmentedTrack();
-        var budgetGroup = new List<(Button Btn, int Val)>();
-        void RefreshBudgetChips()
-        {
-            foreach (var (b, v) in budgetGroup)
-                StyleSegmentChip(b, _textureBudgetMb == v, AccentBlue);
-        }
-        foreach (var mb in new[] { 256, 384, 500, 1024 })
-        {
-            var chip = CreateSegmentChip($"{mb} MB", AccentBlue);
-            budgetGroup.Add((chip, mb));
-            chip.Click += (_, _) =>
-            {
-                _textureBudgetMb = mb;
-                budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshBudgetChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            budgetTrack.AddView(chip);
-        }
-        renderCard.AddView(budgetTrack);
-        RefreshBudgetChips();
-
-        var forestTrack = CreateSegmentedTrack();
-        var forestGroup = new List<(Button Btn, float Val)>();
-        void RefreshForestChips()
-        {
-            foreach (var (b, v) in forestGroup)
-                StyleSegmentChip(b, Math.Abs(_forestDensity - v) < 0.05f, AccentGreen);
-        }
-        foreach (var (lbl, fd) in new[] { ("Trees 45%", 0.45f), ("Trees 75%", 0.75f), ("Trees 100%", 1.0f) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentGreen);
-            forestGroup.Add((chip, fd));
-            chip.Click += (_, _) =>
-            {
-                _forestDensity = fd;
-                budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshForestChips();
-                MarkCustomProfile(RefreshProfileChips);
-            };
-            forestTrack.AddView(chip);
-        }
-        renderCard.AddView(forestTrack);
-        RefreshForestChips();
-
-        // Viewing Distance & Density & LOD Sliders
-        var distLbl = AddLabel(renderCard, $"Viewing Distance: {_viewingDistance} m", TextPrimary, 12.5f);
-        var distSeek = CreateStyledSeekBar(4800, _viewingDistance - 200);
-        var distGroup = new List<(Button Btn, int Val)>();
-        void RefreshDistChips()
-        {
-            foreach (var (b, v) in distGroup)
-                StyleSegmentChip(b, Math.Abs(_viewingDistance - v) < 40, AccentBlue);
-        }
-        distSeek.ProgressChanged += (_, e) =>
-        {
-            _viewingDistance = 200 + e.Progress;
-            distLbl.Text = $"Viewing Distance: {_viewingDistance} m";
-            RefreshDistChips();
-            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
-        renderCard.AddView(distSeek);
-
-        var distTrack = CreateSegmentedTrack();
-        foreach (var dist in new[] { 200, 500, 1500, 3000, 5000 })
+        _builderPreview = new ConsistPreviewView(this)
         {
-            var chip = CreateSegmentChip($"{dist}m", AccentBlue);
-            distGroup.Add((chip, dist));
-            chip.Click += (_, _) =>
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _builderPreview.SetBackgroundColor(Color.ParseColor("#0F1B2B"));
+        _builderPreview.CarTapped += id => SelectBuilderCar(id);
+        _builderPreview.CarFlipRequested += FlipBuilderCar;
+        previewSurface.AddView(_builderPreview);
+
+        var overlay = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+                GravityFlags.Top | GravityFlags.Right)
+            { TopMargin = Dp(8), RightMargin = Dp(8) }
+        };
+        var oppBtn = LauncherTheme.MakeChipButton(this, "180°", false, LauncherTheme.AccentCyan);
+        oppBtn.Click += (_, _) => _builderPreview?.Opposite();
+        overlay.AddView(oppBtn);
+        var rstBtn = LauncherTheme.MakeChipButton(this, "Reset", false, LauncherTheme.AccentCyan);
+        rstBtn.Click += (_, _) => _builderPreview?.Reset();
+        overlay.AddView(rstBtn);
+        var flpBtn = LauncherTheme.MakeChipButton(this, "Flip Car", false, LauncherTheme.AccentAmber);
+        ((LinearLayout.LayoutParams)flpBtn.LayoutParameters!).RightMargin = 0;
+        flpBtn.Click += (_, _) => _builderPreview?.Flip();
+        overlay.AddView(flpBtn);
+        previewSurface.AddView(overlay);
+        previewCard.AddView(previewSurface);
+
+        var libCard = LauncherTheme.MakeCard(leftCol, "CONSISTS LIBRARY (.con)", LauncherTheme.AccentAmber, 0);
+        libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
+
+        _studioConsistSearch = LauncherTheme.MakeSearchBox(this, "Search Indian Railways consists (WAP7, WDP4, LHB, BOXN)...");
+        _studioConsistSearch.TextChanged += (_, _) =>
+        {
+            if (_syncingConsistSearch) return;
+            _syncingConsistSearch = true;
+            if (_driveConsistSearch != null && _driveConsistSearch.Text != _studioConsistSearch.Text)
+                _driveConsistSearch.Text = _studioConsistSearch.Text;
+            _syncingConsistSearch = false;
+            ApplyConsistFilter(_studioConsistSearch.Text);
+        };
+        libCard.AddView(_studioConsistSearch);
+
+        _studioConsistListView = new global::Android.Widget.ListView(this)
+        {
+            DividerHeight = Dp(6),
+            Divider = new ColorDrawable(Color.Transparent),
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
+        };
+        _studioConsistAdapter = new StudioConsistAdapter(this);
+        _studioConsistListView.Adapter = _studioConsistAdapter;
+        _studioConsistListView.ItemClick += (_, e) =>
+        {
+            if (e.Position >= 0 && e.Position < _filteredConsists.Count)
             {
-                _viewingDistance = dist;
-                distSeek.Progress = dist - 200;
-            };
-            distTrack.AddView(chip);
+                SelectConsistIndex(e.Position);
+                LoadSelectedConsistIntoBuilder();
+            }
+        };
+        libCard.AddView(_studioConsistListView);
+
+        // Right Half: Scrollable Consist Editor & Stock Picker
+        var rightScroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f) { LeftMargin = Dp(6) }
+        };
+        var rightCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+
+        var creatorCard = LauncherTheme.MakeCard(rightCol, "CUSTOM CONSIST CREATOR", LauncherTheme.AccentGreen, 10);
+        _builderNameInput = LauncherTheme.MakeSearchBox(this, "Consist Name (e.g. 12951 Mumbai Rajdhani)");
+        _builderNameInput.Text = "Custom Consist";
+        creatorCard.AddView(_builderNameInput);
+
+        var bldBtnScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var bldBtnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bldSaveBtn = LauncherTheme.MakeChipButton(this, "Save .con & Use", true, LauncherTheme.AccentGreen);
+        LauncherTheme.StyleChipButton(this, bldSaveBtn, true, LauncherTheme.AccentGreen, filledActive: true);
+        bldSaveBtn.Click += (_, _) => SaveCustomConsist();
+        bldBtnRow.AddView(bldSaveBtn);
+
+        var bldLoadBtn = LauncherTheme.MakeChipButton(this, "Load Active .con", false, LauncherTheme.AccentCyan);
+        bldLoadBtn.Click += (_, _) => LoadSelectedConsistIntoBuilder();
+        bldBtnRow.AddView(bldLoadBtn);
+
+        var bldClearBtn = LauncherTheme.MakeChipButton(this, "Clear", false, LauncherTheme.AccentRed);
+        bldClearBtn.Click += (_, _) => { _builderCars.Clear(); RefreshBuilderListUi(); };
+        bldBtnRow.AddView(bldClearBtn);
+        bldBtnScroll.AddView(bldBtnRow);
+        creatorCard.AddView(bldBtnScroll);
+
+        _builderSummaryView = LauncherTheme.MakeLabel(this, creatorCard, "0 Locos • 0 Wagons — add rolling stock below.", LauncherTheme.AccentCyan, 12.5f, true);
+
+        var stockCard = LauncherTheme.MakeCard(rightCol, "ADD ROLLING STOCK (.eng / .wag)", LauncherTheme.AccentCyan, 10);
+        var typeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var typeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var typeButtons = new List<(Button Btn, int Val)>();
+        void RefreshTypeChips()
+        {
+            foreach (var (b, v) in typeButtons)
+                LauncherTheme.StyleChipButton(this, b, _builderTypeFilter == v, LauncherTheme.AccentCyan);
         }
-        renderCard.AddView(distTrack);
-        RefreshDistChips();
-
-        var densityLbl = AddLabel(renderCard, $"World Object Density: {_worldObjectDensity}%", TextPrimary, 12.5f);
-        var densitySeek = CreateStyledSeekBar(100, _worldObjectDensity);
-        densitySeek.ProgressChanged += (_, e) =>
+        foreach (var (lbl, tv) in new[] { ("All Stock", 0), ("Locomotives (.eng)", 1), ("Wagons (.wag)", 2) })
         {
-            _worldObjectDensity = e.Progress;
-            densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
-            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
-        };
-        renderCard.AddView(densitySeek);
-
-        var lodLbl = AddLabel(renderCard, $"Distant Object Detail (LOD Bias): {_lodBias}%", TextPrimary, 12.5f);
-        var lodSeek = CreateStyledSeekBar(180, Math.Clamp(_lodBias + 80, 0, 180));
-        lodSeek.ProgressChanged += (_, e) =>
-        {
-            _lodBias = e.Progress - 80;
-            lodLbl.Text = $"Distant Object Detail (LOD Bias): {_lodBias}%";
-            if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips);
-        };
-        renderCard.AddView(lodSeek);
-
-        var fovLbl = AddLabel(renderCard, $"Field of View (FOV): {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%", TextPrimary, 12.5f);
-        var fovSeek = CreateStyledSeekBar(40, Math.Clamp(_viewingFov - 35, 0, 40));
-        fovSeek.ProgressChanged += (_, e) =>
-        {
-            _viewingFov = 35 + e.Progress;
-            fovLbl.Text = $"Field of View (FOV): {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
-        };
-        renderCard.AddView(fovSeek);
-
-        var ambSeek = CreateStyledSeekBar(40, Math.Clamp(_dayAmbientLight, 0, 40));
-        ambSeek.ProgressChanged += (_, e) =>
-        {
-            _dayAmbientLight = e.Progress;
-            fovLbl.Text = $"Field of View (FOV): {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
-        };
-        renderCard.AddView(ambSeek);
-
-        var shResLbl = AddLabel(renderCard, $"Shadow Map Resolution: {_shadowResolution}px", TextPrimary, 12.5f);
-        var shResTrack = CreateSegmentedTrack();
-        var shResGroup = new List<(Button Btn, int Val)>();
-        void RefreshShadowResChips()
-        {
-            foreach (var (b, v) in shResGroup)
-                StyleSegmentChip(b, _shadowResolution == v, AccentBlue);
+            var chip = LauncherTheme.MakeChipButton(this, lbl, _builderTypeFilter == tv, LauncherTheme.AccentCyan);
+            typeButtons.Add((chip, tv));
+            chip.Click += (_, _) => { _builderTypeFilter = tv; RefreshTypeChips(); ApplyStockFilter(); };
+            typeRow.AddView(chip);
         }
-        foreach (var sr in new[] { 512, 1024, 2048 })
+        typeScroll.AddView(typeRow);
+        ((LinearLayout.LayoutParams)typeScroll.LayoutParameters!).BottomMargin = Dp(8);
+        stockCard.AddView(typeScroll);
+
+        _builderStockSearch = LauncherTheme.MakeSearchBox(this, "Search stock (e.g. WAP7, WDG4, ICF, LHB)...");
+        _builderStockSearch.TextChanged += (_, _) => ApplyStockFilter();
+        stockCard.AddView(_builderStockSearch);
+
+        var stockPickRow = LauncherTheme.MakeTouchSelectorRow(this, "SELECTED ROLLING STOCK", "None", out _builderStockValue);
+        stockPickRow.Click += (_, _) => OpenStockPickerDialog();
+        stockCard.AddView(stockPickRow);
+
+        var addScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var addRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var addFwdBtn = LauncherTheme.MakeChipButton(this, "+ Add Forward", true, LauncherTheme.AccentCyan);
+        addFwdBtn.Click += (_, _) => AddSelectedStockToBuilder(false, 1);
+        addRow.AddView(addFwdBtn);
+
+        var addRevBtn = LauncherTheme.MakeChipButton(this, "+ Add Flipped ⇄", false, LauncherTheme.AccentAmber);
+        addRevBtn.Click += (_, _) => AddSelectedStockToBuilder(true, 1);
+        addRow.AddView(addRevBtn);
+
+        var add5Btn = LauncherTheme.MakeChipButton(this, "+ Add ×5", false, LauncherTheme.AccentGreen);
+        add5Btn.Click += (_, _) => AddSelectedStockToBuilder(false, 5);
+        addRow.AddView(add5Btn);
+        addScroll.AddView(addRow);
+        stockCard.AddView(addScroll);
+
+        var seqCard = LauncherTheme.MakeCard(rightCol, "CONSIST SEQUENCE (FRONT TO REAR)", LauncherTheme.AccentAmber, 12);
+        _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        seqCard.AddView(_builderItemsContainer);
+
+        rightScroll.AddView(rightCol);
+        splitRoot.AddView(leftCol);
+        splitRoot.AddView(rightScroll);
+
+        _tabPanels.Add(splitRoot);
+        RefreshBuilderListUi();
+        return splitRoot;
+    }
+
+    // -----------------------------------------------------------------------
+    // TAB 2: ROUTES (Search + Electrified Filters + Route Cards + Folders)
+    // -----------------------------------------------------------------------
+
+    private View BuildRoutesTab()
+    {
+        var root = new LinearLayout(this)
         {
-            var chip = CreateSegmentChip($"{sr}px", AccentBlue);
-            shResGroup.Add((chip, sr));
-            chip.Click += (_, _) =>
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+
+        var headerCard = LauncherTheme.MakeCard(root, null, null, null, 10);
+        headerCard.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+
+        var topRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        topRow.SetGravity(GravityFlags.CenterVertical);
+
+        _routeSearchInput = LauncherTheme.MakeSearchBox(this, "Search routes (e.g. Mumbai, Delhi, Howrah, Konkan)...");
+        _routeSearchInput.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(10) };
+        _routeSearchInput.TextChanged += (_, _) => ApplyRouteFilter();
+        topRow.AddView(_routeSearchInput);
+
+        _routesModeCatalogBtn = LauncherTheme.MakeChipButton(this, "Route Catalog", true, LauncherTheme.AccentCyan);
+        _routesModeCatalogBtn.Click += (_, _) => ToggleRoutesSubView(showStorage: false);
+        topRow.AddView(_routesModeCatalogBtn);
+
+        _routesModeStorageBtn = LauncherTheme.MakeChipButton(this, "Folders & Tools", false, LauncherTheme.AccentAmber);
+        ((LinearLayout.LayoutParams)_routesModeStorageBtn.LayoutParameters!).RightMargin = 0;
+        _routesModeStorageBtn.Click += (_, _) => ToggleRoutesSubView(showStorage: true);
+        topRow.AddView(_routesModeStorageBtn);
+        headerCard.AddView(topRow);
+
+        var filterScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        filterScroll.SetPadding(0, Dp(8), 0, 0);
+        var filterRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        foreach (var (lbl, val) in new[] { ("All Routes", 0), ("Electrified", 1), ("Diesel / Non-AC", 2) })
+        {
+            var btn = LauncherTheme.MakeChipButton(this, lbl, _routeElectrifiedFilter == val, LauncherTheme.AccentCyan);
+            int cap = val;
+            btn.Click += (_, _) =>
             {
-                _shadowResolution = sr;
-                shResLbl.Text = $"Shadow Map Resolution: {_shadowResolution}px";
-                RefreshShadowResChips();
+                _routeElectrifiedFilter = cap;
+                RefreshRouteFilterButtons();
+                ApplyRouteFilter();
+                ToggleRoutesSubView(showStorage: false);
             };
-            shResTrack.AddView(chip);
+            _routeFilterButtons.Add(btn);
+            filterRow.AddView(btn);
         }
-        renderCard.AddView(shResTrack);
-        RefreshShadowResChips();
+        filterScroll.AddView(filterRow);
+        headerCard.AddView(filterScroll);
 
-        AddHairlineDivider(renderCard);
-        var swShadows = AddSwitch(renderCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swShadowAll = AddSwitch(renderCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swDistantMtn = AddSwitch(renderCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swParticles = AddSwitch(renderCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swWire = AddSwitch(renderCard, "Overhead Wire (Catenary)", _wireEnabled, v => _wireEnabled = v);
-        AddSwitch(renderCard, "Double Overhead Wire", _doubleWire, v => _doubleWire = v);
-        AddSwitch(renderCard, "MSTS Environments (Legacy Sky/Water)", _useMstsEnv, v => _useMstsEnv = v);
-        AddSwitch(renderCard, "Signal Light Glow", _signalLightGlow, v => _signalLightGlow = v);
-        AddSwitch(renderCard, "LOD Viewing Extension (match far clip)", _lodViewingExtension, v => _lodViewingExtension = v);
-        var swInstancing = AddSwitch(renderCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swPerfTuner = AddSwitch(renderCard, "Dynamic LOD Tuner (auto-target 30+ FPS)", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        var swCullTrain = AddSwitch(renderCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshProfileChips); });
-        AddSwitch(renderCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
-        AddSwitch(renderCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
-
-        void ApplyProfile(string name, float rs, int upscale, int aniso, float mb, int dist, int density, int lod, int texMode, int maxTex, int budgetMb, float forestDens, bool shadows, bool shadowAll, bool distMtn, bool particles, bool instancing, bool tuner, bool cullTrain,
-            int shadowCount, int shadowDist, int shadowRes, int particleLim, bool aggroTrainCull, int trainCullDist, bool disableWater, bool simplifyShader, int maxTrackLods, bool tightTrackCull)
+        // Catalog container
+        _routesCatalogContainer = new LinearLayout(this)
         {
-            _applyingProfile = true;
-            _graphicsProfile = name;
-            _renderScale = rs;
-            _upscaleMode = upscale;
-            _maxAnisotropy = aniso;
-            _mipBias = mb;
-            _viewingDistance = dist;
-            _worldObjectDensity = density;
-            _lodBias = lod;
-            _textureMode = texMode;
-            _maxTextureSize = maxTex;
-            _textureBudgetMb = budgetMb;
-            _forestDensity = forestDens;
-            _shadowsEnabled = shadows;
-            _shadowAllShapes = shadowAll;
-            _distantMountains = distMtn;
-            _particlesEnabled = particles;
-            _modelInstancing = instancing;
-            _performanceTuner = tuner;
-            _cullTrainDetails = cullTrain;
-            _shadowMapCount = shadowCount;
-            _shadowMapDistance = shadowDist;
-            _shadowResolution = shadowRes;
-            _particleLimit = particleLim;
-            // Preserve detail-only optimizations without hiding whole cars.
-            _aggressiveTrainCulling = false;
-            _trainCullDistance = trainCullDist;
-            _disableWaterReflections = disableWater;
-            _simplifyShaderVariants = simplifyShader;
-            _maxTrackLODs = 0;
-            _tightTrackCulling = false;
-
-            resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
-            fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
-            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")} • Mip Bias +{_mipBias:F1}";
-            texModeLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px";
-            budgetLbl.Text = $"VRAM Cap: {_textureBudgetMb} MB • Forest Density: {(int)Math.Round(_forestDensity * 100)}%";
-            distSeek.Progress = Math.Clamp(dist - 200, 0, 4800);
-            densitySeek.Progress = Math.Clamp(density, 0, 100);
-            lodSeek.Progress = Math.Clamp(lod + 80, 0, 180);
-            swShadows.Checked = shadows;
-            swShadowAll.Checked = shadowAll;
-            swDistantMtn.Checked = distMtn;
-            swParticles.Checked = particles;
-            swInstancing.Checked = instancing;
-            swPerfTuner.Checked = tuner;
-            swCullTrain.Checked = cullTrain;
-            if (_profileBadge != null)
-                _profileBadge.Text = $"Profile: {_graphicsProfile}  (adjust any control below for Custom)";
-            RefreshProfileChips();
-            RefreshResChips();
-            RefreshFsrChips();
-            RefreshAnisoChips();
-            RefreshTexModeChips();
-            RefreshTexSzChips();
-            RefreshBudgetChips();
-            RefreshForestChips();
-            RefreshDistChips();
-            _applyingProfile = false;
-        }
-
-        btnUltra.Click += (_, _) => ApplyProfile("Ultra", 1.00f, 0, 16, 0.0f, 5000, 100, 0, 0, 4096, 1024, 1.0f, true, true, true, true, true, false, false, 4, 4000, 2048, 200, false, 150, false, false, 0, false);
-        btnHigh.Click += (_, _) => ApplyProfile("High", 0.90f, 1, 8, 0.2f, 3500, 100, -10, 0, 2048, 1024, 0.9f, true, false, true, true, true, false, false, 2, 2000, 1024, 100, false, 100, false, false, 3, false);
-        btnMed.Click += (_, _) => ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 1, 1500, 1024, 60, false, 75, false, false, 2, false);
-        btnLow.Click += (_, _) => ApplyProfile("Low-End", 0.50f, 2, 1, 0.5f, 500, 50, -60, 1, 1024, 256, 0.45f, false, false, false, false, true, false, true, 0, 500, 512, 30, false, 50, true, true, 1, false);
-
-        // GUI & HUD Card
-        var guiCard = CreateGlassCard(gfxPanel, "IN-GAME GUI & CAB OVERLAY");
-        var guiLbl = AddLabel(guiCard, $"OR HUD / Confirmation Bar Scale: {_guiScale:F1}x", TextPrimary, 12.5f);
-        var guiSeek = CreateStyledSeekBar(17, (int)Math.Round((_guiScale - 0.8f) * 10f));
-        guiSeek.ProgressChanged += (_, e) =>
-        {
-            _guiScale = 0.8f + e.Progress * 0.1f;
-            guiLbl.Text = $"OR HUD / Confirmation Bar Scale: {_guiScale:F1}x";
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
-        guiCard.AddView(guiSeek);
-
-        var guiTrack = CreateSegmentedTrack();
-        foreach (var scale in new[] { 1.0f, 1.3f, 1.6f, 2.0f, 2.4f })
+        _routesListView = new global::Android.Widget.ListView(this)
         {
-            var chip = CreateSegmentChip($"{scale:F1}x", AccentBlue);
-            chip.Click += (_, _) =>
+            DividerHeight = Dp(8),
+            Divider = new ColorDrawable(Color.Transparent),
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        _routeCardsAdapter = new RouteCardsAdapter(this);
+        _routesListView.Adapter = _routeCardsAdapter;
+        _routesListView.ItemClick += (_, e) =>
+        {
+            if (e.Position >= 0 && e.Position < _filteredRoutes.Count)
             {
-                _guiScale = scale;
-                guiSeek.Progress = (int)Math.Round((scale - 0.8f) * 10f);
-            };
-            guiTrack.AddView(chip);
-        }
-        guiCard.AddView(guiTrack);
-
-        var ovScaleLbl = AddLabel(guiCard, $"Touch Cab Overlay Size: {(int)Math.Round(_overlayScale * 100)}%", TextPrimary, 12.5f);
-        var ovScaleSeek = CreateStyledSeekBar(65, (int)Math.Round((_overlayScale - 0.75f) * 100f));
-        ovScaleSeek.ProgressChanged += (_, e) =>
-        {
-            _overlayScale = 0.75f + e.Progress / 100f;
-            ovScaleLbl.Text = $"Touch Cab Overlay Size: {(int)Math.Round(_overlayScale * 100)}%";
+                int origIdx = _routes.IndexOf(_filteredRoutes[e.Position]);
+                if (origIdx >= 0) SelectRouteIndex(origIdx);
+            }
         };
-        guiCard.AddView(ovScaleSeek);
+        _routesCatalogContainer.AddView(_routesListView);
+        root.AddView(_routesCatalogContainer);
 
-        var ovOpLbl = AddLabel(guiCard, $"Touch Cab Overlay Opacity: {_overlayOpacity}%", TextPrimary, 12.5f);
-        var ovOpSeek = CreateStyledSeekBar(60, _overlayOpacity - 40);
-        ovOpSeek.ProgressChanged += (_, e) =>
+        // Storage & Folders container
+        _routesStorageContainer = new ScrollView(this)
         {
-            _overlayOpacity = 40 + e.Progress;
-            ovOpLbl.Text = $"Touch Cab Overlay Opacity: {_overlayOpacity}%";
+            Visibility = ViewStates.Gone,
+            FillViewport = true,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
-        guiCard.AddView(ovOpSeek);
-
-        AddHairlineDivider(guiCard);
-        AddSwitch(guiCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
-        AddSwitch(guiCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
-        AddScrollableTab(panelStack, gfxPanel);
-
-        // ---------------- TAB 2: SIMULATION & AUDIO ----------------
-        var simPanel = CreateTabPanel();
-        var audioCard = CreateGlassCard(simPanel, "AUDIO");
-        var volLbl = AddLabel(audioCard, $"Master Sound Volume: {_soundVolume}%", TextPrimary, 12.5f);
-        var volSeek = CreateStyledSeekBar(100, _soundVolume);
-        volSeek.ProgressChanged += (_, e) =>
-        {
-            _soundVolume = e.Progress;
-            volLbl.Text = $"Master Sound Volume: {_soundVolume}%";
-        };
-        audioCard.AddView(volSeek);
-
-        var sndDetLbl = AddLabel(audioCard, $"Sound Detail Level: {_soundDetailLevel}  •  Cab Sound Pass-Thru: {_extSoundPassThru}%", TextPrimary, 12.5f);
-        var sndDetTrack = CreateSegmentedTrack();
-        var sndDetGroup = new List<(Button Btn, int Val)>();
-        void RefreshSndDetChips()
-        {
-            foreach (var (b, v) in sndDetGroup)
-                StyleSegmentChip(b, _soundDetailLevel == v, AccentBlue);
-        }
-        foreach (var (lbl, lv) in new[] { ("Low 1", 1), ("Med 3", 3), ("High 5", 5) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentBlue);
-            sndDetGroup.Add((chip, lv));
-            chip.Click += (_, _) =>
-            {
-                _soundDetailLevel = lv;
-                sndDetLbl.Text = $"Sound Detail Level: {_soundDetailLevel}  •  Cab Sound Pass-Thru: {_extSoundPassThru}%";
-                RefreshSndDetChips();
-            };
-            sndDetTrack.AddView(chip);
-        }
-        audioCard.AddView(sndDetTrack);
-        RefreshSndDetChips();
-
-        var passSeek = CreateStyledSeekBar(100, Math.Clamp(_extSoundPassThru, 0, 100));
-        passSeek.ProgressChanged += (_, e) =>
-        {
-            _extSoundPassThru = e.Progress;
-            sndDetLbl.Text = $"Sound Detail Level: {_soundDetailLevel}  •  Cab Sound Pass-Thru: {_extSoundPassThru}%";
-        };
-        audioCard.AddView(passSeek);
-
-        var physCard = CreateGlassCard(simPanel, "PHYSICS, BRAKES & ADHESION");
-        AddSwitch(physCard, "Advanced Adhesion Model (Wheel Slip)", _advancedAdhesion, v => _advancedAdhesion = v);
-        AddSwitch(physCard, "Weather Affects Rail Adhesion (Rain/Snow)", _adhesionProportional, v => _adhesionProportional = v);
-        var adhLbl = AddLabel(physCard, $"Adhesion Factor: {_adhesionFactor}%", TextPrimary, 12.5f);
-        var adhSeek = CreateStyledSeekBar(100, Math.Clamp(_adhesionFactor - 50, 0, 100));
-        adhSeek.ProgressChanged += (_, e) =>
-        {
-            _adhesionFactor = 50 + e.Progress;
-            adhLbl.Text = $"Adhesion Factor: {_adhesionFactor}%";
-        };
-        physCard.AddView(adhSeek);
-
-        AddSwitch(physCard, "Graduated Release Air Brakes", _graduatedRelease, v => _graduatedRelease = v);
-        AddSwitch(physCard, "Overspeed Emergency Control", _speedControl, v => _speedControl = v);
-        AddSwitch(physCard, "Cab Vigilance / Alerter", _alerter, v => _alerter = v);
-        AddSwitch(physCard, "Break Couplers on Excess Force", _breakCouplers, v => _breakCouplers = v);
-        AddSwitch(physCard, "Curve Speed Dependent Resistance", _curveSpeedDependent, v => _curveSpeedDependent = v);
-        AddSwitch(physCard, "Tunnel Air Resistance", _tunnelResistance, v => _tunnelResistance = v);
-        AddSwitch(physCard, "Wind Resistance", _windResistance, v => _windResistance = v);
-        AddSwitch(physCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
-
-        AddHairlineDivider(physCard);
-        AddSwitch(physCard, "Steam Locomotives Hot-Start", _hotStart, v => _hotStart = v);
-        AddSwitch(physCard, "Electric Locomotives Hot-Start (Panto Up)", _electricHotStart, v => _electricHotStart = v);
-        AddSwitch(physCard, "Require Manual Diesel Engine Start", _noDieselStart, v => _noDieselStart = v);
-
-        AddLabel(physCard, "Brake Pipe Charging Rate (PSI/min)", TextSecondary, 11.5f);
-        var bpTrack = CreateSegmentedTrack();
-        var bpGroup = new List<(Button Btn, int Val)>();
-        void RefreshBpChips()
-        {
-            foreach (var (b, v) in bpGroup)
-                StyleSegmentChip(b, _brakeChargingRate == v, AccentBlue);
-        }
-        foreach (var (lbl, r) in new[] { ("21 Std", 21), ("42 Fast", 42), ("1000 Max", 1000) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentBlue);
-            bpGroup.Add((chip, r));
-            chip.Click += (_, _) =>
-            {
-                _brakeChargingRate = r;
-                RefreshBpChips();
-            };
-            bpTrack.AddView(chip);
-        }
-        physCard.AddView(bpTrack);
-        RefreshBpChips();
-
-        AddLabel(physCard, "Cab Camera Vibration Level", TextSecondary, 11.5f);
-        var vibTrack = CreateSegmentedTrack();
-        var vibGroup = new List<(Button Btn, int Val)>();
-        void RefreshVibChips()
-        {
-            foreach (var (b, v) in vibGroup)
-                StyleSegmentChip(b, _carVibratingLevel == v, AccentGreen);
-        }
-        foreach (var (lbl, v) in new[] { ("Off", 0), ("Subtle", 1), ("Medium", 2), ("Heavy", 3) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentGreen);
-            vibGroup.Add((chip, v));
-            chip.Click += (_, _) =>
-            {
-                _carVibratingLevel = v;
-                RefreshVibChips();
-            };
-            vibTrack.AddView(chip);
-        }
-        physCard.AddView(vibTrack);
-        RefreshVibChips();
-
-        AddLabel(physCard, "Speed & Distance Units", TextSecondary, 11.5f);
-        _unitsSpinner = CreateFrostedSpinner();
-        _unitsSpinner.Adapter = new DarkSpinnerAdapter(this, UnitsValues);
-        _unitsSpinner.SetSelection(Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1));
-        _unitsSpinner.ItemSelected += (_, e) => _unitsIdx = e.Position;
-        physCard.AddView(_unitsSpinner);
-
-        AddLabel(physCard, "Air Brake Pressure Units", TextSecondary, 11.5f);
-        _pressureUnitsSpinner = CreateFrostedSpinner();
-        _pressureUnitsSpinner.Adapter = new DarkSpinnerAdapter(this, PressureUnitsValues);
-        _pressureUnitsSpinner.SetSelection(Math.Clamp(_pressureUnitIdx, 0, PressureUnitsValues.Length - 1));
-        _pressureUnitsSpinner.ItemSelected += (_, e) => _pressureUnitIdx = e.Position;
-        physCard.AddView(_pressureUnitsSpinner);
-
-        var diagCard = CreateGlassCard(simPanel, "SAVES & DIAGNOSTICS");
-        AddSwitch(diagCard, "Auto-Save Every 15 Minutes", _autoSaveActive, v => _autoSaveActive = v);
-        AddSwitch(diagCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
-        AddSwitch(diagCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
-
-        var ctrlCard = CreateGlassCard(simPanel, "TOUCH GESTURES & GAMEPAD BINDINGS");
-        AddLabel(ctrlCard, "Touchscreen: 1-finger drag orbits/pans camera • 2-finger pinch zooms • Horizontal 2D cab swipe changes cab view • Back swipe opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", TextSecondary, 11.5f);
-        AddLabel(ctrlCard, "Bluetooth / USB Controller: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn / Bell / Lights / Sand • R-Stick = Camera • Start = Pause.", TextMuted, 11.5f);
-        AddScrollableTab(panelStack, simPanel);
-
-        // ---------------- TAB 3: STORAGE ----------------
-        var storagePanel = CreateTabPanel();
-        var storCard = CreateGlassCard(storagePanel, "IN-PLACE PC CONTENT FOLDERS");
+        var storPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var storCard = LauncherTheme.MakeCard(storPanel, "CONTENT FOLDERS & STORAGE ACCESS", LauncherTheme.AccentAmber, 12);
         _foldersListContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         storCard.AddView(_foldersListContainer);
 
         var storScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var storRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         storRow.SetPadding(0, Dp(10), 0, 0);
-        _grantStorageBtn = CreateCapsuleChip("Grant All Files", true, AccentAmber, 0, 36);
+
+        _grantStorageBtn = LauncherTheme.MakeChipButton(this, "Grant All Files Access", true, LauncherTheme.AccentAmber);
+        LauncherTheme.StyleChipButton(this, _grantStorageBtn, true, LauncherTheme.AccentAmber, filledActive: true);
         _grantStorageBtn.Click += (_, _) => AndroidStorageHelper.RequestAllFilesAccess(this);
         storRow.AddView(_grantStorageBtn);
 
-        var addFolderBtn = CreateCapsuleChip("+ Add Folder", true, AccentBlue, 0, 36);
+        var addFolderBtn = LauncherTheme.MakeChipButton(this, "+ Add Folder", false, LauncherTheme.AccentCyan);
         addFolderBtn.Click += (_, _) => AndroidStorageHelper.OpenFolderPicker(this);
         storRow.AddView(addFolderBtn);
 
-        var rescanBtn = CreateCapsuleChip("Rescan", false, AccentBlue, 0, 36);
+        var rescanBtn = LauncherTheme.MakeChipButton(this, "↻ Rescan Content", false, LauncherTheme.AccentGreen);
         rescanBtn.Click += (_, _) => ScanContent();
         storRow.AddView(rescanBtn);
 
-        var clearCacheBtn = CreateCapsuleChip("Clear Tex Cache", false, AccentRose, 0, 36);
+        storScroll.AddView(storRow);
+        storCard.AddView(storScroll);
+
+        var toolsCard = LauncherTheme.MakeCard(storPanel, "MAINTENANCE & DIAGNOSTICS", LauncherTheme.AccentCyan, 12);
+        var toolsScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var toolsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+
+        var clearCacheBtn = LauncherTheme.MakeChipButton(this, "Clear Texture Cache", false, LauncherTheme.AccentCyan);
         clearCacheBtn.Click += (_, _) =>
         {
             try
@@ -1490,34 +1503,26 @@ public class LauncherActivity : AndroidGameActivity
                 var cacheDir = IOPath.Combine(CacheDir?.AbsolutePath ?? string.Empty, "tex_cache");
                 if (!string.IsNullOrEmpty(cacheDir) && Directory.Exists(cacheDir))
                     Directory.Delete(cacheDir, true);
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Texture disk cache cleared.";
-                    _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
-                }
+                SetStatusBanner("Texture disk cache cleared.", LauncherTheme.AccentGreen);
             }
             catch { }
         };
-        storRow.AddView(clearCacheBtn);
+        toolsRow.AddView(clearCacheBtn);
 
-        var clearLogBtn = CreateCapsuleChip("Clear Log", false, AccentRose, 0, 36);
+        var clearLogBtn = LauncherTheme.MakeChipButton(this, "Clear Debug Log", false, LauncherTheme.AccentAmber);
         clearLogBtn.Click += (_, _) =>
         {
             try
             {
                 const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
                 if (File.Exists(logPath)) File.WriteAllText(logPath, string.Empty);
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Debug log cleared.";
-                    _statusBanner.SetTextColor(Color.ParseColor(TextSecondary));
-                }
+                SetStatusBanner("Debug log cleared.", LauncherTheme.TextSecondary);
             }
             catch { }
         };
-        storRow.AddView(clearLogBtn);
+        toolsRow.AddView(clearLogBtn);
 
-        var resetPrefsBtn = CreateCapsuleChip("Reset Settings", false, AccentAmber, 0, 36);
+        var resetPrefsBtn = LauncherTheme.MakeChipButton(this, "Reset Defaults", false, LauncherTheme.AccentRed);
         resetPrefsBtn.Click += (_, _) =>
         {
             try
@@ -1528,215 +1533,671 @@ public class LauncherActivity : AndroidGameActivity
                 if (File.Exists(BackupLauncherPrefsFile))
                     File.Delete(BackupLauncherPrefsFile);
                 LoadPrefs();
-                ApplyProfile("Medium", 0.75f, 2, 2, 0.0f, 2000, 85, -35, 0, 2048, 500, 0.75f, false, false, false, false, true, false, true, 1, 1500, 1024, 60, false, 75, false, false, 2, false);
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Settings & OpenRails.ini layout reset to recommended Android defaults.";
-                    _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
-                }
+                ApplyNamedPreset(PresetBalanced30);
+                SetStatusBanner("Launcher settings reset to Mali Balanced 30 FPS defaults.", LauncherTheme.AccentGreen);
             }
             catch { }
         };
-        storRow.AddView(resetPrefsBtn);
+        toolsRow.AddView(resetPrefsBtn);
 
-        storScroll.AddView(storRow);
-        storCard.AddView(storScroll);
-        AddScrollableTab(panelStack, storagePanel);
+        var testBtn = LauncherTheme.MakeChipButton(this, "60 FPS GL Test", false, LauncherTheme.AccentCyan);
+        testBtn.Click += (_, _) => LaunchBlankTest();
+        toolsRow.AddView(testBtn);
 
-        // ---------------- TAB 4: CONSIST BUILDER ----------------
-        var builderPanel = CreateBuilderPanel();
-        var bldHeaderCard = CreateGlassCard(builderPanel, "CUSTOM CONSIST CREATOR (.con)");
-        AddLabel(bldHeaderCard, "Build train consists directly from TRAINS/TRAINSET (.eng / .wag) — no PC tool needed.", TextSecondary, 11.5f);
+        toolsScroll.AddView(toolsRow);
+        toolsCard.AddView(toolsScroll);
 
-        _builderNameInput = new EditText(this)
-        {
-            Text = "Custom Consist",
-            Hint = "Consist Name (e.g. BNSF Heavy Freight)",
-            TextSize = 13f
-        };
-        _builderNameInput.SetSingleLine(true);
-        _builderNameInput.SetTextColor(Color.ParseColor(TextPrimary));
-        _builderNameInput.SetHintTextColor(Color.ParseColor(TextMuted));
-        var bldNameBg = new GradientDrawable();
-        bldNameBg.SetColor(Color.ParseColor("#F8FAFC"));
-        bldNameBg.SetCornerRadius(Dp(10));
-        bldNameBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        _builderNameInput.Background = bldNameBg;
-        _builderNameInput.SetPadding(Dp(12), Dp(7), Dp(12), Dp(7));
-        _builderNameInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
-        bldHeaderCard.AddView(_builderNameInput);
+        _routesStorageContainer.AddView(storPanel);
+        root.AddView(_routesStorageContainer);
 
-        var bldBtnScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var bldBtnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var bldSaveBtn = CreateCapsuleChip("Save .con & Select", true, AccentGreen, 0, 34);
-        bldSaveBtn.Click += (_, _) => SaveCustomConsist();
-        bldBtnRow.AddView(bldSaveBtn);
-
-        var bldLoadBtn = CreateCapsuleChip("Load Selected .con", false, AccentBlue, 0, 34);
-        bldLoadBtn.Click += (_, _) => LoadSelectedConsistIntoBuilder();
-        bldBtnRow.AddView(bldLoadBtn);
-
-        var bldClearBtn = CreateCapsuleChip("Clear List", false, AccentRose, 0, 34);
-        bldClearBtn.Click += (_, _) => { _builderCars.Clear(); RefreshBuilderListUi(); };
-        bldBtnRow.AddView(bldClearBtn);
-        bldBtnScroll.AddView(bldBtnRow);
-        bldHeaderCard.AddView(bldBtnScroll);
-
-        _builderSummaryView = AddLabel(bldHeaderCard, "0 Locos • 0 Cars — add rolling stock below.", TextMuted, 11.5f);
-
-        var bldPickCard = CreateGlassCard(builderPanel, "ADD ROLLING STOCK (LOCOMOTIVES & WAGONS)");
-        var typeTrack = CreateSegmentedTrack();
-        var typeGroup = new List<(Button Btn, int Val)>();
-        void RefreshTypeChips()
-        {
-            foreach (var (b, v) in typeGroup)
-                StyleSegmentChip(b, _builderTypeFilter == v, AccentBlue);
-        }
-        foreach (var (lbl, tv) in new[] { ("All Stock", 0), ("Locomotives (.eng)", 1), ("Wagons (.wag)", 2) })
-        {
-            var chip = CreateSegmentChip(lbl, AccentBlue);
-            typeGroup.Add((chip, tv));
-            chip.Click += (_, _) => { _builderTypeFilter = tv; RefreshTypeChips(); ApplyStockFilter(); };
-            typeTrack.AddView(chip);
-        }
-        bldPickCard.AddView(typeTrack);
-        RefreshTypeChips();
-
-        _builderStockSearch = new EditText(this)
-        {
-            Hint = "Search rolling stock (e.g. ES44AC, Coal, Coach)...",
-            TextSize = 12f
-        };
-        _builderStockSearch.SetSingleLine(true);
-        _builderStockSearch.SetTextColor(Color.ParseColor(TextPrimary));
-        _builderStockSearch.SetHintTextColor(Color.ParseColor(TextMuted));
-        var bldSrchBg = new GradientDrawable();
-        bldSrchBg.SetColor(Color.ParseColor("#F8FAFC"));
-        bldSrchBg.SetCornerRadius(Dp(10));
-        bldSrchBg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        _builderStockSearch.Background = bldSrchBg;
-        _builderStockSearch.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
-        _builderStockSearch.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
-        _builderStockSearch.TextChanged += (_, _) => ApplyStockFilter();
-        bldPickCard.AddView(_builderStockSearch);
-
-        _builderStockSpinner = CreateFrostedSpinner();
-        bldPickCard.AddView(_builderStockSpinner);
-
-        var addStockScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var addStockRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var addFwdBtn = CreateCapsuleChip("+ Add Forward", true, AccentRose, 0, 34);
-        addFwdBtn.Click += (_, _) => AddSelectedStockToBuilder(false, 1);
-        addStockRow.AddView(addFwdBtn);
-
-        var addRevBtn = CreateCapsuleChip("+ Add Flipped ⇄", false, AccentAmber, 0, 34);
-        addRevBtn.Click += (_, _) => AddSelectedStockToBuilder(true, 1);
-        addStockRow.AddView(addRevBtn);
-
-        var add5Btn = CreateCapsuleChip("+ Add x5", false, AccentBlue, 0, 34);
-        add5Btn.Click += (_, _) => AddSelectedStockToBuilder(false, 5);
-        addStockRow.AddView(add5Btn);
-        addStockScroll.AddView(addStockRow);
-        bldPickCard.AddView(addStockScroll);
-
-        var bldListCard = CreateGlassCard(builderPanel, "CONSIST SEQUENCE (FRONT TO REAR)");
-        _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        bldListCard.AddView(_builderItemsContainer);
-
-        panelStack.AddView(builderPanel);
-        RefreshBuilderListUi();
-
-        contentHost.AddView(panelStack);
-        root.AddView(contentHost);
-        SetContentView(root);
-
-        SelectTab(0);
+        _tabPanels.Add(root);
+        return root;
     }
 
-    private void UpdateHeroBanner()
+    private void ToggleRoutesSubView(bool showStorage)
     {
-        if (_heroTitle == null || _heroSubtitle == null) return;
-        int rIdx = _routeSpinner?.SelectedItemPosition ?? -1;
-        int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
-        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
-
-        if (_driveMode == 1)
-        {
-            int aIdx = _activitySpinner?.SelectedItemPosition ?? -1;
-            if (_heroKicker != null) _heroKicker.Text = "ACTIVITY MODE (AI TRAFFIC)";
-            _heroTitle.Text = (aIdx >= 0 && aIdx < _activities.Count) ? _activities[aIdx].Name : "No Activity Selected";
-            string routeName = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "—";
-            _heroSubtitle.Text = $"{routeName}  •  {_graphicsProfile}\nTime, consist & AI traffic controlled by activity";
-            return;
-        }
-
-        if (_driveMode == 2)
-        {
-            int sIdx = _saveSpinner?.SelectedItemPosition ?? -1;
-            if (_heroKicker != null) _heroKicker.Text = "RESUME SAVED SESSION";
-            _heroTitle.Text = (sIdx >= 0 && sIdx < _saves.Count) ? _saves[sIdx].Label : "No Saved Games Found";
-            _heroSubtitle.Text = $"{_saves.Count} saved game(s) in Open Rails data folder  •  {_graphicsProfile}";
-            return;
-        }
-
-        if (_driveMode == 4)
-        {
-            int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
-            int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
-            int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
-            if (_heroKicker != null) _heroKicker.Text = "TIMETABLE MODE (24H AI SCHEDULE)";
-            string trainTitle = (trIdx >= 0 && trIdx < _timetableTrains.Count)
-                ? $"{_timetableTrains[trIdx].Train} ({_timetableTrains[trIdx].StartTime})"
-                : "No Timetable Service Selected";
-            _heroTitle.Text = trainTitle;
-            string ttName = (ttIdx >= 0 && ttIdx < _timetables.Count) ? (_timetables[ttIdx].Description ?? "Timetable") : "No .timetable_or found";
-            string dayStr = DayLabels[Math.Clamp(_dayIdx, 0, DayLabels.Length - 1)];
-            string ttSeason = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
-            string ttWeather = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
-            _heroSubtitle.Text = $"{ttName}  •  {dayStr}  •  {ttSeason}/{ttWeather}  •  {_graphicsProfile}";
-            return;
-        }
-
-        if (_heroKicker != null) _heroKicker.Text = _driveMode == 3 ? "EXPLORE+ IN ACTIVITY (AI & LOOSE CONSISTS)" : "READY TO DRIVE (EXPLORER)";
-        _heroTitle.Text = (rIdx >= 0 && rIdx < _routes.Count) ? _routes[rIdx].Name : "No Route Selected";
-        string pathName = (pIdx >= 0 && pIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[pIdx]) ?? "—" : "—";
-        string conName = (cIdx >= 0 && cIdx < _filteredConsists.Count) ? _filteredConsists[cIdx].DisplayName : "—";
-        string timeStr = TimeLabels[Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1)];
-        string seasonStr = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
-        string weatherStr = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
-        _heroSubtitle.Text = $"{conName}  •  {pathName}\n{timeStr}  •  {seasonStr}  •  {weatherStr}  •  {_graphicsProfile}";
+        if (_routesCatalogContainer != null)
+            _routesCatalogContainer.Visibility = showStorage ? ViewStates.Gone : ViewStates.Visible;
+        if (_routesStorageContainer != null)
+            _routesStorageContainer.Visibility = showStorage ? ViewStates.Visible : ViewStates.Gone;
+        if (_routesModeCatalogBtn != null)
+            LauncherTheme.StyleChipButton(this, _routesModeCatalogBtn, !showStorage, LauncherTheme.AccentCyan);
+        if (_routesModeStorageBtn != null)
+            LauncherTheme.StyleChipButton(this, _routesModeStorageBtn, showStorage, LauncherTheme.AccentAmber);
     }
 
-    private void MarkCustomProfile(Action refreshChips)
+    private void RefreshRouteFilterButtons()
+    {
+        for (int i = 0; i < _routeFilterButtons.Count; i++)
+            LauncherTheme.StyleChipButton(this, _routeFilterButtons[i], _routeElectrifiedFilter == i, LauncherTheme.AccentCyan);
+    }
+
+    // -----------------------------------------------------------------------
+    // TAB 3: SETTINGS (Graphics Preset Pills + Full Graphics, HUD, Audio & Sim)
+    // -----------------------------------------------------------------------
+
+    private View BuildSettingsTab()
+    {
+        var scroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        panel.SetPadding(0, 0, Dp(2), Dp(14));
+
+        // Graphics Preset Pills Card
+        var presetCard = LauncherTheme.MakeCard(panel, "GRAPHICS PRESET PROFILES", LauncherTheme.AccentAmber, 12);
+        _profileBadge = LauncherTheme.MakeLabel(this, presetCard, $"Active Profile: {_graphicsProfile}", LauncherTheme.AccentAmberSoft, 13.5f, true);
+
+        var presetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 3f };
+        presetRow.SetPadding(0, Dp(4), 0, Dp(4));
+
+        var pBalanced = LauncherTheme.MakePresetPill(this, PresetBalanced30, "75% FSR • 2000m • Balanced", out var tBal, out var sBal);
+        var pSmooth40 = LauncherTheme.MakePresetPill(this, PresetSmooth40, "65% FSR • 1500m • Low Thermal", out var t40, out var s40);
+        var pHigh = LauncherTheme.MakePresetPill(this, PresetHighVisuals, "90% Crisp • 3500m • Shadows", out var tHi, out var sHi);
+        ((LinearLayout.LayoutParams)pHigh.LayoutParameters!).RightMargin = 0;
+
+        presetRow.AddView(pBalanced);
+        presetRow.AddView(pSmooth40);
+        presetRow.AddView(pHigh);
+        presetCard.AddView(presetRow);
+
+        void RefreshPresetPills()
+        {
+            LauncherTheme.StylePresetPill(this, pBalanced, tBal, sBal, string.Equals(_graphicsProfile, PresetBalanced30, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentAmber);
+            LauncherTheme.StylePresetPill(this, pSmooth40, t40, s40, string.Equals(_graphicsProfile, PresetSmooth40, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentGreen);
+            LauncherTheme.StylePresetPill(this, pHigh, tHi, sHi, string.Equals(_graphicsProfile, PresetHighVisuals, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentCyan);
+            if (_profileBadge != null)
+                _profileBadge.Text = $"Active Profile: {_graphicsProfile}  (adjusting sliders switches to Custom)";
+            if (_heroPresetPill != null)
+                _heroPresetPill.Text = _graphicsProfile;
+        }
+
+        // Display & Rendering Card
+        var gfxCard = LauncherTheme.MakeCard(panel, "RENDERING, UPSCALING & DETAIL", LauncherTheme.AccentCyan, 12);
+
+        var resLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%", LauncherTheme.TextPrimary, 13f, true);
+        var resScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var resRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var resGroup = new List<(Button Btn, float Val)>();
+        void RefreshResChips() { foreach (var (b, v) in resGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_renderScale - v) < 0.03f, LauncherTheme.AccentCyan); }
+        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("65%", 0.65f), ("75%", 0.75f), ("90%", 0.90f), ("100%", 1.00f) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentCyan);
+            resGroup.Add((chip, rs));
+            chip.Click += (_, _) =>
+            {
+                _renderScale = rs;
+                resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
+                RefreshResChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            resRow.AddView(chip);
+        }
+        resScroll.AddView(resRow);
+        gfxCard.AddView(resScroll);
+
+        string UpscaleLabel(int m) => m == 2 ? "FSR 1.0 Full (EASU + RCAS)" : (m == 1 ? "FSR 1.0 RCAS" : "Hardware Bilinear");
+        var fsrLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Upscaler: {UpscaleLabel(_upscaleMode)}", LauncherTheme.TextPrimary, 13f, true);
+        var fsrScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var fsrRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var fsrGroup = new List<(Button Btn, int Val)>();
+        void RefreshFsrChips() { foreach (var (b, v) in fsrGroup) LauncherTheme.StyleChipButton(this, b, _upscaleMode == v, LauncherTheme.AccentAmber); }
+        foreach (var (lbl, m) in new[] { ("HW Bilinear", 0), ("FSR RCAS", 1), ("FSR 1.0 Full", 2) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentAmber);
+            fsrGroup.Add((chip, m));
+            chip.Click += (_, _) =>
+            {
+                _upscaleMode = m;
+                fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
+                RefreshFsrChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            fsrRow.AddView(chip);
+        }
+        fsrScroll.AddView(fsrRow);
+        gfxCard.AddView(fsrScroll);
+
+        var fsrSharpLbl = LauncherTheme.MakeLabel(this, gfxCard, $"FSR Sharpness: {(int)Math.Round(_fsrSharpness * 100)}%", LauncherTheme.TextSecondary, 12.5f);
+        var fsrSharpSeek = LauncherTheme.MakeSeekBar(this, 100, (int)Math.Round(_fsrSharpness * 100));
+        fsrSharpSeek.ProgressChanged += (_, e) =>
+        {
+            _fsrSharpness = e.Progress / 100f;
+            fsrSharpLbl.Text = $"FSR Sharpness: {e.Progress}%";
+        };
+        gfxCard.AddView(fsrSharpSeek);
+
+        var anisoLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}", LauncherTheme.TextPrimary, 13f, true);
+        var anisoRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var anisoGroup = new List<(Button Btn, int Val)>();
+        void RefreshAnisoChips() { foreach (var (b, v) in anisoGroup) LauncherTheme.StyleChipButton(this, b, _maxAnisotropy == v, LauncherTheme.AccentCyan); }
+        foreach (var (lbl, aniso, mb) in new[] { ("1x Linear", 1, 0.3f), ("2x Balanced", 2, 0.0f), ("4x", 4, 0.0f), ("8x Crisp", 8, 0.0f) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentCyan);
+            anisoGroup.Add((chip, aniso));
+            chip.Click += (_, _) =>
+            {
+                _maxAnisotropy = aniso;
+                _mipBias = mb;
+                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}";
+                RefreshAnisoChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            anisoRow.AddView(chip);
+        }
+        var anisoScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        anisoScroll.AddView(anisoRow);
+        gfxCard.AddView(anisoScroll);
+
+        string TexModeLabel(int m) => m == 1 ? "16-bit Opaque" : "32-bit RGBA";
+        var texLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%", LauncherTheme.TextPrimary, 13f, true);
+
+        var texRowScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var texRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var texModeGroup = new List<(Button Btn, int Val)>();
+        void RefreshTexChips()
+        {
+            foreach (var (b, v) in texModeGroup) LauncherTheme.StyleChipButton(this, b, _textureMode == v, LauncherTheme.AccentAmber);
+        }
+        foreach (var (lbl, mv) in new[] { ("32-bit RGBA", 0), ("16-bit Low RAM", 1) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentAmber);
+            texModeGroup.Add((chip, mv));
+            chip.Click += (_, _) =>
+            {
+                _textureMode = mv;
+                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshTexChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            texRow.AddView(chip);
+        }
+        var texSzGroup = new List<(Button Btn, int Val)>();
+        void RefreshTexSzChips() { foreach (var (b, v) in texSzGroup) LauncherTheme.StyleChipButton(this, b, _maxTextureSize == v, LauncherTheme.AccentCyan); }
+        foreach (var sz in new[] { 512, 1024, 2048 })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, $"{sz}px", false, LauncherTheme.AccentCyan);
+            texSzGroup.Add((chip, sz));
+            chip.Click += (_, _) =>
+            {
+                _maxTextureSize = sz;
+                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshTexSzChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            texRow.AddView(chip);
+        }
+        texRowScroll.AddView(texRow);
+        gfxCard.AddView(texRowScroll);
+
+        var budgetScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        budgetScroll.SetPadding(0, Dp(6), 0, 0);
+        var budgetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var budgetGroup = new List<(Button Btn, int Val)>();
+        void RefreshBudgetChips() { foreach (var (b, v) in budgetGroup) LauncherTheme.StyleChipButton(this, b, _textureBudgetMb == v, LauncherTheme.AccentCyan); }
+        foreach (var mb in new[] { 256, 384, 500, 1024 })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, $"{mb} MB VRAM", false, LauncherTheme.AccentCyan);
+            budgetGroup.Add((chip, mb));
+            chip.Click += (_, _) =>
+            {
+                _textureBudgetMb = mb;
+                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshBudgetChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            budgetRow.AddView(chip);
+        }
+        var forestGroup = new List<(Button Btn, float Val)>();
+        void RefreshForestChips() { foreach (var (b, v) in forestGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_forestDensity - v) < 0.08f, LauncherTheme.AccentGreen); }
+        foreach (var (lbl, fd) in new[] { ("Trees 50%", 0.50f), ("Trees 75%", 0.75f), ("Trees 95%", 0.90f) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentGreen);
+            forestGroup.Add((chip, fd));
+            chip.Click += (_, _) =>
+            {
+                _forestDensity = fd;
+                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+                RefreshForestChips();
+                MarkCustomProfile(RefreshPresetPills);
+            };
+            budgetRow.AddView(chip);
+        }
+        budgetScroll.AddView(budgetRow);
+        gfxCard.AddView(budgetScroll);
+
+        var distLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Viewing Distance: {_viewingDistance} m", LauncherTheme.TextPrimary, 13f, true);
+        var distSeek = LauncherTheme.MakeSeekBar(this, 4800, Math.Clamp(_viewingDistance - 200, 0, 4800));
+        var distGroup = new List<(Button Btn, int Val)>();
+        void RefreshDistChips() { foreach (var (b, v) in distGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_viewingDistance - v) < 40, LauncherTheme.AccentCyan); }
+        distSeek.ProgressChanged += (_, e) =>
+        {
+            _viewingDistance = 200 + e.Progress;
+            distLbl.Text = $"Viewing Distance: {_viewingDistance} m";
+            RefreshDistChips();
+            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+        };
+        gfxCard.AddView(distSeek);
+
+        var distScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var distRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        foreach (var d in new[] { 500, 1500, 2000, 3500, 5000 })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, $"{d}m", false, LauncherTheme.AccentCyan);
+            distGroup.Add((chip, d));
+            chip.Click += (_, _) => { _viewingDistance = d; distSeek.Progress = d - 200; };
+            distRow.AddView(chip);
+        }
+        distScroll.AddView(distRow);
+        gfxCard.AddView(distScroll);
+
+        var densityLbl = LauncherTheme.MakeLabel(this, gfxCard, $"World Object Density: {_worldObjectDensity}%", LauncherTheme.TextSecondary, 12.5f);
+        var densitySeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_worldObjectDensity, 0, 100));
+        densitySeek.ProgressChanged += (_, e) =>
+        {
+            _worldObjectDensity = e.Progress;
+            densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
+            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+        };
+        gfxCard.AddView(densitySeek);
+
+        var lodLbl = LauncherTheme.MakeLabel(this, gfxCard, $"LOD Bias: {_lodBias}%", LauncherTheme.TextSecondary, 12.5f);
+        var lodSeek = LauncherTheme.MakeSeekBar(this, 180, Math.Clamp(_lodBias + 80, 0, 180));
+        lodSeek.ProgressChanged += (_, e) =>
+        {
+            _lodBias = e.Progress - 80;
+            lodLbl.Text = $"LOD Bias: {_lodBias}%";
+            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+        };
+        gfxCard.AddView(lodSeek);
+
+        var fovLbl = LauncherTheme.MakeLabel(this, gfxCard, $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%", LauncherTheme.TextSecondary, 12.5f);
+        var fovSeek = LauncherTheme.MakeSeekBar(this, 40, Math.Clamp(_viewingFov - 35, 0, 40));
+        fovSeek.ProgressChanged += (_, e) =>
+        {
+            _viewingFov = 35 + e.Progress;
+            fovLbl.Text = $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
+        };
+        gfxCard.AddView(fovSeek);
+
+        var ambSeek = LauncherTheme.MakeSeekBar(this, 40, Math.Clamp(_dayAmbientLight, 0, 40));
+        ambSeek.ProgressChanged += (_, e) =>
+        {
+            _dayAmbientLight = e.Progress;
+            fovLbl.Text = $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
+        };
+        gfxCard.AddView(ambSeek);
+
+        var shResLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Shadow Resolution: {_shadowResolution}px", LauncherTheme.TextSecondary, 12.5f);
+        var shResRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var shResGroup = new List<(Button Btn, int Val)>();
+        void RefreshShadowResChips() { foreach (var (b, v) in shResGroup) LauncherTheme.StyleChipButton(this, b, _shadowResolution == v, LauncherTheme.AccentCyan); }
+        foreach (var sr in new[] { 512, 1024, 2048 })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, $"{sr}px", false, LauncherTheme.AccentCyan);
+            shResGroup.Add((chip, sr));
+            chip.Click += (_, _) =>
+            {
+                _shadowResolution = sr;
+                shResLbl.Text = $"Shadow Resolution: {_shadowResolution}px";
+                RefreshShadowResChips();
+            };
+            shResRow.AddView(chip);
+        }
+        gfxCard.AddView(shResRow);
+
+        LauncherTheme.MakeDivider(this, gfxCard, 10);
+        var swShadows = LauncherTheme.MakeSwitchRow(this, gfxCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swShadowAll = LauncherTheme.MakeSwitchRow(this, gfxCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swDistantMtn = LauncherTheme.MakeSwitchRow(this, gfxCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swParticles = LauncherTheme.MakeSwitchRow(this, gfxCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "Overhead Wire (Catenary)", _wireEnabled, v => _wireEnabled = v);
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "Double Overhead Wire", _doubleWire, v => _doubleWire = v);
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "MSTS Environments (Legacy Sky/Water)", _useMstsEnv, v => _useMstsEnv = v);
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "Signal Light Glow", _signalLightGlow, v => _signalLightGlow = v);
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "LOD Viewing Extension (match far clip)", _lodViewingExtension, v => _lodViewingExtension = v);
+        var swInstancing = LauncherTheme.MakeSwitchRow(this, gfxCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swPerfTuner = LauncherTheme.MakeSwitchRow(this, gfxCard, "Dynamic Performance Tuner", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swCullTrain = LauncherTheme.MakeSwitchRow(this, gfxCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
+        var swLock60 = LauncherTheme.MakeSwitchRow(this, gfxCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
+        LauncherTheme.MakeSwitchRow(this, gfxCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
+
+        void SyncAllSettingsWidgets()
+        {
+            _applyingProfile = true;
+            resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
+            fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
+            fsrSharpSeek.Progress = Math.Clamp((int)Math.Round(_fsrSharpness * 100), 0, 100);
+            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}";
+            texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+            distSeek.Progress = Math.Clamp(_viewingDistance - 200, 0, 4800);
+            densitySeek.Progress = Math.Clamp(_worldObjectDensity, 0, 100);
+            lodSeek.Progress = Math.Clamp(_lodBias + 80, 0, 180);
+            shResLbl.Text = $"Shadow Resolution: {_shadowResolution}px";
+            swShadows.Checked = _shadowsEnabled;
+            swShadowAll.Checked = _shadowAllShapes;
+            swDistantMtn.Checked = _distantMountains;
+            swParticles.Checked = _particlesEnabled;
+            swInstancing.Checked = _modelInstancing;
+            swPerfTuner.Checked = _performanceTuner;
+            swCullTrain.Checked = _cullTrainDetails;
+            swLock60.Checked = _lock60Hz;
+
+            RefreshPresetPills();
+            RefreshResChips();
+            RefreshFsrChips();
+            RefreshAnisoChips();
+            RefreshTexChips();
+            RefreshTexSzChips();
+            RefreshBudgetChips();
+            RefreshForestChips();
+            RefreshDistChips();
+            RefreshShadowResChips();
+            _applyingProfile = false;
+        }
+        _refreshSettingsUi = SyncAllSettingsWidgets;
+
+        pBalanced.Click += (_, _) => ApplyNamedPreset(PresetBalanced30);
+        pSmooth40.Click += (_, _) => ApplyNamedPreset(PresetSmooth40);
+        pHigh.Click += (_, _) => ApplyNamedPreset(PresetHighVisuals);
+        SyncAllSettingsWidgets();
+
+        // In-Game HUD & Touch Overlay Card
+        var hudCard = LauncherTheme.MakeCard(panel, "IN-GAME HUD & CAB OVERLAY", LauncherTheme.AccentGreen, 12);
+        var guiLbl = LauncherTheme.MakeLabel(this, hudCard, $"HUD Window Scale: {_guiScale:F1}x", LauncherTheme.TextPrimary, 13f, true);
+        var guiSeek = LauncherTheme.MakeSeekBar(this, 17, Math.Clamp((int)Math.Round((_guiScale - 0.8f) * 10f), 0, 17));
+        guiSeek.ProgressChanged += (_, e) =>
+        {
+            _guiScale = 0.8f + e.Progress * 0.1f;
+            guiLbl.Text = $"HUD Window Scale: {_guiScale:F1}x";
+        };
+        hudCard.AddView(guiSeek);
+
+        var guiRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        foreach (var scale in new[] { 1.0f, 1.3f, 1.6f, 2.0f, 2.4f })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, $"{scale:F1}x", false, LauncherTheme.AccentCyan);
+            chip.Click += (_, _) => { _guiScale = scale; guiSeek.Progress = Math.Clamp((int)Math.Round((scale - 0.8f) * 10f), 0, 17); };
+            guiRow.AddView(chip);
+        }
+        var guiScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        guiScroll.AddView(guiRow);
+        hudCard.AddView(guiScroll);
+
+        var ovScaleLbl = LauncherTheme.MakeLabel(this, hudCard, $"Touch Overlay Size: {(int)Math.Round(_overlayScale * 100)}%", LauncherTheme.TextSecondary, 12.5f);
+        var ovScaleSeek = LauncherTheme.MakeSeekBar(this, 65, Math.Clamp((int)Math.Round((_overlayScale - 0.75f) * 100f), 0, 65));
+        ovScaleSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayScale = 0.75f + e.Progress / 100f;
+            ovScaleLbl.Text = $"Touch Overlay Size: {(int)Math.Round(_overlayScale * 100)}%";
+        };
+        hudCard.AddView(ovScaleSeek);
+
+        var ovOpLbl = LauncherTheme.MakeLabel(this, hudCard, $"Touch Overlay Opacity: {_overlayOpacity}%", LauncherTheme.TextSecondary, 12.5f);
+        var ovOpSeek = LauncherTheme.MakeSeekBar(this, 60, Math.Clamp(_overlayOpacity - 40, 0, 60));
+        ovOpSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayOpacity = 40 + e.Progress;
+            ovOpLbl.Text = $"Touch Overlay Opacity: {_overlayOpacity}%";
+        };
+        hudCard.AddView(ovOpSeek);
+
+        LauncherTheme.MakeDivider(this, hudCard, 8);
+        LauncherTheme.MakeSwitchRow(this, hudCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
+        LauncherTheme.MakeSwitchRow(this, hudCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
+
+        // Audio & Simulation Card
+        var simCard = LauncherTheme.MakeCard(panel, "AUDIO, PHYSICS & UNITS", LauncherTheme.AccentAmber, 12);
+        var volLbl = LauncherTheme.MakeLabel(this, simCard, $"Master Sound Volume: {_soundVolume}%", LauncherTheme.TextPrimary, 13f, true);
+        var volSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_soundVolume, 0, 100));
+        volSeek.ProgressChanged += (_, e) =>
+        {
+            _soundVolume = e.Progress;
+            volLbl.Text = $"Master Sound Volume: {_soundVolume}%";
+        };
+        simCard.AddView(volSeek);
+
+        var sndDetLbl = LauncherTheme.MakeLabel(this, simCard, $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%", LauncherTheme.TextSecondary, 12.5f);
+        var sndRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var sndGroup = new List<(Button Btn, int Val)>();
+        void RefreshSndChips() { foreach (var (b, v) in sndGroup) LauncherTheme.StyleChipButton(this, b, _soundDetailLevel == v, LauncherTheme.AccentCyan); }
+        foreach (var (lbl, lv) in new[] { ("Low 1", 1), ("Med 3", 3), ("High 5", 5) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, _soundDetailLevel == lv, LauncherTheme.AccentCyan);
+            sndGroup.Add((chip, lv));
+            chip.Click += (_, _) =>
+            {
+                _soundDetailLevel = lv;
+                sndDetLbl.Text = $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%";
+                RefreshSndChips();
+            };
+            sndRow.AddView(chip);
+        }
+        simCard.AddView(sndRow);
+
+        var passSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_extSoundPassThru, 0, 100));
+        passSeek.ProgressChanged += (_, e) =>
+        {
+            _extSoundPassThru = e.Progress;
+            sndDetLbl.Text = $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%";
+        };
+        simCard.AddView(passSeek);
+
+        LauncherTheme.MakeDivider(this, simCard, 8);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Advanced Adhesion Model (Wheel Slip)", _advancedAdhesion, v => _advancedAdhesion = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Weather Affects Rail Adhesion", _adhesionProportional, v => _adhesionProportional = v);
+        var adhLbl = LauncherTheme.MakeLabel(this, simCard, $"Adhesion Factor: {_adhesionFactor}%", LauncherTheme.TextSecondary, 12.5f);
+        var adhSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_adhesionFactor - 50, 0, 100));
+        adhSeek.ProgressChanged += (_, e) => { _adhesionFactor = 50 + e.Progress; adhLbl.Text = $"Adhesion Factor: {_adhesionFactor}%"; };
+        simCard.AddView(adhSeek);
+
+        LauncherTheme.MakeSwitchRow(this, simCard, "Graduated Release Air Brakes", _graduatedRelease, v => _graduatedRelease = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Overspeed Emergency Control", _speedControl, v => _speedControl = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Cab Vigilance / Alerter", _alerter, v => _alerter = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Break Couplers on Excess Force", _breakCouplers, v => _breakCouplers = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Curve Speed Dependent Resistance", _curveSpeedDependent, v => _curveSpeedDependent = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Tunnel Air Resistance", _tunnelResistance, v => _tunnelResistance = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Wind Resistance", _windResistance, v => _windResistance = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Steam Locomotives Hot-Start", _hotStart, v => _hotStart = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Electric Locomotives Hot-Start (Panto Up)", _electricHotStart, v => _electricHotStart = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Require Manual Diesel Engine Start", _noDieselStart, v => _noDieselStart = v);
+
+        LauncherTheme.MakeLabel(this, simCard, "Brake Pipe Charging Rate (PSI/min)", LauncherTheme.TextMuted, 11.5f, true);
+        var bpRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bpGroup = new List<(Button Btn, int Val)>();
+        void RefreshBpChips() { foreach (var (b, v) in bpGroup) LauncherTheme.StyleChipButton(this, b, _brakeChargingRate == v, LauncherTheme.AccentCyan); }
+        foreach (var (lbl, r) in new[] { ("21 Std", 21), ("42 Fast", 42), ("1000 Max", 1000) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, _brakeChargingRate == r, LauncherTheme.AccentCyan);
+            bpGroup.Add((chip, r));
+            chip.Click += (_, _) => { _brakeChargingRate = r; RefreshBpChips(); };
+            bpRow.AddView(chip);
+        }
+        simCard.AddView(bpRow);
+
+        LauncherTheme.MakeLabel(this, simCard, "Cab Camera Vibration Level", LauncherTheme.TextMuted, 11.5f, true);
+        var vibRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var vibGroup = new List<(Button Btn, int Val)>();
+        void RefreshVibChips() { foreach (var (b, v) in vibGroup) LauncherTheme.StyleChipButton(this, b, _carVibratingLevel == v, LauncherTheme.AccentGreen); }
+        foreach (var (lbl, v) in new[] { ("Off", 0), ("Subtle", 1), ("Medium", 2), ("Heavy", 3) })
+        {
+            var chip = LauncherTheme.MakeChipButton(this, lbl, _carVibratingLevel == v, LauncherTheme.AccentGreen);
+            vibGroup.Add((chip, v));
+            chip.Click += (_, _) => { _carVibratingLevel = v; RefreshVibChips(); };
+            vibRow.AddView(chip);
+        }
+        var vibScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        vibScroll.AddView(vibRow);
+        simCard.AddView(vibScroll);
+
+        LauncherTheme.MakeLabel(this, simCard, "Speed & Distance Units", LauncherTheme.TextMuted, 11.5f, true);
+        var unitsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var unitsGroup = new List<(Button Btn, int Idx)>();
+        void RefreshUnitsChips() { foreach (var (b, idx) in unitsGroup) LauncherTheme.StyleChipButton(this, b, _unitsIdx == idx, LauncherTheme.AccentCyan); }
+        for (int i = 0; i < UnitsValues.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, UnitsValues[i], _unitsIdx == cap, LauncherTheme.AccentCyan);
+            unitsGroup.Add((chip, cap));
+            chip.Click += (_, _) => { _unitsIdx = cap; RefreshUnitsChips(); };
+            unitsRow.AddView(chip);
+        }
+        simCard.AddView(unitsRow);
+
+        LauncherTheme.MakeLabel(this, simCard, "Air Brake Pressure Units", LauncherTheme.TextMuted, 11.5f, true);
+        var pUnitsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var pUnitsGroup = new List<(Button Btn, int Idx)>();
+        void RefreshPUnitsChips() { foreach (var (b, idx) in pUnitsGroup) LauncherTheme.StyleChipButton(this, b, _pressureUnitIdx == idx, LauncherTheme.AccentAmber); }
+        for (int i = 0; i < PressureUnitsValues.Length; i++)
+        {
+            int cap = i;
+            var chip = LauncherTheme.MakeChipButton(this, PressureUnitsValues[i], _pressureUnitIdx == cap, LauncherTheme.AccentAmber);
+            pUnitsGroup.Add((chip, cap));
+            chip.Click += (_, _) => { _pressureUnitIdx = cap; RefreshPUnitsChips(); };
+            pUnitsRow.AddView(chip);
+        }
+        var pUnitsScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        pUnitsScroll.AddView(pUnitsRow);
+        simCard.AddView(pUnitsScroll);
+
+        LauncherTheme.MakeDivider(this, simCard, 8);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Auto-Save Every 15 Minutes", _autoSaveActive, v => _autoSaveActive = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
+        LauncherTheme.MakeSwitchRow(this, simCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
+
+        var ctrlCard = LauncherTheme.MakeCard(panel, "TOUCH & CONTROLLER BINDINGS", LauncherTheme.AccentCyan, 12);
+        LauncherTheme.MakeLabel(this, ctrlCard, "Touchscreen: 1-finger drag orbits camera • 2-finger pinch zooms • Horizontal 2D cab swipe switches view • Back opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", LauncherTheme.TextSecondary, 12f);
+        LauncherTheme.MakeLabel(this, ctrlCard, "Gamepad: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn/Bell/Lights/Sand • R-Stick = Camera • Start = Pause.", LauncherTheme.TextMuted, 11.5f);
+
+        scroll.AddView(panel);
+        _tabPanels.Add(scroll);
+        return scroll;
+    }
+
+    private void ApplyNamedPreset(string presetName)
+    {
+        _applyingProfile = true;
+        _graphicsProfile = presetName;
+        if (presetName == PresetSmooth40)
+        {
+            _renderScale = 0.65f;
+            _upscaleMode = 2;
+            _fsrSharpness = 0.80f;
+            _maxAnisotropy = 2;
+            _mipBias = 0.2f;
+            _viewingDistance = 1500;
+            _worldObjectDensity = 70;
+            _lodBias = -45;
+            _textureMode = 0;
+            _maxTextureSize = 1024;
+            _textureBudgetMb = 384;
+            _forestDensity = 0.50f;
+            _shadowsEnabled = false;
+            _shadowAllShapes = false;
+            _distantMountains = false;
+            _particlesEnabled = false;
+            _modelInstancing = true;
+            _performanceTuner = true;
+            _performanceTarget = 40;
+            _cullTrainDetails = true;
+            _shadowMapCount = 0;
+            _shadowMapDistance = 1000;
+            _shadowResolution = 512;
+            _particleLimit = 30;
+            _aggressiveTrainCulling = false;
+            _trainCullDistance = 60;
+            _disableWaterReflections = true;
+            _simplifyShaderVariants = true;
+            _lock60Hz = true;
+        }
+        else if (presetName == PresetHighVisuals)
+        {
+            _renderScale = 0.90f;
+            _upscaleMode = 1;
+            _fsrSharpness = 0.70f;
+            _maxAnisotropy = 8;
+            _mipBias = 0.0f;
+            _viewingDistance = 3500;
+            _worldObjectDensity = 100;
+            _lodBias = -10;
+            _textureMode = 0;
+            _maxTextureSize = 2048;
+            _textureBudgetMb = 1024;
+            _forestDensity = 0.90f;
+            _shadowsEnabled = true;
+            _shadowAllShapes = false;
+            _distantMountains = true;
+            _particlesEnabled = true;
+            _modelInstancing = true;
+            _performanceTuner = false;
+            _performanceTarget = 30;
+            _cullTrainDetails = false;
+            _shadowMapCount = 2;
+            _shadowMapDistance = 2000;
+            _shadowResolution = 1024;
+            _particleLimit = 100;
+            _aggressiveTrainCulling = false;
+            _trainCullDistance = 100;
+            _disableWaterReflections = false;
+            _simplifyShaderVariants = false;
+            _lock60Hz = false;
+        }
+        else // Mali Balanced 30 FPS
+        {
+            _graphicsProfile = PresetBalanced30;
+            _renderScale = 0.75f;
+            _upscaleMode = 2;
+            _fsrSharpness = 0.75f;
+            _maxAnisotropy = 2;
+            _mipBias = 0.0f;
+            _viewingDistance = 2000;
+            _worldObjectDensity = 85;
+            _lodBias = -35;
+            _textureMode = 0;
+            _maxTextureSize = 2048;
+            _textureBudgetMb = 500;
+            _forestDensity = 0.75f;
+            _shadowsEnabled = false;
+            _shadowAllShapes = false;
+            _distantMountains = false;
+            _particlesEnabled = false;
+            _modelInstancing = true;
+            _performanceTuner = true;
+            _performanceTarget = 30;
+            _cullTrainDetails = true;
+            _shadowMapCount = 1;
+            _shadowMapDistance = 1500;
+            _shadowResolution = 1024;
+            _particleLimit = 60;
+            _aggressiveTrainCulling = false;
+            _trainCullDistance = 75;
+            _disableWaterReflections = false;
+            _simplifyShaderVariants = false;
+            _lock60Hz = true;
+        }
+        _maxTrackLODs = 0;
+        _tightTrackCulling = false;
+        _applyingProfile = false;
+        _refreshSettingsUi?.Invoke();
+        UpdateAllStatusDisplays();
+    }
+
+    private void MarkCustomProfile(Action refreshPills)
     {
         if (_graphicsProfile != "Custom")
         {
             _graphicsProfile = "Custom";
-            if (_profileBadge != null)
-                _profileBadge.Text = "Profile: Custom  (manual settings)";
-            refreshChips();
-            UpdateHeroBanner();
+            refreshPills();
+            UpdateAllStatusDisplays();
         }
     }
 
-    private void AddNavTab(LinearLayout rail, string label, int index)
-    {
-        var btn = new Button(this)
-        {
-            Text = label,
-            TextSize = 14.5f,
-            Gravity = GravityFlags.Left | GravityFlags.CenterVertical
-        };
-        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-        btn.SetAllCaps(false);
-        btn.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(46));
-        lp.SetMargins(0, 0, 0, Dp(5));
-        btn.LayoutParameters = lp;
-        btn.Click += (_, _) => SelectTab(index);
-        _navButtons.Add(btn);
-        rail.AddView(btn);
-    }
+    // -----------------------------------------------------------------------
+    // Navigation & Preview Lifecycle
+    // -----------------------------------------------------------------------
 
     private void SelectTab(int index)
     {
@@ -1745,23 +2206,28 @@ public class LauncherActivity : AndroidGameActivity
         for (int i = 0; i < _tabPanels.Count; i++)
             _tabPanels[i].Visibility = i == index ? ViewStates.Visible : ViewStates.Gone;
 
-        for (int i = 0; i < _navButtons.Count; i++)
+        for (int i = 0; i < _navTabBoxes.Count; i++)
         {
             bool active = i == index;
-            var bg = new GradientDrawable();
-            bg.SetColor(active ? Color.ParseColor("#D6E8FC") : Color.Transparent);
-            bg.SetCornerRadius(Dp(12));
-            _navButtons[i].Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-                ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(55, 10, 132, 255)), bg, null)
-                : bg;
-            _navButtons[i].SetTextColor(Color.ParseColor(active ? AccentRoseBright : TextSecondary));
-            _navButtons[i].SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+            var bg = LauncherTheme.MakeRoundedBg(
+                this,
+                active ? LauncherTheme.BgSelected : LauncherTheme.BgRail,
+                active ? LauncherTheme.AccentCyan : LauncherTheme.BgRail,
+                12,
+                active ? 1 : 0);
+            _navTabBoxes[i].Background = LauncherTheme.MakeRippleBg(this, bg);
+            _navTabLabels[i].SetTextColor(Color.ParseColor(active ? LauncherTheme.TextPrimary : LauncherTheme.TextSecondary));
+            if (active)
+                _navIndicators[i].Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.AccentAmber, LauncherTheme.AccentAmber, 2, 0);
+            else
+                _navIndicators[i].SetBackgroundColor(Color.Transparent);
         }
     }
 
     private void SyncBuilderPreviewLifecycle()
     {
-        if (_activityResumed && _selectedTab == 4 && !_routeLaunchPending)
+        // Tab 1 is Consist Studio
+        if (_activityResumed && _selectedTab == 1 && !_routeLaunchPending)
         {
             if (!_previewAttached)
             {
@@ -1799,11 +2265,7 @@ public class LauncherActivity : AndroidGameActivity
         catch (Exception ex)
         {
             Log.Error(LogTag, $"Could not release consist preview before route launch: {ex}");
-            if (_statusBanner != null)
-            {
-                _statusBanner.Text = "Route not started: the 3D preview could not be closed safely. Please retry.";
-                _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
-            }
+            SetStatusBanner("Route not started: the 3D preview could not be closed safely. Please retry.", LauncherTheme.AccentRed);
             return false;
         }
         finally
@@ -1813,371 +2275,218 @@ public class LauncherActivity : AndroidGameActivity
         }
     }
 
-    private LinearLayout CreateBuilderPanel()
+    // -----------------------------------------------------------------------
+    // Mode & Chip Refreshes
+    // -----------------------------------------------------------------------
+
+    private void RefreshDriveModeUi()
     {
-        var panel = new LinearLayout(this)
-        {
-            Orientation = Orientation.Vertical,
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        _tabPanels.Add(panel);
-        var previewCard = CreateGlassCard(panel, "3D CONSIST PREVIEW");
-        previewCard.LayoutParameters = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, 0, 1f)
-        { BottomMargin = Dp(6) };
-        _builderPreview = new ConsistPreviewView(this)
-        {
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        _builderPreview.SetBackgroundColor(Color.ParseColor("#C8DCF0"));
-        _builderPreview.CarTapped += id => SelectBuilderCar(id);
-        _builderPreview.CarFlipRequested += FlipBuilderCar;
-        var previewSurface = new FrameLayout(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, 0, 1f)
-        };
-        previewSurface.AddView(_builderPreview);
+        foreach (var (b, m) in _driveModeButtons)
+            LauncherTheme.StyleChipButton(this, b, _driveMode == m, LauncherTheme.AccentCyan);
 
-        var overlay = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
-                GravityFlags.Top | GravityFlags.Right)
-            { TopMargin = Dp(8), RightMargin = Dp(8), LeftMargin = Dp(8) }
-        };
-        var oppositeBtn = CreateCapsuleChip("180 View", false, AccentBlue, 0, 32);
-        oppositeBtn.Click += (_, _) => _builderPreview?.Opposite();
-        overlay.AddView(oppositeBtn);
-        var resetBtn = CreateCapsuleChip("Reset View", false, AccentBlue, 0, 32);
-        resetBtn.Click += (_, _) => _builderPreview?.Reset();
-        overlay.AddView(resetBtn);
-        var flipBtn = CreateCapsuleChip("Flip Car", false, AccentAmber, 0, 32);
-        flipBtn.Click += (_, _) => _builderPreview?.Flip();
-        overlay.AddView(flipBtn);
-        previewSurface.AddView(overlay);
-        previewCard.AddView(previewSurface);
+        bool explorerOrPlus = _driveMode == 0 || _driveMode == 3;
+        bool needsEnv = explorerOrPlus || _driveMode == 4;
 
-        var editorScroll = new ScrollView(this)
-        {
-            FillViewport = true,
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, 0, 1f)
-            { TopMargin = Dp(6) }
-        };
-        var editor = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        editorScroll.AddView(editor);
-        panel.AddView(editorScroll);
-        return panel;
+        if (_explorerGridContainer != null) _explorerGridContainer.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
+        if (_activitySection != null) _activitySection.Visibility = _driveMode == 1 ? ViewStates.Visible : ViewStates.Gone;
+        if (_timetableSection != null) _timetableSection.Visibility = _driveMode == 4 ? ViewStates.Visible : ViewStates.Gone;
+        if (_resumeSection != null) _resumeSection.Visibility = _driveMode == 2 ? ViewStates.Visible : ViewStates.Gone;
+        if (_envCard != null) _envCard.Visibility = needsEnv ? ViewStates.Visible : ViewStates.Gone;
+        if (_timeSection != null) _timeSection.Visibility = explorerOrPlus ? ViewStates.Visible : ViewStates.Gone;
+
+        UpdateAllStatusDisplays();
     }
 
-    private LinearLayout CreateTabPanel()
+    private void RefreshEnvAndDayChips()
     {
-        var panel = new LinearLayout(this)
+        for (int i = 0; i < _timeChips.Count; i++)
+            LauncherTheme.StyleChipButton(this, _timeChips[i], _timeIdx == i, LauncherTheme.AccentAmber);
+        for (int i = 0; i < _seasonChips.Count; i++)
+            LauncherTheme.StyleChipButton(this, _seasonChips[i], _seasonIdx == i, LauncherTheme.AccentCyan);
+        for (int i = 0; i < _weatherChips.Count; i++)
+            LauncherTheme.StyleChipButton(this, _weatherChips[i], _weatherIdx == i, LauncherTheme.AccentGreen);
+        for (int i = 0; i < _dayChips.Count; i++)
+            LauncherTheme.StyleChipButton(this, _dayChips[i], _dayIdx == i, LauncherTheme.AccentCyan);
+    }
+
+    private void SetStatusBanner(string message, string colorHex)
+    {
+        if (_statusBanner == null) return;
+        _statusBanner.Text = message;
+        _statusBanner.SetTextColor(Color.ParseColor(colorHex));
+    }
+
+    // -----------------------------------------------------------------------
+    // Touch Picker Dialogs (Searchable dark ListView sheets)
+    // -----------------------------------------------------------------------
+
+    private void OpenRoutePickerDialog()
+    {
+        if (_routes.Count == 0)
         {
-            Orientation = Orientation.Vertical,
-            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        };
-        return panel;
-    }
-
-    private void AddScrollableTab(FrameLayout host, LinearLayout panel)
-    {
-        var scroll = new ScrollView(this)
-        {
-            FillViewport = true,
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        scroll.AddView(panel);
-        host.AddView(scroll);
-        _tabPanels.Add(scroll);
-    }
-
-    private LinearLayout CreateGlassCard(LinearLayout parent, string header)
-    {
-        var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor(BgCard));
-        bg.SetCornerRadius(Dp(18));
-        bg.SetStroke(Dp(1), Color.ParseColor("#DCE6F2"));
-        card.Background = bg;
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-            card.Elevation = Dp(2);
-
-        card.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
-        card.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        {
-            BottomMargin = Dp(12)
-        };
-
-        var hdr = new TextView(this) { Text = header, TextSize = 13f };
-        hdr.SetTextColor(Color.ParseColor(TextSecondary));
-        hdr.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        hdr.SetPadding(0, 0, 0, Dp(8));
-        card.AddView(hdr);
-
-        parent.AddView(card);
-        return card;
-    }
-
-    private LinearLayout CreateSegmentedTrack()
-    {
-        var track = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor(BgTrack));
-        bg.SetCornerRadius(Dp(14));
-        bg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        track.Background = bg;
-        int p = Dp(3);
-        track.SetPadding(p, p, p, p);
-        track.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
-        {
-            TopMargin = Dp(4),
-            BottomMargin = Dp(12)
-        };
-        return track;
-    }
-
-    private Button CreateSegmentChip(string text, string accentHex)
-    {
-        var btn = new Button(this)
-        {
-            Text = text,
-            TextSize = 13.5f
-        };
-        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-        btn.SetAllCaps(false);
-        btn.SetMinWidth(0);
-        btn.SetMinHeight(0);
-        btn.SetMinimumWidth(0);
-        btn.SetMinimumHeight(0);
-        btn.SetPadding(Dp(13), Dp(5), Dp(13), Dp(5));
-        btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(36))
-        {
-            RightMargin = Dp(3)
-        };
-        StyleSegmentChip(btn, false, accentHex);
-        return btn;
-    }
-
-    private void StyleSegmentChip(Button btn, bool active, string accentHex)
-    {
-        var bg = new GradientDrawable();
-        bg.SetColor(active ? Color.ParseColor(accentHex) : Color.Transparent);
-        bg.SetCornerRadius(Dp(10));
-        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(65, 10, 132, 255)), bg, null)
-            : bg;
-        btn.SetTextColor(Color.ParseColor(active ? "#FFFFFF" : TextSecondary));
-        btn.SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
-    }
-
-    private Button CreateGradientPillButton(string text, string startHex, string endHex, float textSize, int widthDp, int heightDp)
-    {
-        var btn = new Button(this)
-        {
-            Text = text,
-            TextSize = textSize
-        };
-        btn.SetTextColor(Color.White);
-        btn.SetAllCaps(false);
-        var bg = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new[] { Color.ParseColor(startHex).ToArgb(), Color.ParseColor(endHex).ToArgb() });
-        bg.SetCornerRadius(Dp(heightDp / 2));
-        bg.SetStroke(Dp(1), Color.Argb(55, 255, 255, 255));
-        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null)
-            : bg;
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-            btn.Elevation = Dp(4);
-        btn.LayoutParameters = new LinearLayout.LayoutParams(Dp(widthDp), Dp(heightDp));
-        return btn;
-    }
-
-    private Button CreateCapsuleChip(string text, bool filled, string colorHex, int widthDp, int heightDp)
-    {
-        int effH = Math.Max(heightDp, 36);
-        var btn = new Button(this)
-        {
-            Text = text,
-            TextSize = 13.5f
-        };
-        btn.SetTypeface(Typeface.SansSerif, filled ? TypefaceStyle.Bold : TypefaceStyle.Normal);
-        btn.SetTextColor(Color.ParseColor(filled ? "#FFFFFF" : TextPrimary));
-        btn.SetAllCaps(false);
-        btn.SetMinWidth(0);
-        btn.SetMinHeight(0);
-        btn.SetMinimumWidth(0);
-        btn.SetMinimumHeight(0);
-        btn.SetPadding(Dp(13), 0, Dp(13), 0);
-        var bg = new GradientDrawable();
-        bg.SetColor(filled ? Color.ParseColor(colorHex) : Color.ParseColor(BgControl));
-        bg.SetCornerRadius(Dp(effH / 2));
-        bg.SetStroke(Dp(1), filled ? Color.Argb(40, 255, 255, 255) : Color.ParseColor("#CBD5E1"));
-        btn.Background = OperatingSystem.IsAndroidVersionAtLeast(21)
-            ? new RippleDrawable(ColorStateList.ValueOf(Color.Argb(75, 10, 132, 255)), bg, null)
-            : bg;
-        int w = widthDp > 0 ? Dp(widthDp) : ViewGroup.LayoutParams.WrapContent;
-        btn.LayoutParameters = new LinearLayout.LayoutParams(w, Dp(effH)) { RightMargin = Dp(6) };
-        return btn;
-    }
-
-    private TextView CreateSidebarPill(string text, string fgHex)
-    {
-        var tv = new TextView(this) { Text = text, TextSize = 11.5f };
-        tv.SetTextColor(Color.ParseColor(fgHex));
-        tv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-        tv.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#EDF3FA"));
-        bg.SetCornerRadius(Dp(10));
-        bg.SetStroke(Dp(1), Color.ParseColor("#D5E1EF"));
-        tv.Background = bg;
-        tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        return tv;
-    }
-
-    private Spinner CreateFrostedSpinner()
-    {
-        var sp = new Spinner(this);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.ParseColor("#F8FAFC"));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        sp.Background = bg;
-        sp.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
-        sp.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        {
-            TopMargin = Dp(2),
-            BottomMargin = Dp(10)
-        };
-        return sp;
-    }
-
-    private Switch AddSwitch(LinearLayout parent, string label, bool initial, Action<bool> onChanged)
-    {
-        var sw = new Switch(this) { Text = label, Checked = initial, TextSize = 15.5f };
-        sw.SetTextColor(Color.ParseColor(TextPrimary));
-        sw.SetPadding(0, Dp(10), 0, Dp(10));
-        sw.SwitchMinWidth = Dp(62);
-
-        var thumb = new GradientDrawable();
-        thumb.SetShape(ShapeType.Oval);
-        thumb.SetSize(Dp(26), Dp(26));
-        thumb.SetColor(Color.White);
-        thumb.SetStroke(Dp(1), Color.ParseColor("#CBD5E1"));
-        sw.ThumbDrawable = thumb;
-
-        var trackOn = new GradientDrawable();
-        trackOn.SetColor(Color.ParseColor("#34C759"));
-        trackOn.SetCornerRadius(Dp(16));
-        trackOn.SetSize(Dp(60), Dp(32));
-
-        var trackOff = new GradientDrawable();
-        trackOff.SetColor(Color.ParseColor("#CBD5E1"));
-        trackOff.SetCornerRadius(Dp(16));
-        trackOff.SetSize(Dp(60), Dp(32));
-
-        var trackStates = new StateListDrawable();
-        trackStates.AddState(new[] { global::Android.Resource.Attribute.StateChecked }, trackOn);
-        trackStates.AddState(Array.Empty<int>(), trackOff);
-        sw.TrackDrawable = trackStates;
-
-        sw.CheckedChange += (_, e) => onChanged(e.IsChecked);
-        parent.AddView(sw);
-        return sw;
-    }
-
-    private void AddHairlineDivider(LinearLayout parent)
-    {
-        var line = new View(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1))
-            {
-                TopMargin = Dp(8),
-                BottomMargin = Dp(8)
-            }
-        };
-        line.SetBackgroundColor(Color.ParseColor("#E2E8F0"));
-        parent.AddView(line);
-    }
-
-    private SeekBar CreateStyledSeekBar(int max, int progress)
-    {
-        var sb = new SeekBar(this) { Max = max, Progress = progress };
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-        {
-            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRose));
-            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor(AccentRoseBright));
+            SetStatusBanner("No routes found. Add a content folder in Routes › Folders & Tools.", LauncherTheme.AccentAmber);
+            SelectTab(2);
+            ToggleRoutesSubView(showStorage: true);
+            return;
         }
-        sb.SetPadding(Dp(4), Dp(6), Dp(4), Dp(8));
-        return sb;
+        var labels = _routes.Select(r => r.Name).ToList();
+        var subs = _routes.Select(r => $"{(r.IsElectrified ? "Electrified" : "Diesel/Non-AC")} • {r.PathCount} paths • {r.ActivityCount} activities").ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Routes", labels, _selectedRouteIdx, SelectRouteIndex, subs);
     }
 
-    private sealed class DarkSpinnerAdapter : ArrayAdapter<string>
+    private void OpenPathPickerDialog()
     {
-        public DarkSpinnerAdapter(Context ctx, IList<string> items)
-            : base(ctx, global::Android.Resource.Layout.SimpleSpinnerItem, items) { }
-
-        public override View GetView(int position, View? convertView, ViewGroup parent)
-        {
-            var v = (TextView)base.GetView(position, convertView, parent);
-            v.SetTextColor(Color.ParseColor(TextPrimary));
-            v.TextSize = 15f;
-            v.SetTypeface(Typeface.SansSerif, TypefaceStyle.Normal);
-            return v;
-        }
-
-        public override View GetDropDownView(int position, View? convertView, ViewGroup parent)
-        {
-            var v = (TextView)base.GetDropDownView(position, convertView, parent);
-            v.SetBackgroundColor(Color.White);
-            v.SetTextColor(Color.ParseColor(TextPrimary));
-            v.TextSize = 15f;
-            int p = (int)(13 * (Context?.Resources?.DisplayMetrics?.Density ?? 2f));
-            v.SetPadding(p, p, p, p);
-            return v;
-        }
+        if (_paths.Count == 0) return;
+        var labels = _paths.Select(p => IOPath.GetFileNameWithoutExtension(p) ?? p).ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Explore Paths", labels, _selectedPathIdx, SelectPathIndex);
     }
 
-    private TextView AddLabel(LinearLayout parent, string text, string hexColor = TextPrimary, float size = 15f)
+    private void OpenConsistPickerDialog()
     {
-        float scaledSize = size < 14f ? size + 1.5f : size;
-        var tv = new TextView(this) { Text = text, TextSize = scaledSize };
-        tv.SetTextColor(Color.ParseColor(hexColor));
-        tv.SetPadding(0, Dp(4), 0, Dp(4));
-        parent.AddView(tv);
-        return tv;
-    }
-
-    private string GetDeviceRamText()
-    {
-        try
+        if (_consists.Count == 0) return;
+        var labels = _consists.Select(c => c.DisplayName).ToList();
+        var subs = _consists.Select(c =>
         {
-            if (GetSystemService(ActivityService) is ActivityManager am)
-            {
-                var mi = new ActivityManager.MemoryInfo();
-                am.GetMemoryInfo(mi);
-                double gb = mi.TotalMem / (1024.0 * 1024.0 * 1024.0);
-                return $"Memory: {gb:F1} GB";
-            }
-        }
-        catch { }
-        return "ARM64 Device";
+            if (_metricsCache.TryGetCachedConsistSummary(c.FilePath, out var sum))
+                return $"{sum.FormatCounts()} • {sum.FormatLengthAndMass()}";
+            return IOPath.GetFileName(c.FilePath) ?? string.Empty;
+        }).ToList();
+        int currentGlobal = (_selectedConsistIdx >= 0 && _selectedConsistIdx < _filteredConsists.Count)
+            ? _consists.IndexOf(_filteredConsists[_selectedConsistIdx])
+            : -1;
+        LauncherTheme.ShowSearchablePicker(this, "Consists", labels, currentGlobal, origIdx =>
+        {
+            if (origIdx < 0 || origIdx >= _consists.Count) return;
+            if (_driveConsistSearch != null && !string.IsNullOrEmpty(_driveConsistSearch.Text))
+                _driveConsistSearch.Text = string.Empty;
+            int fIdx = _filteredConsists.IndexOf(_consists[origIdx]);
+            if (fIdx >= 0) SelectConsistIndex(fIdx);
+        }, subs);
     }
 
-    private int Dp(int dp) => (int)(dp * (Resources?.DisplayMetrics?.Density ?? 2f));
+    private void OpenActivityPickerDialog()
+    {
+        if (_activities.Count == 0) return;
+        var labels = _activities.Select(a => a.Name).ToList();
+        var subs = _activities.Select(a => string.IsNullOrWhiteSpace(a.Briefing) ? IOPath.GetFileName(a.ActFile) ?? "" : a.Briefing.Replace('\n', ' ')).ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Activities", labels, _selectedActivityIdx, SelectActivityIndex, subs);
+    }
+
+    private void OpenTimetableSetPickerDialog()
+    {
+        if (_timetableSets.Count == 0) return;
+        var labels = _timetableSets.Select(t => t.Description).ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Timetable Sets", labels, _selectedTimetableSetIdx, idx =>
+        {
+            _selectedTimetableSetIdx = idx;
+            RefreshTimetables();
+        });
+    }
+
+    private void OpenTimetableSheetPickerDialog()
+    {
+        if (_timetables.Count == 0) return;
+        var labels = _timetables.Select(t => string.IsNullOrWhiteSpace(t.Description) ? "Timetable" : t.Description).ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Timetable Sheets", labels, _selectedTimetableIdx, idx =>
+        {
+            _selectedTimetableIdx = idx;
+            RefreshTimetableTrains();
+        });
+    }
+
+    private void OpenTimetableTrainPickerDialog()
+    {
+        if (_timetableTrains.Count == 0) return;
+        var labels = _timetableTrains.Select(tr => string.IsNullOrWhiteSpace(tr.StartTime) ? tr.Train : $"{tr.Train} ({tr.StartTime})").ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Timetable Trains", labels, _selectedTimetableTrainIdx, idx =>
+        {
+            _selectedTimetableTrainIdx = idx;
+            UpdateTimetableBriefing();
+        });
+    }
+
+    private void OpenTtWeatherFilePickerDialog()
+    {
+        var labels = new List<string> { "(Use Season & Weather below)" };
+        labels.AddRange(_ttWeatherFiles.Select(f => IOPath.GetFileName(f) ?? f));
+        LauncherTheme.ShowSearchablePicker(this, "Timetable Weather", labels, _selectedTtWeatherFileIdx, idx =>
+        {
+            _selectedTtWeatherFileIdx = idx;
+            if (_ttWeatherFileValue != null && idx >= 0 && idx < labels.Count)
+                _ttWeatherFileValue.Text = labels[idx];
+        });
+    }
+
+    private void OpenStockPickerDialog()
+    {
+        if (_filteredStock.Count == 0) return;
+        var labels = _filteredStock.Select(s => s.DisplayName).ToList();
+        var subs = _filteredStock.Select(s => $"{s.FolderName}/{s.BaseName}").ToList();
+        LauncherTheme.ShowSearchablePicker(this, "Rolling Stock", labels, _selectedStockIdx, idx =>
+        {
+            _selectedStockIdx = idx;
+            if (_builderStockValue != null && idx >= 0 && idx < _filteredStock.Count)
+                _builderStockValue.Text = $"{_filteredStock[idx].DisplayName} ({_filteredStock[idx].FolderName})";
+        }, subs);
+    }
+
+    // -----------------------------------------------------------------------
+    // Selection Mutators
+    // -----------------------------------------------------------------------
+
+    private void SelectRouteIndex(int idx)
+    {
+        if (idx < 0 || idx >= _routes.Count) return;
+        _selectedRouteIdx = idx;
+        _lastRouteDir = _routes[idx].RouteDir;
+        RefreshRoutePaths();
+        _routeCardsAdapter?.NotifyDataSetChanged();
+        UpdateAllStatusDisplays();
+    }
+
+    private void SelectPathIndex(int idx)
+    {
+        if (idx < 0 || idx >= _paths.Count) return;
+        _selectedPathIdx = idx;
+        _lastPathFile = _paths[idx];
+        if (_drivePathValue != null)
+            _drivePathValue.Text = IOPath.GetFileNameWithoutExtension(_paths[idx]) ?? _paths[idx];
+        RebuildQuickPathChips();
+        UpdateAllStatusDisplays();
+    }
+
+    private void SelectConsistIndex(int filteredIdx)
+    {
+        if (filteredIdx < 0 || filteredIdx >= _filteredConsists.Count) return;
+        _selectedConsistIdx = filteredIdx;
+        _lastConsistFile = _filteredConsists[filteredIdx].FilePath;
+        if (_driveConsistValue != null)
+            _driveConsistValue.Text = _filteredConsists[filteredIdx].DisplayName;
+        RebuildQuickConsistChips();
+        _studioConsistAdapter?.NotifyDataSetChanged();
+        UpdateAllStatusDisplays();
+    }
+
+    private void SelectActivityIndex(int idx)
+    {
+        if (idx < 0 || idx >= _activities.Count) return;
+        _selectedActivityIdx = idx;
+        UpdateActivityBriefing();
+        RebuildActivityQuickList();
+        UpdateAllStatusDisplays();
+    }
+
+    // -----------------------------------------------------------------------
+    // Storage & Content Scanning
+    // -----------------------------------------------------------------------
 
     private void RefreshStorageStatus()
     {
         bool hasAll = AndroidStorageHelper.HasAllFilesAccess();
         if (_storageBadge != null)
         {
-            _storageBadge.Text = hasAll ? "All Files Access: OK" : "All Files: Tap Storage";
-            _storageBadge.SetTextColor(Color.ParseColor(hasAll ? AccentGreen : AccentAmber));
+            _storageBadge.Text = hasAll ? "Storage Access: OK" : "Grant Storage Access";
+            _storageBadge.SetTextColor(Color.ParseColor(hasAll ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber));
         }
 
         if (_grantStorageBtn != null)
@@ -2192,16 +2501,17 @@ public class LauncherActivity : AndroidGameActivity
             {
                 var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
                 row.SetGravity(GravityFlags.CenterVertical);
-                row.SetPadding(0, Dp(4), 0, Dp(4));
+                row.SetMinimumHeight(Dp(48));
+                row.SetPadding(Dp(4), Dp(4), Dp(4), Dp(4));
 
-                var tv = new TextView(this) { Text = "• " + folder, TextSize = 12f };
-                tv.SetTextColor(Color.ParseColor(TextPrimary));
+                var tv = new TextView(this) { Text = "• " + folder, TextSize = 12.5f };
+                tv.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
                 tv.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(8) };
                 row.AddView(tv);
 
                 if (!string.Equals(folder, defaultExt, StringComparison.OrdinalIgnoreCase))
                 {
-                    var remBtn = CreateCapsuleChip("Remove", false, AccentRose, 0, 28);
+                    var remBtn = LauncherTheme.MakeChipButton(this, "Remove", false, LauncherTheme.AccentRed);
                     var captured = folder;
                     remBtn.Click += (_, _) =>
                     {
@@ -2216,46 +2526,10 @@ public class LauncherActivity : AndroidGameActivity
         }
     }
 
-    private static string ReadMstsText(string path)
-    {
-        try
-        {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-                return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
-            return Encoding.UTF8.GetString(bytes);
-        }
-        catch { return string.Empty; }
-    }
-
-    private static string DescribeConsist(string conPath)
-    {
-        var fallback = IOPath.GetFileNameWithoutExtension(conPath) ?? "—";
-        try
-        {
-            var text = ReadMstsText(conPath);
-            var name = ExtractMstsQuotedValue(text, "Name");
-            if (string.IsNullOrWhiteSpace(name)) name = fallback;
-            int locos = Regex.Matches(text, @"\bEngine\s*\(", RegexOptions.IgnoreCase).Count;
-            int wagons = Regex.Matches(text, @"\bWagon\s*\(", RegexOptions.IgnoreCase).Count;
-            if (locos > 0 || wagons > 0)
-                return $"{name} ({locos}L+{wagons}W)";
-            return name;
-        }
-        catch { return fallback; }
-    }
-
-    private static string ExtractMstsQuotedValue(string content, string key)
-    {
-        if (string.IsNullOrEmpty(content)) return string.Empty;
-        var m = Regex.Match(content, $@"\b{Regex.Escape(key)}\s*\(\s*""([^""]*)""", RegexOptions.IgnoreCase);
-        return m.Success ? m.Groups[1].Value.Replace("\\n", "\n").Trim() : string.Empty;
-    }
-
     private void ScanContent()
     {
+        _heroThumbImg?.SetImageBitmap(null);
+        _metricsCache.ClearAll();
         _routes.Clear();
         _consists.Clear();
         _allStock.Clear();
@@ -2267,24 +2541,46 @@ public class LauncherActivity : AndroidGameActivity
                 var routesDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "ROUTES"));
                 if (Directory.Exists(routesDir))
                 {
-                    foreach (var dir in Directory.EnumerateDirectories(routesDir))
+                    foreach (var dir in Directory.EnumerateDirectories(routesDir).OrderBy(d => d))
                     {
                         var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly)
-                                                .Concat(Directory.EnumerateFiles(dir, "*.TRK", SearchOption.TopDirectoryOnly))
-                                                .FirstOrDefault();
-                        if (trk != null)
+                                           .Concat(Directory.EnumerateFiles(dir, "*.TRK", SearchOption.TopDirectoryOnly))
+                                           .FirstOrDefault();
+                        if (trk == null) continue;
+
+                        var trkText = ConsistMetricsCache.ReadMstsText(trk);
+                        var friendly = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Name");
+                        if (string.IsNullOrWhiteSpace(friendly))
+                            friendly = IOPath.GetFileName(dir) ?? "Route";
+                        var desc = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Description");
+                        bool electrified = Regex.IsMatch(trkText, @"\bElectrified\s*\(\s*0*1\s*\)", RegexOptions.IgnoreCase);
+                        string shortDesc = string.IsNullOrWhiteSpace(desc) ? "" : desc.Replace("\r", " ").Replace("\n", " ").Trim();
+                        if (shortDesc.Length > 200) shortDesc = shortDesc.Substring(0, 197) + "...";
+
+                        var graphic = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "Graphic");
+                        var loading = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "LoadingScreen");
+
+                        int pathCnt = 0;
+                        try
                         {
-                            var trkText = ReadMstsText(trk);
-                            var friendly = ExtractMstsQuotedValue(trkText, "Name");
-                            if (string.IsNullOrWhiteSpace(friendly))
-                                friendly = IOPath.GetFileName(dir);
-                            var desc = ExtractMstsQuotedValue(trkText, "Description");
-                            bool electrified = Regex.IsMatch(trkText, @"\bElectrified\s*\(\s*0*1\s*\)", RegexOptions.IgnoreCase);
-                            string tag = electrified ? "[Electrified] " : "";
-                            string shortDesc = string.IsNullOrWhiteSpace(desc) ? "" : desc.Replace("\r", " ").Replace("\n", " ").Trim();
-                            if (shortDesc.Length > 180) shortDesc = shortDesc.Substring(0, 177) + "...";
-                            _routes.Add(new RouteEntry(friendly, dir, tag + shortDesc));
+                            var pDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "PATHS"));
+                            if (Directory.Exists(pDir))
+                                pathCnt = Directory.EnumerateFiles(pDir, "*.pat", SearchOption.TopDirectoryOnly).Count()
+                                    + Directory.EnumerateFiles(pDir, "*.PAT", SearchOption.TopDirectoryOnly).Count();
                         }
+                        catch { }
+
+                        int actCnt = 0;
+                        try
+                        {
+                            var aDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "ACTIVITIES"));
+                            if (Directory.Exists(aDir))
+                                actCnt = Directory.EnumerateFiles(aDir, "*.act", SearchOption.TopDirectoryOnly).Count()
+                                    + Directory.EnumerateFiles(aDir, "*.ACT", SearchOption.TopDirectoryOnly).Count();
+                        }
+                        catch { }
+
+                        _routes.Add(new RouteEntry(friendly, dir, shortDesc, electrified, graphic, loading, pathCnt, actCnt));
                     }
                 }
 
@@ -2294,7 +2590,10 @@ public class LauncherActivity : AndroidGameActivity
                     foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly)
                                                 .Concat(Directory.EnumerateFiles(consistsDir, "*.CON", SearchOption.TopDirectoryOnly))
                                                 .OrderBy(c => c))
-                        _consists.Add(new ConsistEntry(DescribeConsist(con), con));
+                    {
+                        var (disp, rawName) = DescribeConsistQuick(con);
+                        _consists.Add(new ConsistEntry(disp, con, rawName));
+                    }
                 }
 
                 var trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET"));
@@ -2308,7 +2607,7 @@ public class LauncherActivity : AndroidGameActivity
                             var ext = IOPath.GetExtension(file).ToLowerInvariant();
                             if (ext != ".eng" && ext != ".wag") continue;
                             var baseName = IOPath.GetFileNameWithoutExtension(file) ?? string.Empty;
-                            var friendly = ExtractMstsQuotedValue(ReadMstsText(file), "Name");
+                            var friendly = ConsistMetricsCache.ExtractMstsQuotedValue(ConsistMetricsCache.ReadMstsText(file), "Name");
                             if (string.IsNullOrWhiteSpace(friendly)) friendly = baseName;
                             var tag = ext == ".eng" ? "[LOCO]" : "[CAR]";
                             _allStock.Add(new StockEntry
@@ -2332,23 +2631,89 @@ public class LauncherActivity : AndroidGameActivity
         if (_routeCountBadge != null)
             _routeCountBadge.Text = $"{_routes.Count} routes • {_consists.Count} consists";
 
-        if (_routeSpinner != null)
+        _selectedRouteIdx = _routes.Count > 0 ? 0 : -1;
+        if (!string.IsNullOrEmpty(_lastRouteDir))
         {
-            var names = _routes.Count > 0 ? _routes.Select(r => r.Name).ToList() : new List<string> { "(No routes found)" };
-            _routeSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-            if (!string.IsNullOrEmpty(_lastRouteDir))
+            int savedIdx = _routes.FindIndex(r => string.Equals(r.RouteDir, _lastRouteDir, StringComparison.OrdinalIgnoreCase));
+            if (savedIdx >= 0) _selectedRouteIdx = savedIdx;
+        }
+
+        ApplyRouteFilter();
+        ApplyConsistFilter();
+        ApplyStockFilter();
+        RefreshRoutePaths();
+        ScanSaves();
+        UpdateAllStatusDisplays();
+    }
+
+    private static (string DisplayName, string RawName) DescribeConsistQuick(string conPath)
+    {
+        var fallback = IOPath.GetFileNameWithoutExtension(conPath) ?? "—";
+        try
+        {
+            var text = ConsistMetricsCache.ReadMstsText(conPath);
+            var name = ConsistMetricsCache.ExtractMstsQuotedValue(text, "Name");
+            if (string.IsNullOrWhiteSpace(name)) name = fallback;
+            int locos = Regex.Matches(text, @"\bEngine\s*\(", RegexOptions.IgnoreCase).Count;
+            int wagons = Regex.Matches(text, @"\bWagon\s*\(", RegexOptions.IgnoreCase).Count;
+            string disp = (locos > 0 || wagons > 0) ? $"{name} ({locos}L+{wagons}W)" : name;
+            return (disp, name);
+        }
+        catch { return (fallback, fallback); }
+    }
+
+    private void ApplyRouteFilter()
+    {
+        string q = _routeSearchInput?.Text?.Trim() ?? string.Empty;
+        _filteredRoutes.Clear();
+        foreach (var r in _routes)
+        {
+            if (_routeElectrifiedFilter == 1 && !r.IsElectrified) continue;
+            if (_routeElectrifiedFilter == 2 && r.IsElectrified) continue;
+            if (!string.IsNullOrEmpty(q) &&
+                !r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !r.Description.Contains(q, StringComparison.OrdinalIgnoreCase))
+                continue;
+            _filteredRoutes.Add(r);
+        }
+        _routeCardsAdapter?.NotifyDataSetChanged();
+    }
+
+    private void ApplyConsistFilter(string? overrideQuery = null)
+    {
+        string q = (overrideQuery ?? _driveConsistSearch?.Text ?? _studioConsistSearch?.Text ?? string.Empty).Trim();
+
+        _filteredConsists.Clear();
+        foreach (var c in _consists)
+        {
+            if (string.IsNullOrEmpty(q) ||
+                c.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (IOPath.GetFileNameWithoutExtension(c.FilePath)?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
             {
-                int savedRouteIdx = _routes.FindIndex(r => string.Equals(r.RouteDir, _lastRouteDir, StringComparison.OrdinalIgnoreCase));
-                if (savedRouteIdx >= 0) _routeSpinner.SetSelection(savedRouteIdx);
+                _filteredConsists.Add(c);
             }
         }
 
-        ApplyConsistFilter();
-        ApplyStockFilter();
+        if (_filteredConsists.Count == 0)
+        {
+            _selectedConsistIdx = -1;
+        }
+        else
+        {
+            int savedIdx = !string.IsNullOrEmpty(_lastConsistFile)
+                ? _filteredConsists.FindIndex(c => string.Equals(c.FilePath, _lastConsistFile, StringComparison.OrdinalIgnoreCase))
+                : -1;
+            _selectedConsistIdx = savedIdx >= 0 ? savedIdx : 0;
+        }
 
-        RefreshRoutePaths();
-        ScanSaves();
-        UpdateHeroBanner();
+        if (_driveConsistValue != null)
+            _driveConsistValue.Text = (_selectedConsistIdx >= 0 && _selectedConsistIdx < _filteredConsists.Count)
+                ? _filteredConsists[_selectedConsistIdx].DisplayName
+                : (_consists.Count == 0 ? "(No consists found)" : $"(No match for '{q}')");
+
+        RebuildQuickConsistChips();
+        _studioConsistAdapter?.NotifyDataSetChanged();
+        UpdateAllStatusDisplays();
     }
 
     private void ApplyStockFilter()
@@ -2367,20 +2732,523 @@ public class LauncherActivity : AndroidGameActivity
             _filteredStock.Add(s);
         }
 
-        if (_builderStockSpinner != null)
+        _selectedStockIdx = _filteredStock.Count > 0 ? 0 : -1;
+        if (_builderStockValue != null)
         {
-            var names = _filteredStock.Count > 0
-                ? _filteredStock.Select(s => $"{s.DisplayName} ({s.FolderName})").ToList()
-                : new List<string> { _allStock.Count == 0 ? "(No TRAINS/TRAINSET .eng/.wag found)" : "(No matching stock)" };
-            _builderStockSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+            _builderStockValue.Text = _selectedStockIdx >= 0
+                ? $"{_filteredStock[_selectedStockIdx].DisplayName} ({_filteredStock[_selectedStockIdx].FolderName})"
+                : (_allStock.Count == 0 ? "(No TRAINS/TRAINSET .eng/.wag found)" : "(No matching stock)");
         }
     }
 
+    private void RefreshRoutePaths()
+    {
+        _paths.Clear();
+        _activities.Clear();
+        _timetableSets.Clear();
+        _timetables.Clear();
+        _timetableTrains.Clear();
+        _ttWeatherFiles.Clear();
+
+        if (_selectedRouteIdx >= 0 && _selectedRouteIdx < _routes.Count)
+        {
+            var route = _routes[_selectedRouteIdx];
+            var routeDir = route.RouteDir;
+
+            var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "PATHS"));
+            if (Directory.Exists(pathsDir))
+            {
+                foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly)
+                                             .Concat(Directory.EnumerateFiles(pathsDir, "*.PAT", SearchOption.TopDirectoryOnly))
+                                             .OrderBy(p => p))
+                    _paths.Add(pat);
+            }
+
+            var actDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "ACTIVITIES"));
+            if (Directory.Exists(actDir))
+            {
+                foreach (var act in Directory.EnumerateFiles(actDir, "*.act", SearchOption.TopDirectoryOnly)
+                                             .Concat(Directory.EnumerateFiles(actDir, "*.ACT", SearchOption.TopDirectoryOnly))
+                                             .OrderBy(a => a))
+                {
+                    var text = ConsistMetricsCache.ReadMstsText(act);
+                    var name = ConsistMetricsCache.ExtractMstsQuotedValue(text, "Name");
+                    if (string.IsNullOrWhiteSpace(name))
+                        name = IOPath.GetFileNameWithoutExtension(act) ?? act;
+                    var brief = ConsistMetricsCache.ExtractMstsQuotedValue(text, "Briefing");
+                    if (string.IsNullOrWhiteSpace(brief))
+                        brief = ConsistMetricsCache.ExtractMstsQuotedValue(text, "Description");
+                    _activities.Add(new ActivityEntry(name, act, brief));
+                }
+
+                var orTtDir = FileSystemCompat.ResolvePath(IOPath.Combine(actDir, "OPENRAILS"));
+                if (Directory.Exists(orTtDir))
+                {
+                    foreach (var ttFile in Directory.EnumerateFiles(orTtDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
+                    {
+                        var ext = IOPath.GetExtension(ttFile).ToLowerInvariant();
+                        try
+                        {
+                            if (ext == ".timetable_or" || ext == ".timetable-or")
+                            {
+                                var lite = new TimetableFileLite(ttFile);
+                                if (lite.Trains.Count > 0)
+                                    _timetableSets.Add(new TimetableSetEntry(
+                                        lite.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
+                                        ttFile,
+                                        new List<TimetableFileLite> { lite }));
+                            }
+                            else if (ext == ".timetablelist_or" || ext == ".timetablelist-or")
+                            {
+                                var grp = new TimetableGroupFileLite(ttFile, orTtDir);
+                                if (grp.ORTTInfo.Count > 0)
+                                    _timetableSets.Add(new TimetableSetEntry(
+                                        grp.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
+                                        ttFile,
+                                        grp.ORTTInfo));
+                            }
+                        }
+                        catch (Exception ex) { Log.Warn(LogTag, $"Skipping timetable {ttFile}: {ex.Message}"); }
+                    }
+                }
+            }
+
+            var weatherDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "WeatherFiles"));
+            if (Directory.Exists(weatherDir))
+            {
+                foreach (var wf in Directory.EnumerateFiles(weatherDir, "*", SearchOption.TopDirectoryOnly)
+                    .Where(f => IOPath.GetExtension(f).Equals(".weather-or", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f))
+                    _ttWeatherFiles.Add(wf);
+            }
+        }
+
+        _selectedPathIdx = _paths.Count > 0 ? 0 : -1;
+        if (!string.IsNullOrEmpty(_lastPathFile))
+        {
+            int savedPath = _paths.FindIndex(p => string.Equals(p, _lastPathFile, StringComparison.OrdinalIgnoreCase));
+            if (savedPath >= 0) _selectedPathIdx = savedPath;
+        }
+
+        if (_drivePathValue != null)
+            _drivePathValue.Text = (_selectedPathIdx >= 0 && _selectedPathIdx < _paths.Count)
+                ? (IOPath.GetFileNameWithoutExtension(_paths[_selectedPathIdx]) ?? "—")
+                : "(No paths found)";
+
+        _selectedActivityIdx = _activities.Count > 0 ? 0 : -1;
+        _selectedTimetableSetIdx = _timetableSets.Count > 0 ? 0 : -1;
+        _selectedTtWeatherFileIdx = 0;
+
+        if (_ttWeatherFileValue != null)
+            _ttWeatherFileValue.Text = "(Use Season & Weather below)";
+
+        RebuildQuickPathChips();
+        ApplyActivityFilter();
+        UpdateActivityBriefing();
+        RefreshTimetables();
+    }
+
+    private void ApplyActivityFilter()
+    {
+        string q = _activitySearchInput?.Text?.Trim() ?? string.Empty;
+        _filteredActivities.Clear();
+        foreach (var a in _activities)
+        {
+            if (string.IsNullOrEmpty(q) || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+                _filteredActivities.Add(a);
+        }
+        RebuildActivityQuickList();
+    }
+
+    private void RebuildActivityQuickList()
+    {
+        if (_activityQuickList == null) return;
+        _activityQuickList.RemoveAllViews();
+        int cap = Math.Min(_filteredActivities.Count, 12);
+        for (int i = 0; i < cap; i++)
+        {
+            var act = _filteredActivities[i];
+            int origIdx = _activities.IndexOf(act);
+            bool active = origIdx == _selectedActivityIdx;
+            var btn = LauncherTheme.MakeChipButton(this, act.Name, active, LauncherTheme.AccentAmber, 48);
+            btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(48)) { BottomMargin = Dp(6) };
+            btn.Gravity = GravityFlags.Left | GravityFlags.CenterVertical;
+            btn.Click += (_, _) => SelectActivityIndex(origIdx);
+            _activityQuickList.AddView(btn);
+        }
+        if (_filteredActivities.Count > cap)
+            LauncherTheme.MakeLabel(this, _activityQuickList, $"+ {_filteredActivities.Count - cap} more — tap Selected Activity above to search all.", LauncherTheme.TextMuted, 11.5f);
+    }
+
+    private void RebuildQuickPathChips()
+    {
+        if (_quickPathChipsRow == null) return;
+        _quickPathChipsRow.RemoveAllViews();
+        int cap = Math.Min(_paths.Count, 8);
+        for (int i = 0; i < cap; i++)
+        {
+            int idx = i;
+            string name = IOPath.GetFileNameWithoutExtension(_paths[i]) ?? "Path";
+            var chip = LauncherTheme.MakeChipButton(this, name, _selectedPathIdx == idx, LauncherTheme.AccentCyan);
+            chip.Click += (_, _) => SelectPathIndex(idx);
+            _quickPathChipsRow.AddView(chip);
+        }
+    }
+
+    private void RebuildQuickConsistChips()
+    {
+        if (_quickConsistChipsRow == null) return;
+        _quickConsistChipsRow.RemoveAllViews();
+        int cap = Math.Min(_filteredConsists.Count, 8);
+        for (int i = 0; i < cap; i++)
+        {
+            int idx = i;
+            var chip = LauncherTheme.MakeChipButton(this, _filteredConsists[i].DisplayName, _selectedConsistIdx == idx, LauncherTheme.AccentAmber);
+            chip.Click += (_, _) => SelectConsistIndex(idx);
+            _quickConsistChipsRow.AddView(chip);
+        }
+    }
+
+    private void RefreshTimetables()
+    {
+        _timetables.Clear();
+        if (_selectedTimetableSetIdx >= 0 && _selectedTimetableSetIdx < _timetableSets.Count)
+            _timetables.AddRange(_timetableSets[_selectedTimetableSetIdx].Timetables);
+
+        _selectedTimetableIdx = _timetables.Count > 0 ? 0 : -1;
+        if (_ttSetValue != null)
+            _ttSetValue.Text = (_selectedTimetableSetIdx >= 0 && _selectedTimetableSetIdx < _timetableSets.Count)
+                ? _timetableSets[_selectedTimetableSetIdx].Description
+                : "(No timetables found)";
+        if (_ttSheetValue != null)
+            _ttSheetValue.Text = (_selectedTimetableIdx >= 0 && _selectedTimetableIdx < _timetables.Count)
+                ? (string.IsNullOrWhiteSpace(_timetables[_selectedTimetableIdx].Description) ? "Timetable" : _timetables[_selectedTimetableIdx].Description)
+                : "(No timetable sheets)";
+
+        RefreshTimetableTrains();
+    }
+
+    private void RefreshTimetableTrains()
+    {
+        _timetableTrains.Clear();
+        if (_selectedTimetableIdx >= 0 && _selectedTimetableIdx < _timetables.Count)
+        {
+            var trains = new List<TimetableFileLite.TrainInformation>(_timetables[_selectedTimetableIdx].Trains);
+            trains.Sort();
+            _timetableTrains.AddRange(trains);
+        }
+        _selectedTimetableTrainIdx = _timetableTrains.Count > 0 ? 0 : -1;
+        if (_ttTrainValue != null)
+            _ttTrainValue.Text = (_selectedTimetableTrainIdx >= 0 && _selectedTimetableTrainIdx < _timetableTrains.Count)
+                ? (string.IsNullOrWhiteSpace(_timetableTrains[_selectedTimetableTrainIdx].StartTime)
+                    ? _timetableTrains[_selectedTimetableTrainIdx].Train
+                    : $"{_timetableTrains[_selectedTimetableTrainIdx].Train} ({_timetableTrains[_selectedTimetableTrainIdx].StartTime})")
+                : "(No trains found)";
+        UpdateTimetableBriefing();
+    }
+
+    private void UpdateTimetableBriefing()
+    {
+        if (_ttBriefingView != null)
+        {
+            if (_selectedTimetableTrainIdx >= 0 && _selectedTimetableTrainIdx < _timetableTrains.Count)
+            {
+                var tr = _timetableTrains[_selectedTimetableTrainIdx];
+                var info = tr.ToInfo();
+                var cons = string.IsNullOrWhiteSpace(tr.LeadingConsist) ? tr.Consist : tr.LeadingConsist;
+                var extra = string.IsNullOrWhiteSpace(cons) ? "" : $"\nConsist: {cons}";
+                _ttBriefingView.Text = string.Join("\n", info) + extra;
+            }
+            else
+            {
+                _ttBriefingView.Text = "No .timetable_or files found in this route's ACTIVITIES/OPENRAILS folder.";
+            }
+        }
+        UpdateAllStatusDisplays();
+    }
+
+    private void UpdateActivityBriefing()
+    {
+        if (_activityValue != null)
+            _activityValue.Text = (_selectedActivityIdx >= 0 && _selectedActivityIdx < _activities.Count)
+                ? _activities[_selectedActivityIdx].Name
+                : "(No activities found)";
+        if (_activityBriefingView != null)
+        {
+            if (_selectedActivityIdx >= 0 && _selectedActivityIdx < _activities.Count)
+            {
+                var brief = _activities[_selectedActivityIdx].Briefing;
+                _activityBriefingView.Text = string.IsNullOrWhiteSpace(brief)
+                    ? "No briefing text included in this activity."
+                    : brief;
+            }
+            else
+            {
+                _activityBriefingView.Text = "No .act files found in this route's ACTIVITIES folder.";
+            }
+        }
+    }
+
+    private void ScanSaves()
+    {
+        _saves.Clear();
+        try
+        {
+            var saveDir = UserSettings.UserDataFolder;
+            if (!string.IsNullOrEmpty(saveDir) && Directory.Exists(saveDir))
+            {
+                foreach (var sf in new DirectoryInfo(saveDir).GetFiles("*.save").OrderByDescending(f => f.LastWriteTime))
+                {
+                    var label = $"{IOPath.GetFileNameWithoutExtension(sf.Name)} ({sf.Length / 1024} KB)";
+                    _saves.Add(new SaveEntry(label, sf.FullName));
+                }
+            }
+        }
+        catch { }
+
+        if (_saves.Count == 0) _selectedSaveIdx = -1;
+        else if (_selectedSaveIdx < 0 || _selectedSaveIdx >= _saves.Count) _selectedSaveIdx = 0;
+
+        if (_savesListContainer != null)
+        {
+            _savesListContainer.RemoveAllViews();
+            if (_saves.Count == 0)
+            {
+                LauncherTheme.MakeLabel(this, _savesListContainer, "No saved games found yet — pause in-game (F2) to create a save.", LauncherTheme.TextMuted, 12.5f);
+            }
+            else
+            {
+                for (int i = 0; i < _saves.Count; i++)
+                {
+                    int cap = i;
+                    var btn = LauncherTheme.MakeChipButton(this, _saves[i].Label, _selectedSaveIdx == cap, LauncherTheme.AccentGreen, 50);
+                    btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(50)) { BottomMargin = Dp(6) };
+                    btn.Gravity = GravityFlags.Left | GravityFlags.CenterVertical;
+                    btn.Click += (_, _) => { _selectedSaveIdx = cap; ScanSaves(); UpdateAllStatusDisplays(); };
+                    _savesListContainer.AddView(btn);
+                }
+            }
+        }
+    }
+
+    private void DeleteSelectedSave()
+    {
+        if (_selectedSaveIdx < 0 || _selectedSaveIdx >= _saves.Count) return;
+        try
+        {
+            var saveFile = _saves[_selectedSaveIdx].SaveFile;
+            var stem = IOPath.Combine(IOPath.GetDirectoryName(saveFile) ?? "", IOPath.GetFileNameWithoutExtension(saveFile) ?? "");
+            foreach (var ext in new[] { ".save", ".replay", ".txt", ".png", ".evaluation.txt" })
+            {
+                if (File.Exists(stem + ext)) File.Delete(stem + ext);
+            }
+        }
+        catch { }
+        ScanSaves();
+        UpdateAllStatusDisplays();
+    }
+
+    // -----------------------------------------------------------------------
+    // Top Status Bar, Hero Card & Live Async Consist Metrics
+    // -----------------------------------------------------------------------
+
+    private void UpdateAllStatusDisplays()
+    {
+        RouteEntry? route = (_selectedRouteIdx >= 0 && _selectedRouteIdx < _routes.Count) ? _routes[_selectedRouteIdx] : null;
+        string routeName = route?.Name ?? "No Route Selected";
+
+        if (_topRouteValue != null) _topRouteValue.Text = routeName;
+        if (_driveRouteValue != null) _driveRouteValue.Text = routeName;
+        if (_driveRouteDescView != null)
+        {
+            string desc = route?.Description ?? string.Empty;
+            _driveRouteDescView.Text = desc;
+            _driveRouteDescView.Visibility = string.IsNullOrWhiteSpace(desc) ? ViewStates.Gone : ViewStates.Visible;
+        }
+        if (_activitySection?.GetChildAt(0) is LinearLayout actCard && actCard.Tag is TextView actRouteTv)
+            actRouteTv.Text = routeName;
+        if (_timetableSection?.Tag is TextView ttRouteTv)
+            ttRouteTv.Text = routeName;
+        if (_heroPresetPill != null)
+            _heroPresetPill.Text = _graphicsProfile;
+
+        // Hero Thumbnail
+        if (route != null)
+        {
+            var bmp = _metricsCache.GetOrLoadRouteThumbnail(route.RouteDir, route.GraphicFile, route.LoadingScreenFile);
+            if (bmp != null && _heroThumbImg != null && _heroThumbMono != null)
+            {
+                _heroThumbImg.SetImageBitmap(bmp);
+                _heroThumbImg.Visibility = ViewStates.Visible;
+                _heroThumbMono.Visibility = ViewStates.Gone;
+            }
+            else if (_heroThumbImg != null && _heroThumbMono != null)
+            {
+                _heroThumbImg.Visibility = ViewStates.Gone;
+                _heroThumbMono.Visibility = ViewStates.Visible;
+                _heroThumbMono.Text = ConsistMetricsCache.GetRouteMonogram(route.Name);
+                _heroThumbMono.Background = ConsistMetricsCache.CreateRouteBadgeDrawable(this, route.Name, route.IsElectrified);
+            }
+        }
+        else if (_heroThumbImg != null && _heroThumbMono != null)
+        {
+            _heroThumbImg.Visibility = ViewStates.Gone;
+            _heroThumbMono.Visibility = ViewStates.Visible;
+            _heroThumbMono.Text = "OR";
+        }
+
+        // Hero Text by Drive Mode
+        string pathName = (_selectedPathIdx >= 0 && _selectedPathIdx < _paths.Count) ? IOPath.GetFileNameWithoutExtension(_paths[_selectedPathIdx]) ?? "—" : "—";
+        string timeStr = TimeLabels[Math.Clamp(_timeIdx, 0, TimeLabels.Length - 1)];
+        string seasonStr = SeasonLabels[Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1)];
+        string weatherStr = WeatherLabels[Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1)];
+
+        string? activeConPath = null;
+        string? activeConLabel = null;
+
+        if (_driveMode == 1)
+        {
+            var act = (_selectedActivityIdx >= 0 && _selectedActivityIdx < _activities.Count) ? _activities[_selectedActivityIdx] : null;
+            if (_heroKicker != null) _heroKicker.Text = "ACTIVITY (AI TRAFFIC & SCHEDULE)";
+            if (_heroTitle != null) _heroTitle.Text = act?.Name ?? "No Activity Selected";
+            if (_heroSubtitle != null) _heroSubtitle.Text = $"{routeName}  •  {_graphicsProfile}";
+            if (_heroDesc != null)
+            {
+                _heroDesc.Text = route?.Description ?? string.Empty;
+                _heroDesc.Visibility = string.IsNullOrWhiteSpace(_heroDesc.Text) ? ViewStates.Gone : ViewStates.Visible;
+            }
+            if (act != null)
+            {
+                activeConLabel = $"Activity: {act.Name}";
+                RefreshActivityConsistMetricsAsync(act.ActFile);
+                return;
+            }
+        }
+        else if (_driveMode == 2)
+        {
+            var save = (_selectedSaveIdx >= 0 && _selectedSaveIdx < _saves.Count) ? _saves[_selectedSaveIdx] : null;
+            if (_heroKicker != null) _heroKicker.Text = "RESUME SAVED SESSION";
+            if (_heroTitle != null) _heroTitle.Text = save?.Label ?? "No Saved Games";
+            if (_heroSubtitle != null) _heroSubtitle.Text = $"{_saves.Count} save(s) available  •  {_graphicsProfile}";
+            if (_heroDesc != null) _heroDesc.Visibility = ViewStates.Gone;
+            SetTopConsistMetrics(save?.Label ?? "Saved Session", "Restores saved train", "—");
+            return;
+        }
+        else if (_driveMode == 4)
+        {
+            var tr = (_selectedTimetableTrainIdx >= 0 && _selectedTimetableTrainIdx < _timetableTrains.Count) ? _timetableTrains[_selectedTimetableTrainIdx] : null;
+            if (_heroKicker != null) _heroKicker.Text = "TIMETABLE SERVICE";
+            if (_heroTitle != null) _heroTitle.Text = tr != null ? $"{tr.Train} ({tr.StartTime})" : "No Timetable Service";
+            string ttName = (_selectedTimetableIdx >= 0 && _selectedTimetableIdx < _timetables.Count) ? (_timetables[_selectedTimetableIdx].Description ?? "Timetable") : "—";
+            string dayStr = DayLabels[Math.Clamp(_dayIdx, 0, DayLabels.Length - 1)];
+            if (_heroSubtitle != null) _heroSubtitle.Text = $"{ttName} • {dayStr} • {seasonStr}/{weatherStr}";
+            if (_heroDesc != null) _heroDesc.Visibility = ViewStates.Gone;
+            string ttCon = tr != null ? (string.IsNullOrWhiteSpace(tr.LeadingConsist) ? tr.Consist : tr.LeadingConsist) : string.Empty;
+            activeConLabel = string.IsNullOrWhiteSpace(ttCon) ? "Timetable Consist" : ttCon;
+            if (!string.IsNullOrWhiteSpace(ttCon))
+            {
+                var foundCon = _consists.FirstOrDefault(c =>
+                    string.Equals(IOPath.GetFileNameWithoutExtension(c.FilePath), IOPath.GetFileNameWithoutExtension(ttCon), StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c.RawName, ttCon, StringComparison.OrdinalIgnoreCase));
+                activeConPath = foundCon?.FilePath;
+            }
+        }
+        else
+        {
+            var con = (_selectedConsistIdx >= 0 && _selectedConsistIdx < _filteredConsists.Count) ? _filteredConsists[_selectedConsistIdx] : null;
+            if (_heroKicker != null) _heroKicker.Text = _driveMode == 3 ? "EXPLORE+ IN ACTIVITY (AI TRAFFIC)" : "EXPLORE ROUTE";
+            if (_heroTitle != null) _heroTitle.Text = routeName;
+            if (_heroSubtitle != null) _heroSubtitle.Text = $"Path: {pathName}  •  {timeStr}  •  {seasonStr}  •  {weatherStr}";
+            if (_heroDesc != null)
+            {
+                _heroDesc.Text = route?.Description ?? string.Empty;
+                _heroDesc.Visibility = string.IsNullOrWhiteSpace(_heroDesc.Text) ? ViewStates.Gone : ViewStates.Visible;
+            }
+            activeConPath = con?.FilePath;
+            activeConLabel = con?.DisplayName;
+        }
+
+        if (!string.IsNullOrEmpty(activeConPath))
+            RefreshConsistMetricsAsync(activeConPath, activeConLabel ?? "Consist");
+        else
+            SetTopConsistMetrics(activeConLabel ?? "No Consist Selected", "0 vehicles", "—");
+    }
+
+    private void SetTopConsistMetrics(string consistName, string vehiclesText, string specText)
+    {
+        if (_topConsistValue != null) _topConsistValue.Text = consistName;
+        if (_topVehiclesValue != null) _topVehiclesValue.Text = vehiclesText;
+        if (_topSpecValue != null) _topSpecValue.Text = specText;
+        if (_driveConsistSpec != null)
+            _driveConsistSpec.Text = $"{vehiclesText}  •  {specText}";
+    }
+
+    private void RefreshConsistMetricsAsync(string conPath, string fallbackName)
+    {
+        if (_metricsCache.TryGetCachedConsistSummary(conPath, out var cached))
+        {
+            SetTopConsistMetrics(cached.DisplayName, cached.FormatCounts(), cached.FormatLengthAndMass());
+            return;
+        }
+
+        SetTopConsistMetrics(fallbackName, "Calculating...", "...");
+        _metricsCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _metricsCts = cts;
+        var roots = AndroidStorageHelper.GetSavedContentFolders(this);
+
+        _ = Task.Run(() =>
+        {
+            if (cts.Token.IsCancellationRequested) return;
+            var sum = _metricsCache.GetOrComputeConsistSummary(conPath, roots, fallbackName);
+            if (cts.Token.IsCancellationRequested || IsFinishing || IsDestroyed) return;
+            RunOnUiThread(() =>
+            {
+                if (cts.Token.IsCancellationRequested || IsFinishing || IsDestroyed) return;
+                SetTopConsistMetrics(sum.DisplayName, sum.FormatCounts(), sum.FormatLengthAndMass());
+                _studioConsistAdapter?.NotifyDataSetChanged();
+            });
+        }, cts.Token);
+    }
+
+    private void RefreshActivityConsistMetricsAsync(string actPath)
+    {
+        SetTopConsistMetrics("Resolving activity consist...", "Checking .srv", "...");
+        _metricsCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _metricsCts = cts;
+        var roots = AndroidStorageHelper.GetSavedContentFolders(this);
+
+        _ = Task.Run(() =>
+        {
+            if (cts.Token.IsCancellationRequested) return;
+            string? conPath = _metricsCache.TryResolveActivityPlayerConsistPath(actPath, roots);
+            ConsistSummary? sum = !string.IsNullOrEmpty(conPath)
+                ? _metricsCache.GetOrComputeConsistSummary(conPath, roots)
+                : null;
+            if (cts.Token.IsCancellationRequested || IsFinishing || IsDestroyed) return;
+            RunOnUiThread(() =>
+            {
+                if (cts.Token.IsCancellationRequested || IsFinishing || IsDestroyed) return;
+                if (sum.HasValue)
+                    SetTopConsistMetrics(sum.Value.DisplayName, sum.Value.FormatCounts(), sum.Value.FormatLengthAndMass());
+                else
+                    SetTopConsistMetrics("Activity Controlled", "Service consist", "—");
+            });
+        }, cts.Token);
+    }
+
+    // -----------------------------------------------------------------------
+    // Consist Studio Helpers & Virtualized Adapters
+    // -----------------------------------------------------------------------
+
+    private static string GetBuilderWagonPath(BuilderCarItem car) => IOPath.Combine(
+        car.RootDir, "TRAINS", "TRAINSET", car.FolderName, car.BaseName + (car.IsEngine ? ".eng" : ".wag"));
+
     private void AddSelectedStockToBuilder(bool flip, int count)
     {
-        int idx = _builderStockSpinner?.SelectedItemPosition ?? -1;
-        if (idx < 0 || idx >= _filteredStock.Count) return;
-        var st = _filteredStock[idx];
+        if (_selectedStockIdx < 0 || _selectedStockIdx >= _filteredStock.Count) return;
+        var st = _filteredStock[_selectedStockIdx];
         for (int i = 0; i < count; i++)
         {
             _builderCars.Add(new BuilderCarItem
@@ -2399,16 +3267,21 @@ public class LauncherActivity : AndroidGameActivity
     private void RefreshBuilderListUi()
     {
         SyncBuilderPreview();
-        int locos = _builderCars.Count(c => c.IsEngine);
-        int wagons = _builderCars.Count - locos;
+        var summary = _metricsCache.ComputeBuilderSummary(
+            _builderCars.Select(c => (GetBuilderWagonPath(c), c.IsEngine)));
+
         if (_builderSummaryView != null)
-            _builderSummaryView.Text = $"{locos} Loco(s) • {wagons} Car(s) • Tap a car to target it, ⇄ to flip, ↑/↓ to reorder";
+        {
+            _builderSummaryView.Text = _builderCars.Count == 0
+                ? "0 Locos • 0 Wagons — add rolling stock below."
+                : $"{summary.FormatCounts()}  •  {summary.FormatLengthAndMass()}";
+        }
 
         if (_builderItemsContainer == null) return;
         _builderItemsContainer.RemoveAllViews();
         if (_builderCars.Count == 0)
         {
-            AddLabel(_builderItemsContainer, "Consist is empty — add at least one Locomotive first, or tap 'Load Selected .con'.", TextMuted, 12f);
+            LauncherTheme.MakeLabel(this, _builderItemsContainer, "Consist is empty — add at least one Locomotive or pick a .con from the library.", LauncherTheme.TextMuted, 12.5f);
             return;
         }
 
@@ -2416,17 +3289,20 @@ public class LauncherActivity : AndroidGameActivity
         {
             var car = _builderCars[i];
             string id = car.PreviewId;
-            int pos = _builderCars.IndexOf(car);
-            if (pos < 0) continue;
+            int pos = i;
+            bool selected = id == _selectedBuilderCarId;
+
             var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             row.SetGravity(GravityFlags.CenterVertical);
+            row.SetMinimumHeight(Dp(52));
             row.SetPadding(Dp(10), Dp(6), Dp(8), Dp(6));
-            var rBg = new GradientDrawable();
-            rBg.SetColor(Color.ParseColor(id == _selectedBuilderCarId ? "#DCEEFF" : "#F8FAFC"));
-            rBg.SetCornerRadius(Dp(10));
-            rBg.SetStroke(Dp(id == _selectedBuilderCarId ? 2 : 1), Color.ParseColor(id == _selectedBuilderCarId ? AccentBlue : "#CBD5E1"));
-            row.Background = rBg;
-            row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
+            row.Background = LauncherTheme.MakeRoundedBg(
+                this,
+                selected ? LauncherTheme.BgSelected : LauncherTheme.BgControl,
+                selected ? LauncherTheme.AccentCyan : LauncherTheme.BorderSubtle,
+                12,
+                selected ? 2 : 1);
+            row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
             row.Click += (_, _) => SelectBuilderCar(id);
 
             string revBadge = car.Flip ? " ⇄ REV" : "";
@@ -2435,18 +3311,19 @@ public class LauncherActivity : AndroidGameActivity
                 Text = $"#{pos + 1}  {car.DisplayName}{revBadge}",
                 TextSize = 13.5f
             };
-            tv.SetTextColor(Color.ParseColor(car.IsEngine ? "#0284C7" : TextPrimary));
+            tv.SetTextColor(Color.ParseColor(car.IsEngine ? LauncherTheme.AccentAmberSoft : LauncherTheme.TextPrimary));
+            tv.SetTypeface(Typeface.SansSerif, car.IsEngine ? TypefaceStyle.Bold : TypefaceStyle.Normal);
             tv.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
             row.AddView(tv);
 
-            var flipBtn = CreateCapsuleChip("⇄", car.Flip, AccentAmber, 38, 28);
+            var flipBtn = LauncherTheme.MakeChipButton(this, "⇄", car.Flip, LauncherTheme.AccentAmber, 48, 48);
             flipBtn.SetPadding(0, 0, 0, 0);
             flipBtn.Click += (_, _) => FlipBuilderCar(id);
             row.AddView(flipBtn);
 
             if (pos > 0)
             {
-                var upBtn = CreateCapsuleChip("↑", false, AccentBlue, 36, 28);
+                var upBtn = LauncherTheme.MakeChipButton(this, "↑", false, LauncherTheme.AccentCyan, 48, 48);
                 upBtn.SetPadding(0, 0, 0, 0);
                 upBtn.Click += (_, _) => MoveBuilderCar(id, -1);
                 row.AddView(upBtn);
@@ -2454,13 +3331,14 @@ public class LauncherActivity : AndroidGameActivity
 
             if (pos < _builderCars.Count - 1)
             {
-                var dnBtn = CreateCapsuleChip("↓", false, AccentBlue, 36, 28);
+                var dnBtn = LauncherTheme.MakeChipButton(this, "↓", false, LauncherTheme.AccentCyan, 48, 48);
                 dnBtn.SetPadding(0, 0, 0, 0);
                 dnBtn.Click += (_, _) => MoveBuilderCar(id, 1);
                 row.AddView(dnBtn);
             }
 
-            var delBtn = CreateCapsuleChip("✕", false, AccentRose, 36, 28);
+            var delBtn = LauncherTheme.MakeChipButton(this, "✕", false, LauncherTheme.AccentRed, 48, 48);
+            ((LinearLayout.LayoutParams)delBtn.LayoutParameters!).RightMargin = 0;
             delBtn.SetPadding(0, 0, 0, 0);
             delBtn.Click += (_, _) => DeleteBuilderCar(id);
             row.AddView(delBtn);
@@ -2468,9 +3346,6 @@ public class LauncherActivity : AndroidGameActivity
             _builderItemsContainer.AddView(row);
         }
     }
-
-    private static string GetBuilderWagonPath(BuilderCarItem car) => IOPath.Combine(
-        car.RootDir, "TRAINS", "TRAINSET", car.FolderName, car.BaseName + (car.IsEngine ? ".eng" : ".wag"));
 
     private void SyncBuilderPreview()
     {
@@ -2518,19 +3393,14 @@ public class LauncherActivity : AndroidGameActivity
 
     private void LoadSelectedConsistIntoBuilder()
     {
-        int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
-        if (cIdx < 0 || cIdx >= _filteredConsists.Count)
+        if (_selectedConsistIdx < 0 || _selectedConsistIdx >= _filteredConsists.Count)
         {
-            if (_statusBanner != null)
-            {
-                _statusBanner.Text = "Select an existing consist on Listen & Drive first.";
-                _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-            }
+            SetStatusBanner("Select an existing consist first.", LauncherTheme.AccentAmber);
             return;
         }
         try
         {
-            var entry = _filteredConsists[cIdx];
+            var entry = _filteredConsists[_selectedConsistIdx];
             var cf = new ConsistFile(entry.FilePath, false);
             _builderCars.Clear();
             if (_builderNameInput != null)
@@ -2556,19 +3426,11 @@ public class LauncherActivity : AndroidGameActivity
                 }
             }
             RefreshBuilderListUi();
-            if (_statusBanner != null)
-            {
-                _statusBanner.Text = $"Loaded '{IOPath.GetFileName(entry.FilePath)}' into Consist Builder.";
-                _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
-            }
+            SetStatusBanner($"Loaded '{IOPath.GetFileName(entry.FilePath)}' into Consist Studio.", LauncherTheme.AccentGreen);
         }
         catch (Exception ex)
         {
-            if (_statusBanner != null)
-            {
-                _statusBanner.Text = $"Could not load consist: {ex.Message}";
-                _statusBanner.SetTextColor(Color.ParseColor("#DC2626"));
-            }
+            SetStatusBanner($"Could not load consist: {ex.Message}", LauncherTheme.AccentRed);
         }
     }
 
@@ -2579,11 +3441,7 @@ public class LauncherActivity : AndroidGameActivity
     {
         if (_builderCars.Count == 0 || !_builderCars.Any(c => c.IsEngine))
         {
-            if (_statusBanner != null)
-            {
-                _statusBanner.Text = "Add at least one Locomotive (.eng) before saving a playable consist.";
-                _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-            }
+            SetStatusBanner("Add at least one Locomotive (.eng) before saving a consist.", LauncherTheme.AccentAmber);
             return;
         }
 
@@ -2626,291 +3484,251 @@ public class LauncherActivity : AndroidGameActivity
 
         File.WriteAllText(outPath, sb.ToString(), Encoding.Unicode);
         _lastConsistFile = outPath;
-        if (_consistSearchInput != null && !string.IsNullOrEmpty(_consistSearchInput.Text))
-            _consistSearchInput.Text = string.Empty;
+        if (_driveConsistSearch != null && !string.IsNullOrEmpty(_driveConsistSearch.Text))
+            _driveConsistSearch.Text = string.Empty;
+        if (_studioConsistSearch != null && !string.IsNullOrEmpty(_studioConsistSearch.Text))
+            _studioConsistSearch.Text = string.Empty;
         ScanContent();
-        if (_statusBanner != null)
-        {
-            _statusBanner.Text = $"Saved consist '{safeFile}.con' and selected it for driving!";
-            _statusBanner.SetTextColor(Color.ParseColor(AccentGreen));
-        }
+        SetStatusBanner($"Saved '{safeFile}.con' and set it active!", LauncherTheme.AccentGreen);
         SelectTab(0);
     }
 
-    private void ApplyConsistFilter()
+    private sealed class StudioConsistAdapter : BaseAdapter<ConsistEntry>
     {
-        string query = _consistSearchInput?.Text?.Trim() ?? string.Empty;
-        _filteredConsists.Clear();
-        foreach (var c in _consists)
+        private readonly LauncherActivity _act;
+        public StudioConsistAdapter(LauncherActivity act) => _act = act;
+        public override int Count => _act._filteredConsists.Count;
+        public override ConsistEntry this[int position] => _act._filteredConsists[position];
+        public override long GetItemId(int position) => position;
+
+        public override View GetView(int position, View? convertView, ViewGroup? parent)
         {
-            if (string.IsNullOrEmpty(query) ||
-                c.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                (IOPath.GetFileNameWithoutExtension(c.FilePath)?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+            var item = _act._filteredConsists[position];
+            bool selected = position == _act._selectedConsistIdx;
+
+            LinearLayout row;
+            TextView titleTv;
+            TextView subTv;
+
+            if (convertView is LinearLayout ex && ex.ChildCount >= 2 &&
+                ex.GetChildAt(0) is TextView t && ex.GetChildAt(1) is TextView s)
             {
-                _filteredConsists.Add(c);
-            }
-        }
-
-        if (_consistSpinner != null)
-        {
-            var names = _filteredConsists.Count > 0
-                ? _filteredConsists.Select(c => c.DisplayName).ToList()
-                : new List<string> { string.IsNullOrEmpty(query) ? "(No consists found)" : $"(No match for '{query}')" };
-            _consistSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-            if (!string.IsNullOrEmpty(_lastConsistFile))
-            {
-                int savedConIdx = _filteredConsists.FindIndex(c => string.Equals(c.FilePath, _lastConsistFile, StringComparison.OrdinalIgnoreCase));
-                if (savedConIdx >= 0) _consistSpinner.SetSelection(savedConIdx);
-            }
-        }
-        UpdateHeroBanner();
-    }
-
-    private void RefreshRoutePaths()
-    {
-        _paths.Clear();
-        _activities.Clear();
-        _timetableSets.Clear();
-        _timetables.Clear();
-        _timetableTrains.Clear();
-        _ttWeatherFiles.Clear();
-
-        int idx = _routeSpinner?.SelectedItemPosition ?? -1;
-        if (_routeDescView != null)
-        {
-            string desc = (idx >= 0 && idx < _routes.Count) ? _routes[idx].Description : string.Empty;
-            _routeDescView.Text = desc;
-            _routeDescView.Visibility = string.IsNullOrWhiteSpace(desc) ? ViewStates.Gone : ViewStates.Visible;
-        }
-        if (idx >= 0 && idx < _routes.Count)
-        {
-            var routeDir = _routes[idx].RouteDir;
-            var pathsDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "PATHS"));
-            if (Directory.Exists(pathsDir))
-            {
-                foreach (var pat in Directory.EnumerateFiles(pathsDir, "*.pat", SearchOption.TopDirectoryOnly)
-                                                .Concat(Directory.EnumerateFiles(pathsDir, "*.PAT", SearchOption.TopDirectoryOnly))
-                                                .OrderBy(p => p))
-                    _paths.Add(pat);
-            }
-
-            var actDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "ACTIVITIES"));
-            if (Directory.Exists(actDir))
-            {
-                foreach (var act in Directory.EnumerateFiles(actDir, "*.act", SearchOption.TopDirectoryOnly)
-                                                .Concat(Directory.EnumerateFiles(actDir, "*.ACT", SearchOption.TopDirectoryOnly))
-                                                .OrderBy(a => a))
-                {
-                    var text = ReadMstsText(act);
-                    var name = ExtractMstsQuotedValue(text, "Name");
-                    if (string.IsNullOrWhiteSpace(name))
-                        name = IOPath.GetFileNameWithoutExtension(act) ?? act;
-                    var brief = ExtractMstsQuotedValue(text, "Briefing");
-                    if (string.IsNullOrWhiteSpace(brief))
-                        brief = ExtractMstsQuotedValue(text, "Description");
-                    _activities.Add(new ActivityEntry(name, act, brief));
-                }
-
-                var orTtDir = FileSystemCompat.ResolvePath(IOPath.Combine(actDir, "OPENRAILS"));
-                if (Directory.Exists(orTtDir))
-                {
-                    foreach (var ttFile in Directory.EnumerateFiles(orTtDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
-                    {
-                        var ext = IOPath.GetExtension(ttFile).ToLowerInvariant();
-                        try
-                        {
-                            if (ext == ".timetable_or" || ext == ".timetable-or")
-                            {
-                                var lite = new TimetableFileLite(ttFile);
-                                if (lite.Trains.Count > 0)
-                                    _timetableSets.Add(new TimetableSetEntry(
-                                        lite.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
-                                        ttFile,
-                                        new List<TimetableFileLite> { lite }));
-                            }
-                            else if (ext == ".timetablelist_or" || ext == ".timetablelist-or")
-                            {
-                                var grp = new TimetableGroupFileLite(ttFile, orTtDir);
-                                if (grp.ORTTInfo.Count > 0)
-                                    _timetableSets.Add(new TimetableSetEntry(
-                                        grp.Description ?? IOPath.GetFileNameWithoutExtension(ttFile) ?? ttFile,
-                                        ttFile,
-                                        grp.ORTTInfo));
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Warn(LogTag, $"Skipping timetable {ttFile}: {ex.Message}");
-                        }
-                    }
-                }
-            }
-
-            var weatherDir = FileSystemCompat.ResolvePath(IOPath.Combine(routeDir, "WeatherFiles"));
-            if (Directory.Exists(weatherDir))
-            {
-                foreach (var wf in Directory.EnumerateFiles(weatherDir, "*", SearchOption.TopDirectoryOnly)
-                    .Where(f => IOPath.GetExtension(f).Equals(".weather-or", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(f => f))
-                    _ttWeatherFiles.Add(wf);
-            }
-        }
-
-        if (_pathSpinner != null)
-        {
-            var names = _paths.Count > 0 ? _paths.Select(IOPath.GetFileNameWithoutExtension).ToList() : new List<string> { "(No paths found)" };
-            _pathSpinner.Adapter = new DarkSpinnerAdapter(this, names!);
-            if (!string.IsNullOrEmpty(_lastPathFile))
-            {
-                int savedPathIdx = _paths.FindIndex(p => string.Equals(p, _lastPathFile, StringComparison.OrdinalIgnoreCase));
-                if (savedPathIdx >= 0) _pathSpinner.SetSelection(savedPathIdx);
-            }
-        }
-
-        if (_activitySpinner != null)
-        {
-            var names = _activities.Count > 0 ? _activities.Select(a => a.Name).ToList() : new List<string> { "(No activities found)" };
-            _activitySpinner.Adapter = new DarkSpinnerAdapter(this, names);
-        }
-
-        if (_timetableSetSpinner != null)
-        {
-            var names = _timetableSets.Count > 0 ? _timetableSets.Select(t => t.Description).ToList() : new List<string> { "(No timetables found)" };
-            _timetableSetSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-        }
-
-        if (_ttWeatherFileSpinner != null)
-        {
-            var names = new List<string> { "(Use Season & Weather below)" };
-            names.AddRange(_ttWeatherFiles.Select(f => IOPath.GetFileName(f) ?? f));
-            _ttWeatherFileSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-        }
-
-        UpdateActivityBriefing();
-        RefreshTimetables();
-        UpdateHeroBanner();
-    }
-
-    private void RefreshTimetables()
-    {
-        _timetables.Clear();
-        int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
-        if (tsIdx >= 0 && tsIdx < _timetableSets.Count)
-            _timetables.AddRange(_timetableSets[tsIdx].Timetables);
-
-        if (_timetableSpinner != null)
-        {
-            var names = _timetables.Count > 0
-                ? _timetables.Select(t => string.IsNullOrWhiteSpace(t.Description) ? "Timetable" : t.Description).ToList()
-                : new List<string> { "(No timetable sheets)" };
-            _timetableSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-        }
-        RefreshTimetableTrains();
-    }
-
-    private void RefreshTimetableTrains()
-    {
-        _timetableTrains.Clear();
-        int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
-        if (ttIdx >= 0 && ttIdx < _timetables.Count)
-        {
-            var trains = new List<TimetableFileLite.TrainInformation>(_timetables[ttIdx].Trains);
-            trains.Sort();
-            _timetableTrains.AddRange(trains);
-        }
-
-        if (_timetableTrainSpinner != null)
-        {
-            var names = _timetableTrains.Count > 0
-                ? _timetableTrains.Select(tr => string.IsNullOrWhiteSpace(tr.StartTime) ? tr.Train : $"{tr.Train} ({tr.StartTime})").ToList()
-                : new List<string> { "(No trains found)" };
-            _timetableTrainSpinner.Adapter = new DarkSpinnerAdapter(this, names);
-        }
-        UpdateTimetableBriefing();
-    }
-
-    private void UpdateTimetableBriefing()
-    {
-        int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
-        if (_timetableBriefingView != null)
-        {
-            if (trIdx >= 0 && trIdx < _timetableTrains.Count)
-            {
-                var tr = _timetableTrains[trIdx];
-                var info = tr.ToInfo();
-                var cons = string.IsNullOrWhiteSpace(tr.LeadingConsist) ? tr.Consist : tr.LeadingConsist;
-                var extra = string.IsNullOrWhiteSpace(cons) ? "" : $"\nConsist: {cons}";
-                _timetableBriefingView.Text = string.Join("\n", info) + extra;
+                row = ex;
+                titleTv = t;
+                subTv = s;
             }
             else
             {
-                _timetableBriefingView.Text = "No .timetable_or files found in this route's ACTIVITIES/OPENRAILS folder.";
+                row = new LinearLayout(_act) { Orientation = Orientation.Vertical };
+                row.SetMinimumHeight(LauncherTheme.Dp(_act, 52));
+                row.SetGravity(GravityFlags.CenterVertical);
+                row.SetPadding(LauncherTheme.Dp(_act, 12), LauncherTheme.Dp(_act, 8), LauncherTheme.Dp(_act, 12), LauncherTheme.Dp(_act, 8));
+
+                titleTv = new TextView(_act) { TextSize = 13.5f };
+                titleTv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+                titleTv.SetSingleLine(true);
+                titleTv.Ellipsize = TextUtils.TruncateAt.End;
+                row.AddView(titleTv);
+
+                subTv = new TextView(_act) { TextSize = 11.5f };
+                subTv.SetSingleLine(true);
+                subTv.Ellipsize = TextUtils.TruncateAt.End;
+                row.AddView(subTv);
             }
+
+            row.Background = LauncherTheme.MakeRoundedBg(
+                _act,
+                selected ? LauncherTheme.BgSelected : LauncherTheme.BgControl,
+                selected ? LauncherTheme.AccentAmber : LauncherTheme.BorderSubtle,
+                12,
+                selected ? 2 : 1);
+
+            titleTv.Text = (selected ? "●  " : "") + item.DisplayName;
+            titleTv.SetTextColor(Color.ParseColor(selected ? LauncherTheme.AccentAmberSoft : LauncherTheme.TextPrimary));
+
+            if (_act._metricsCache.TryGetCachedConsistSummary(item.FilePath, out var sum))
+                subTv.Text = $"{sum.FormatCounts()}  •  {sum.FormatLengthAndMass()}";
+            else
+                subTv.Text = IOPath.GetFileName(item.FilePath) ?? "Consist file";
+            subTv.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+            return row;
         }
-        UpdateHeroBanner();
     }
 
-    private void UpdateActivityBriefing()
+    private sealed class RouteCardsAdapter : BaseAdapter<RouteEntry>
     {
-        int aIdx = _activitySpinner?.SelectedItemPosition ?? -1;
-        if (_activityBriefingView != null)
+        private readonly LauncherActivity _act;
+        public RouteCardsAdapter(LauncherActivity act) => _act = act;
+        public override int Count => _act._filteredRoutes.Count;
+        public override RouteEntry this[int position] => _act._filteredRoutes[position];
+        public override long GetItemId(int position) => position;
+
+        public override View GetView(int position, View? convertView, ViewGroup? parent)
         {
-            if (aIdx >= 0 && aIdx < _activities.Count)
+            var route = _act._filteredRoutes[position];
+            int origIdx = _act._routes.IndexOf(route);
+            bool selected = origIdx == _act._selectedRouteIdx;
+
+            LinearLayout card;
+            ImageView imgView;
+            TextView monoView;
+            TextView nameView;
+            TextView metaView;
+            TextView descView;
+            Button goBtn;
+
+            if (convertView is LinearLayout ex && ex.Tag is RouteViewHolder h)
             {
-                var brief = _activities[aIdx].Briefing;
-                _activityBriefingView.Text = string.IsNullOrWhiteSpace(brief)
-                    ? "No briefing text included in this activity."
-                    : brief;
+                card = ex;
+                imgView = h.Img;
+                monoView = h.Mono;
+                nameView = h.Name;
+                metaView = h.Meta;
+                descView = h.Desc;
+                goBtn = h.GoBtn;
             }
             else
             {
-                _activityBriefingView.Text = "No .act files found in this route's ACTIVITIES folder.";
-            }
-        }
-        UpdateHeroBanner();
-    }
+                card = new LinearLayout(_act) { Orientation = Orientation.Horizontal };
+                card.SetGravity(GravityFlags.CenterVertical);
+                card.SetMinimumHeight(LauncherTheme.Dp(_act, 88));
+                card.SetPadding(LauncherTheme.Dp(_act, 14), LauncherTheme.Dp(_act, 12), LauncherTheme.Dp(_act, 14), LauncherTheme.Dp(_act, 12));
 
-    private void ScanSaves()
-    {
-        _saves.Clear();
-        try
-        {
-            var saveDir = UserSettings.UserDataFolder;
-            if (!string.IsNullOrEmpty(saveDir) && Directory.Exists(saveDir))
-            {
-                foreach (var sf in new DirectoryInfo(saveDir).GetFiles("*.save").OrderByDescending(f => f.LastWriteTime))
+                var thumbFrame = new FrameLayout(_act)
                 {
-                    var label = $"{IOPath.GetFileNameWithoutExtension(sf.Name)} ({sf.Length / 1024} KB)";
-                    _saves.Add(new SaveEntry(label, sf.FullName));
-                }
-            }
-        }
-        catch { }
+                    LayoutParameters = new LinearLayout.LayoutParams(LauncherTheme.Dp(_act, 92), LauncherTheme.Dp(_act, 66))
+                    { RightMargin = LauncherTheme.Dp(_act, 14) }
+                };
+                monoView = new TextView(_act)
+                {
+                    TextSize = 19f,
+                    Gravity = GravityFlags.Center,
+                    LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+                };
+                monoView.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
+                monoView.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+                thumbFrame.AddView(monoView);
 
-        if (_saveSpinner != null)
+                imgView = new ImageView(_act)
+                {
+                    LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+                };
+                imgView.SetScaleType(ImageView.ScaleType.CenterCrop);
+                thumbFrame.AddView(imgView);
+                card.AddView(thumbFrame);
+
+                var center = new LinearLayout(_act) { Orientation = Orientation.Vertical };
+                center.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = LauncherTheme.Dp(_act, 12) };
+
+                nameView = new TextView(_act) { TextSize = 15.5f };
+                nameView.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+                nameView.SetSingleLine(true);
+                nameView.Ellipsize = TextUtils.TruncateAt.End;
+                center.AddView(nameView);
+
+                metaView = new TextView(_act) { TextSize = 12f };
+                metaView.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+                metaView.SetPadding(0, LauncherTheme.Dp(_act, 2), 0, LauncherTheme.Dp(_act, 2));
+                center.AddView(metaView);
+
+                descView = new TextView(_act) { TextSize = 12f };
+                descView.SetMaxLines(2);
+                descView.Ellipsize = TextUtils.TruncateAt.End;
+                center.AddView(descView);
+                card.AddView(center);
+
+                goBtn = LauncherTheme.MakeChipButton(_act, "Select", false, LauncherTheme.AccentCyan, 48, 108);
+                ((LinearLayout.LayoutParams)goBtn.LayoutParameters!).RightMargin = 0;
+                goBtn.Focusable = false;
+                card.AddView(goBtn);
+
+                card.Tag = new RouteViewHolder(imgView, monoView, nameView, metaView, descView, goBtn);
+            }
+
+            card.Background = LauncherTheme.MakeRoundedBg(
+                _act,
+                selected ? LauncherTheme.BgSelected : LauncherTheme.BgCard,
+                selected ? LauncherTheme.AccentCyan : LauncherTheme.BorderSubtle,
+                16,
+                selected ? 2 : 1);
+
+            var bmp = _act._metricsCache.GetOrLoadRouteThumbnail(route.RouteDir, route.GraphicFile, route.LoadingScreenFile);
+            if (bmp != null)
+            {
+                imgView.SetImageBitmap(bmp);
+                imgView.Visibility = ViewStates.Visible;
+                monoView.Visibility = ViewStates.Gone;
+            }
+            else
+            {
+                imgView.Visibility = ViewStates.Gone;
+                monoView.Visibility = ViewStates.Visible;
+                monoView.Text = ConsistMetricsCache.GetRouteMonogram(route.Name);
+                monoView.Background = ConsistMetricsCache.CreateRouteBadgeDrawable(_act, route.Name, route.IsElectrified);
+            }
+
+            nameView.Text = route.Name;
+            nameView.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
+            metaView.Text = $"{(route.IsElectrified ? "Electrified (OHE)" : "Diesel / Non-AC")}  •  {route.PathCount} paths  •  {route.ActivityCount} activities";
+            metaView.SetTextColor(Color.ParseColor(route.IsElectrified ? LauncherTheme.AccentCyan : LauncherTheme.AccentAmberSoft));
+            descView.Text = string.IsNullOrWhiteSpace(route.Description) ? IOPath.GetFileName(route.RouteDir) : route.Description;
+            descView.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+
+            goBtn.Text = selected ? "Active ✓" : "Select ›";
+            LauncherTheme.StyleChipButton(_act, goBtn, selected, LauncherTheme.AccentGreen, filledActive: selected);
+            goBtn.Tag = origIdx;
+            goBtn.Click -= _act.OnRouteCardSelectClick;
+            goBtn.Click += _act.OnRouteCardSelectClick;
+
+            return card;
+        }
+
+        private sealed class RouteViewHolder : Java.Lang.Object
         {
-            var names = _saves.Count > 0 ? _saves.Select(s => s.Label).ToList() : new List<string> { "(No saved games found)" };
-            _saveSpinner.Adapter = new DarkSpinnerAdapter(this, names);
+            public ImageView Img { get; }
+            public TextView Mono { get; }
+            public TextView Name { get; }
+            public TextView Meta { get; }
+            public TextView Desc { get; }
+            public Button GoBtn { get; }
+
+            public RouteViewHolder(ImageView img, TextView mono, TextView name, TextView meta, TextView desc, Button goBtn)
+            {
+                Img = img; Mono = mono; Name = name; Meta = meta; Desc = desc; GoBtn = goBtn;
+            }
         }
     }
 
-    private void DeleteSelectedSave()
+    private void OnRouteCardSelectClick(object? sender, EventArgs e)
     {
-        int sIdx = _saveSpinner?.SelectedItemPosition ?? -1;
-        if (sIdx < 0 || sIdx >= _saves.Count) return;
+        if (sender is Button btn && btn.Tag is int origIdx && origIdx >= 0 && origIdx < _routes.Count)
+        {
+            SelectRouteIndex(origIdx);
+            SelectTab(0);
+        }
+    }
+
+    private string GetDeviceRamText()
+    {
         try
         {
-            var saveFile = _saves[sIdx].SaveFile;
-            var stem = IOPath.Combine(IOPath.GetDirectoryName(saveFile) ?? "", IOPath.GetFileNameWithoutExtension(saveFile) ?? "");
-            foreach (var ext in new[] { ".save", ".replay", ".txt", ".png", ".evaluation.txt" })
+            if (GetSystemService(ActivityService) is ActivityManager am)
             {
-                if (File.Exists(stem + ext)) File.Delete(stem + ext);
+                var mi = new ActivityManager.MemoryInfo();
+                am.GetMemoryInfo(mi);
+                double gb = mi.TotalMem / (1024.0 * 1024.0 * 1024.0);
+                return $"RAM: {gb:F1} GB";
             }
         }
         catch { }
-        ScanSaves();
-        UpdateHeroBanner();
+        return "ARM64 Device";
     }
+
+    private int Dp(int dp) => LauncherTheme.Dp(this, dp);
+
+    // -----------------------------------------------------------------------
+    // Launch Hooks (1:1 identical Intent extras consumed by MainActivity.cs)
+    // -----------------------------------------------------------------------
 
     private void LaunchBlankTest()
     {
@@ -2926,40 +3744,30 @@ public class LauncherActivity : AndroidGameActivity
 
         if (_driveMode == 1)
         {
-            int aIdx = _activitySpinner?.SelectedItemPosition ?? -1;
-            if (aIdx < 0 || aIdx >= _activities.Count)
+            if (_selectedActivityIdx < 0 || _selectedActivityIdx >= _activities.Count)
             {
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Select a valid activity (.act) or switch back to Explorer mode.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-                }
+                SetStatusBanner("Select a valid activity (.act) or switch back to Explore mode.", LauncherTheme.AccentAmber);
                 return;
             }
             intent.PutExtra("launchAction", "activity");
-            intent.PutExtra("activityPath", _activities[aIdx].ActFile);
+            intent.PutExtra("activityPath", _activities[_selectedActivityIdx].ActFile);
         }
         else if (_driveMode == 4)
         {
-            int tsIdx = _timetableSetSpinner?.SelectedItemPosition ?? -1;
-            int ttIdx = _timetableSpinner?.SelectedItemPosition ?? -1;
-            int trIdx = _timetableTrainSpinner?.SelectedItemPosition ?? -1;
-            if (tsIdx < 0 || tsIdx >= _timetableSets.Count || ttIdx < 0 || ttIdx >= _timetables.Count || trIdx < 0 || trIdx >= _timetableTrains.Count)
+            if (_selectedTimetableSetIdx < 0 || _selectedTimetableSetIdx >= _timetableSets.Count ||
+                _selectedTimetableIdx < 0 || _selectedTimetableIdx >= _timetables.Count ||
+                _selectedTimetableTrainIdx < 0 || _selectedTimetableTrainIdx >= _timetableTrains.Count)
             {
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "No timetable train selected. Pick a route with ACTIVITIES/OPENRAILS/*.timetable_or or switch mode.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-                }
+                SetStatusBanner("No timetable train selected. Pick a route with ACTIVITIES/OPENRAILS/*.timetable_or or switch mode.", LauncherTheme.AccentAmber);
                 return;
             }
-            int wfIdx = (_ttWeatherFileSpinner?.SelectedItemPosition ?? 0) - 1;
+            int wfIdx = _selectedTtWeatherFileIdx - 1;
             string weatherFile = (wfIdx >= 0 && wfIdx < _ttWeatherFiles.Count) ? _ttWeatherFiles[wfIdx] : string.Empty;
-            string ttDesc = _timetables[ttIdx].Description ?? string.Empty;
-            string trainName = _timetableTrains[trIdx].Train ?? string.Empty;
+            string ttDesc = _timetables[_selectedTimetableIdx].Description ?? string.Empty;
+            string trainName = _timetableTrains[_selectedTimetableTrainIdx].Train ?? string.Empty;
 
             intent.PutExtra("launchAction", "timetable");
-            intent.PutExtra("timetableFile", _timetableSets[tsIdx].FilePath);
+            intent.PutExtra("timetableFile", _timetableSets[_selectedTimetableSetIdx].FilePath);
             intent.PutExtra("timetableTrain", $"{ttDesc}:{trainName}");
             intent.PutExtra("day", Math.Clamp(_dayIdx, 0, DayLabels.Length - 1).ToString());
             intent.PutExtra("season", Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1).ToString());
@@ -2968,39 +3776,29 @@ public class LauncherActivity : AndroidGameActivity
         }
         else if (_driveMode == 2)
         {
-            int sIdx = _saveSpinner?.SelectedItemPosition ?? -1;
-            if (sIdx < 0 || sIdx >= _saves.Count)
+            if (_selectedSaveIdx < 0 || _selectedSaveIdx >= _saves.Count)
             {
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "No saved game found yet. Tap SYS ▾ -> SAVE F2 while driving first.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-                }
+                SetStatusBanner("No saved game found yet. Tap SYS -> SAVE F2 while driving first.", LauncherTheme.AccentAmber);
                 return;
             }
             intent.PutExtra("launchAction", "resume");
-            intent.PutExtra("savePath", _saves[sIdx].SaveFile);
+            intent.PutExtra("savePath", _saves[_selectedSaveIdx].SaveFile);
         }
         else
         {
-            int rIdx = _routeSpinner?.SelectedItemPosition ?? -1;
-            int pIdx = _pathSpinner?.SelectedItemPosition ?? -1;
-            int cIdx = _consistSpinner?.SelectedItemPosition ?? -1;
-
-            if (rIdx < 0 || rIdx >= _routes.Count || pIdx < 0 || pIdx >= _paths.Count || cIdx < 0 || cIdx >= _filteredConsists.Count)
+            if (_selectedRouteIdx < 0 || _selectedRouteIdx >= _routes.Count ||
+                _selectedPathIdx < 0 || _selectedPathIdx >= _paths.Count ||
+                _selectedConsistIdx < 0 || _selectedConsistIdx >= _filteredConsists.Count)
             {
-                if (_statusBanner != null)
-                {
-                    _statusBanner.Text = "Select a valid content folder in Library & Files containing ROUTES, PATHS, and TRAINS/CONSISTS.";
-                    _statusBanner.SetTextColor(Color.ParseColor("#B45309"));
-                }
-                SelectTab(3);
+                SetStatusBanner("Select a valid content folder in Routes › Folders & Tools with ROUTES, PATHS & CONSISTS.", LauncherTheme.AccentAmber);
+                SelectTab(2);
+                ToggleRoutesSubView(showStorage: true);
                 return;
             }
 
             intent.PutExtra("launchAction", _driveMode == 3 ? "exploreactivity" : "explorer");
-            intent.PutExtra("path", _paths[pIdx]);
-            intent.PutExtra("consist", _filteredConsists[cIdx].FilePath);
+            intent.PutExtra("path", _paths[_selectedPathIdx]);
+            intent.PutExtra("consist", _filteredConsists[_selectedConsistIdx].FilePath);
             intent.PutExtra("timeOfDay", TimeValues[Math.Clamp(_timeIdx, 0, TimeValues.Length - 1)]);
             intent.PutExtra("season", Math.Clamp(_seasonIdx, 0, SeasonLabels.Length - 1).ToString());
             intent.PutExtra("weather", Math.Clamp(_weatherIdx, 0, WeatherLabels.Length - 1).ToString());
@@ -3056,7 +3854,7 @@ public class LauncherActivity : AndroidGameActivity
         intent.PutExtra("mipBias", _mipBias);
         intent.PutExtra("modelInstancing", _modelInstancing);
         intent.PutExtra("performanceTuner", _performanceTuner);
-        intent.PutExtra("performanceTarget", 30);
+        intent.PutExtra("performanceTarget", _performanceTarget);
         intent.PutExtra("lodBias", _lodBias);
         intent.PutExtra("cullTrainDetails", _cullTrainDetails);
         intent.PutExtra("textureMode", _textureMode);
