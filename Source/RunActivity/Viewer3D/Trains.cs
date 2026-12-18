@@ -130,11 +130,23 @@ namespace Orts.Viewer3D
         {
             var visibleCars = new List<TrainCar>();
             var removeDistance = Viewer.Settings.ViewingDistance * 1.5f;
-            visibleCars.Add(Viewer.PlayerLocomotive);
+            // All cars of the player train stay loaded at any distance; otherwise their
+            // viewers get unloaded and distant wagons can never be drawn.
+            var playerTrain = Viewer.PlayerTrain;
+            if (playerTrain != null)
+                visibleCars.AddRange(playerTrain.Cars);
+            else
+                visibleCars.Add(Viewer.PlayerLocomotive);
+            if (Viewer.PlayerLocomotive != null && !visibleCars.Contains(Viewer.PlayerLocomotive))
+                visibleCars.Add(Viewer.PlayerLocomotive);
             foreach (var train in Viewer.Simulator.Trains)
+            {
+                if (train == playerTrain)
+                    continue; // player train cars were already added above
                 foreach (var car in train.Cars)
                     if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.WorldPosition.WorldLocation) < removeDistance && car != Viewer.PlayerLocomotive)
                         visibleCars.Add(car);
+            }
             VisibleCars = visibleCars;
             PlayerCar = Viewer.Simulator.PlayerLocomotive;
         }
