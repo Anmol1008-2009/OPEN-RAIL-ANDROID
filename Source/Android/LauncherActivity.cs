@@ -853,7 +853,7 @@ public class LauncherActivity : AndroidGameActivity
         var tv = new TextView(this) { Text = text, TextSize = 11.5f };
         tv.SetTextColor(Color.ParseColor(fgHex));
         tv.SetMinimumHeight(Dp(34));
-        tv.SetGravity(GravityFlags.CenterVertical);
+        tv.Gravity = GravityFlags.CenterVertical;
         tv.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
         tv.Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.BgControl, LauncherTheme.BorderSubtle, 10, 1);
         tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
@@ -963,7 +963,7 @@ public class LauncherActivity : AndroidGameActivity
         panel.AddView(hero);
 
         // Drive Mode Chip Strip (48dp)
-        var modeCard = LauncherTheme.MakeCard(panel, null, null, null, 10);
+        var modeCard = LauncherTheme.MakeCard(this, panel, null, null, 10);
         modeCard.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
         var modeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var modeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1082,7 +1082,7 @@ public class LauncherActivity : AndroidGameActivity
         panel.AddView(_activitySection);
 
         // Mode 4: Timetable
-        _timetableSection = LauncherTheme.MakeCard(panel, "TIMETABLE MODE (24H AI SCHEDULE)", LauncherTheme.AccentCyan, 12);
+        _timetableSection = LauncherTheme.MakeCard(this, panel, "TIMETABLE MODE (24H AI SCHEDULE)", LauncherTheme.AccentCyan, 12);
         var ttRouteRow = LauncherTheme.MakeTouchSelectorRow(this, "ROUTE", "Choose Route", out var ttRouteValView);
         ttRouteRow.Click += (_, _) => OpenRoutePickerDialog();
         _timetableSection.AddView(ttRouteRow);
@@ -1129,7 +1129,7 @@ public class LauncherActivity : AndroidGameActivity
         _ttBriefingView = LauncherTheme.MakeLabel(this, _timetableSection, "Select a timetable train to view schedule & consist.", LauncherTheme.TextMuted, 12.5f);
 
         // Mode 2: Resume Save
-        _resumeSection = LauncherTheme.MakeCard(panel, "SAVED SESSIONS (.save)", LauncherTheme.AccentGreen, 12);
+        _resumeSection = LauncherTheme.MakeCard(this, panel, "SAVED SESSIONS (.save)", LauncherTheme.AccentGreen, 12);
         var saveActRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         saveActRow.SetPadding(0, 0, 0, Dp(8));
         var refSaveBtn = LauncherTheme.MakeChipButton(this, "↻ Refresh Saves", false, LauncherTheme.AccentCyan);
@@ -1143,7 +1143,7 @@ public class LauncherActivity : AndroidGameActivity
         _resumeSection.AddView(_savesListContainer);
 
         // Environment Quick Chips Card (Start Time, Season, Weather)
-        _envCard = LauncherTheme.MakeCard(panel, "START TIME, SEASON & WEATHER", LauncherTheme.AccentGreen, 12);
+        _envCard = LauncherTheme.MakeCard(this, panel, "START TIME, SEASON & WEATHER", LauncherTheme.AccentGreen, 12);
         _timeSection = new LinearLayout(this) { Orientation = Orientation.Vertical };
         LauncherTheme.MakeLabel(this, _timeSection, "Start Time", LauncherTheme.TextMuted, 11f, true);
         var timeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
@@ -1223,7 +1223,7 @@ public class LauncherActivity : AndroidGameActivity
         var leftCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
         leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f) { RightMargin = Dp(8) };
 
-        var previewCard = LauncherTheme.MakeCard(leftCol, "3D CONSIST PREVIEW", LauncherTheme.AccentCyan, 10);
+        var previewCard = LauncherTheme.MakeCard(this, leftCol, "3D CONSIST PREVIEW", LauncherTheme.AccentCyan, 10);
         previewCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1.05f) { BottomMargin = Dp(10) };
 
         var previewSurface = new FrameLayout(this)
@@ -1260,7 +1260,7 @@ public class LauncherActivity : AndroidGameActivity
         previewSurface.AddView(overlay);
         previewCard.AddView(previewSurface);
 
-        var libCard = LauncherTheme.MakeCard(leftCol, "CONSISTS LIBRARY (.con)", LauncherTheme.AccentAmber, 0);
+        var libCard = LauncherTheme.MakeCard(this, leftCol, "CONSISTS LIBRARY (.con)", LauncherTheme.AccentAmber, 0);
         libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
 
         _studioConsistSearch = LauncherTheme.MakeSearchBox(this, "Search Indian Railways consists (WAP7, WDP4, LHB, BOXN)...");
@@ -1301,7 +1301,7 @@ public class LauncherActivity : AndroidGameActivity
         };
         var rightCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        var creatorCard = LauncherTheme.MakeCard(rightCol, "CUSTOM CONSIST CREATOR", LauncherTheme.AccentGreen, 10);
+        var creatorCard = LauncherTheme.MakeCard(this, rightCol, "CUSTOM CONSIST CREATOR", LauncherTheme.AccentGreen, 10);
         _builderNameInput = LauncherTheme.MakeSearchBox(this, "Consist Name (e.g. 12951 Mumbai Rajdhani)");
         _builderNameInput.Text = "Custom Consist";
         creatorCard.AddView(_builderNameInput);
@@ -1325,7 +1325,7 @@ public class LauncherActivity : AndroidGameActivity
 
         _builderSummaryView = LauncherTheme.MakeLabel(this, creatorCard, "0 Locos • 0 Wagons — add rolling stock below.", LauncherTheme.AccentCyan, 12.5f, true);
 
-        var stockCard = LauncherTheme.MakeCard(rightCol, "ADD ROLLING STOCK (.eng / .wag)", LauncherTheme.AccentCyan, 10);
+        var stockCard = LauncherTheme.MakeCard(this, rightCol, "ADD ROLLING STOCK (.eng / .wag)", LauncherTheme.AccentCyan, 10);
         var typeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var typeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         var typeButtons = new List<(Button Btn, int Val)>();
@@ -1369,7 +1369,7 @@ public class LauncherActivity : AndroidGameActivity
         addScroll.AddView(addRow);
         stockCard.AddView(addScroll);
 
-        var seqCard = LauncherTheme.MakeCard(rightCol, "CONSIST SEQUENCE (FRONT TO REAR)", LauncherTheme.AccentAmber, 12);
+        var seqCard = LauncherTheme.MakeCard(this, rightCol, "CONSIST SEQUENCE (FRONT TO REAR)", LauncherTheme.AccentAmber, 12);
         _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         seqCard.AddView(_builderItemsContainer);
 
@@ -1394,7 +1394,7 @@ public class LauncherActivity : AndroidGameActivity
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
 
-        var headerCard = LauncherTheme.MakeCard(root, null, null, null, 10);
+        var headerCard = LauncherTheme.MakeCard(this, root, null, null, 10);
         headerCard.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
 
         var topRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1468,7 +1468,7 @@ public class LauncherActivity : AndroidGameActivity
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
         var storPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var storCard = LauncherTheme.MakeCard(storPanel, "CONTENT FOLDERS & STORAGE ACCESS", LauncherTheme.AccentAmber, 12);
+        var storCard = LauncherTheme.MakeCard(this, storPanel, "CONTENT FOLDERS & STORAGE ACCESS", LauncherTheme.AccentAmber, 12);
         _foldersListContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         storCard.AddView(_foldersListContainer);
 
@@ -1492,7 +1492,7 @@ public class LauncherActivity : AndroidGameActivity
         storScroll.AddView(storRow);
         storCard.AddView(storScroll);
 
-        var toolsCard = LauncherTheme.MakeCard(storPanel, "MAINTENANCE & DIAGNOSTICS", LauncherTheme.AccentCyan, 12);
+        var toolsCard = LauncherTheme.MakeCard(this, storPanel, "MAINTENANCE & DIAGNOSTICS", LauncherTheme.AccentCyan, 12);
         var toolsScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         var toolsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
 
@@ -1588,7 +1588,7 @@ public class LauncherActivity : AndroidGameActivity
         panel.SetPadding(0, 0, Dp(2), Dp(14));
 
         // Graphics Preset Pills Card
-        var presetCard = LauncherTheme.MakeCard(panel, "GRAPHICS PRESET PROFILES", LauncherTheme.AccentAmber, 12);
+        var presetCard = LauncherTheme.MakeCard(this, panel, "GRAPHICS PRESET PROFILES", LauncherTheme.AccentAmber, 12);
         _profileBadge = LauncherTheme.MakeLabel(this, presetCard, $"Active Profile: {_graphicsProfile}", LauncherTheme.AccentAmberSoft, 13.5f, true);
 
         var presetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 3f };
@@ -1616,7 +1616,7 @@ public class LauncherActivity : AndroidGameActivity
         }
 
         // Display & Rendering Card
-        var gfxCard = LauncherTheme.MakeCard(panel, "RENDERING, UPSCALING & DETAIL", LauncherTheme.AccentCyan, 12);
+        var gfxCard = LauncherTheme.MakeCard(this, panel, "RENDERING, UPSCALING & DETAIL", LauncherTheme.AccentCyan, 12);
 
         var resLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%", LauncherTheme.TextPrimary, 13f, true);
         var resScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
@@ -1906,7 +1906,7 @@ public class LauncherActivity : AndroidGameActivity
         SyncAllSettingsWidgets();
 
         // In-Game HUD & Touch Overlay Card
-        var hudCard = LauncherTheme.MakeCard(panel, "IN-GAME HUD & CAB OVERLAY", LauncherTheme.AccentGreen, 12);
+        var hudCard = LauncherTheme.MakeCard(this, panel, "IN-GAME HUD & CAB OVERLAY", LauncherTheme.AccentGreen, 12);
         var guiLbl = LauncherTheme.MakeLabel(this, hudCard, $"HUD Window Scale: {_guiScale:F1}x", LauncherTheme.TextPrimary, 13f, true);
         var guiSeek = LauncherTheme.MakeSeekBar(this, 17, Math.Clamp((int)Math.Round((_guiScale - 0.8f) * 10f), 0, 17));
         guiSeek.ProgressChanged += (_, e) =>
@@ -1950,7 +1950,7 @@ public class LauncherActivity : AndroidGameActivity
         LauncherTheme.MakeSwitchRow(this, hudCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
 
         // Audio & Simulation Card
-        var simCard = LauncherTheme.MakeCard(panel, "AUDIO, PHYSICS & UNITS", LauncherTheme.AccentAmber, 12);
+        var simCard = LauncherTheme.MakeCard(this, panel, "AUDIO, PHYSICS & UNITS", LauncherTheme.AccentAmber, 12);
         var volLbl = LauncherTheme.MakeLabel(this, simCard, $"Master Sound Volume: {_soundVolume}%", LauncherTheme.TextPrimary, 13f, true);
         var volSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_soundVolume, 0, 100));
         volSeek.ProgressChanged += (_, e) =>
@@ -2069,7 +2069,7 @@ public class LauncherActivity : AndroidGameActivity
         LauncherTheme.MakeSwitchRow(this, simCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
         LauncherTheme.MakeSwitchRow(this, simCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
 
-        var ctrlCard = LauncherTheme.MakeCard(panel, "TOUCH & CONTROLLER BINDINGS", LauncherTheme.AccentCyan, 12);
+        var ctrlCard = LauncherTheme.MakeCard(this, panel, "TOUCH & CONTROLLER BINDINGS", LauncherTheme.AccentCyan, 12);
         LauncherTheme.MakeLabel(this, ctrlCard, "Touchscreen: 1-finger drag orbits camera • 2-finger pinch zooms • Horizontal 2D cab swipe switches view • Back opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", LauncherTheme.TextSecondary, 12f);
         LauncherTheme.MakeLabel(this, ctrlCard, "Gamepad: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn/Bell/Lights/Sand • R-Stick = Camera • Start = Pause.", LauncherTheme.TextMuted, 11.5f);
 
@@ -3677,7 +3677,7 @@ public class LauncherActivity : AndroidGameActivity
 
             goBtn.Text = selected ? "Active ✓" : "Select ›";
             LauncherTheme.StyleChipButton(_act, goBtn, selected, LauncherTheme.AccentGreen, filledActive: selected);
-            goBtn.Tag = origIdx;
+            goBtn.Tag = new Java.Lang.Integer(origIdx);
             goBtn.Click -= _act.OnRouteCardSelectClick;
             goBtn.Click += _act.OnRouteCardSelectClick;
 
@@ -3702,10 +3702,14 @@ public class LauncherActivity : AndroidGameActivity
 
     private void OnRouteCardSelectClick(object? sender, EventArgs e)
     {
-        if (sender is Button btn && btn.Tag is int origIdx && origIdx >= 0 && origIdx < _routes.Count)
+        if (sender is Button btn && btn.Tag is Java.Lang.Integer jIdx)
         {
-            SelectRouteIndex(origIdx);
-            SelectTab(0);
+            int origIdx = jIdx.IntValue();
+            if (origIdx >= 0 && origIdx < _routes.Count)
+            {
+                SelectRouteIndex(origIdx);
+                SelectTab(0);
+            }
         }
     }
 

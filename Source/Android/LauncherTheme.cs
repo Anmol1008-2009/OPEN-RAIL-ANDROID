@@ -11,6 +11,7 @@ using Android.Text;
 using Android.Views;
 using Android.Widget;
 using Color = Android.Graphics.Color;
+using Orientation = Android.Widget.Orientation;
 
 namespace Orts.Android;
 
