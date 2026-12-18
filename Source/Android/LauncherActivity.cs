@@ -308,19 +308,33 @@ public class LauncherActivity : AndroidGameActivity
         Window?.SetStatusBarColor(Color.ParseColor(LauncherTheme.BgRootTop));
         Window?.SetNavigationBarColor(Color.ParseColor(LauncherTheme.BgRail));
         LoadPrefs();
-        BuildUi();
-        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        try
         {
+            BuildUi();
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                try
+                {
+                    Window?.InsetsController?.SetSystemBarsAppearance(
+                        0,
+                        (int)WindowInsetsControllerAppearance.LightStatusBars);
+                }
+                catch { }
+            }
+            RefreshStorageStatus();
+            ScanContent();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(LogTag, $"Launcher OnCreate crash: {ex}");
             try
             {
-                Window?.InsetsController?.SetSystemBarsAppearance(
-                    0,
-                    (int)WindowInsetsControllerAppearance.LightStatusBars);
+                Directory.CreateDirectory("/storage/emulated/0/OpenRails");
+                File.WriteAllText("/storage/emulated/0/OpenRails/launcher_crash.log", $"{DateTime.Now:O}\n{ex}\n");
             }
             catch { }
+            throw;
         }
-        RefreshStorageStatus();
-        ScanContent();
     }
 
     protected override void OnPause()
@@ -1342,7 +1356,7 @@ public class LauncherActivity : AndroidGameActivity
             typeRow.AddView(chip);
         }
         typeScroll.AddView(typeRow);
-        ((LinearLayout.LayoutParams)typeScroll.LayoutParameters!).BottomMargin = Dp(8);
+        typeScroll.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
         stockCard.AddView(typeScroll);
 
         _builderStockSearch = LauncherTheme.MakeSearchBox(this, "Search stock (e.g. WAP7, WDG4, ICF, LHB)...");
