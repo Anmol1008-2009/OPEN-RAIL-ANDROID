@@ -59,6 +59,9 @@ public class LauncherActivity : AndroidGameActivity
     private bool _activityResumed;
     private bool _previewAttached;
     private bool _routeLaunchPending;
+    private bool _storagePromptShown;
+    private bool _hadAllFilesAccess;
+    private AlertDialog? _storageDialog;
 
     // Top status bar views
     private TextView? _topRouteValue;
@@ -308,6 +311,7 @@ public class LauncherActivity : AndroidGameActivity
         Window?.SetStatusBarColor(Color.ParseColor(LauncherTheme.BgRootTop));
         Window?.SetNavigationBarColor(Color.ParseColor(LauncherTheme.BgRail));
         LoadPrefs();
+        _hadAllFilesAccess = AndroidStorageHelper.HasAllFilesAccess();
         try
         {
             BuildUi();
@@ -355,6 +359,24 @@ public class LauncherActivity : AndroidGameActivity
         ScanSaves();
         UpdateAllStatusDisplays();
         CheckLastDebugLogError();
+        MaybePromptStorageOnResume();
+    }
+
+    private void MaybePromptStorageOnResume()
+    {
+        bool hasAccess = AndroidStorageHelper.HasAllFilesAccess();
+        if (hasAccess && _hadAllFilesAccess) return;
+        if (_storageDialog != null || _storagePromptShown) return;
+        if (!hasAccess)
+        {
+            _storagePromptShown = true;
+            ShowStoragePrompt(force: false);
+        }
+        else
+        {
+            _hadAllFilesAccess = true;
+            ScanContent();
+        }
     }
 
     protected override void OnDestroy()
@@ -363,6 +385,8 @@ public class LauncherActivity : AndroidGameActivity
         _metricsCts?.Cancel();
         DetachBuilderPreview();
         _metricsCache.ClearAll();
+        try { _storageDialog?.Dismiss(); } catch { }
+        _storageDialog = null;
         base.OnDestroy();
     }
 
@@ -372,6 +396,11 @@ public class LauncherActivity : AndroidGameActivity
 
         if (requestCode == AndroidStorageHelper.RequestManageAllFiles)
         {
+            try { _storageDialog?.Dismiss(); } catch { }
+            _storageDialog = null;
+            bool nowHas = AndroidStorageHelper.HasAllFilesAccess();
+            _hadAllFilesAccess = nowHas;
+            _storagePromptShown = true;
             RefreshStorageStatus();
             ScanContent();
         }
@@ -2265,15 +2294,38 @@ public class LauncherActivity : AndroidGameActivity
 
     private async Task<bool> StartRouteActivityAsync(Intent intent)
     {
-        if (_routeLaunchPending) return false;
+        if (_routeLaunchPending)
+        {
+            ShowToast("Launch already in progress — please wait.");
+            return false;
+        }
         _routeLaunchPending = true;
         DetachBuilderPreview();
         try
         {
             if (_builderPreview != null)
-                await _builderPreview.DisposeBeforeRouteAsync().ConfigureAwait(true);
-            SavePrefs();
+            {
+                var disposeTask = _builderPreview.DisposeBeforeRouteAsync();
+                var timeout = Task.Delay(TimeSpan.FromSeconds(2));
+                var completed = await Task.WhenAny(disposeTask, timeout).ConfigureAwait(true);
+                if (completed != disposeTask)
+                {
+                    Log.Warn(LogTag, "DisposeBeforeRouteAsync timed out — proceeding with route launch anyway.");
+                    SetStatusBanner("Preview close timed out, launching anyway.", LauncherTheme.AccentAmber);
+                }
+                else
+                {
+                    await disposeTask.ConfigureAwait(true);
+                }
+            }
+            try { SavePrefs(); }
+            catch (Exception ex)
+            {
+                Log.Warn(LogTag, $"SavePrefs failed before launch: {ex}");
+            }
             _activityResumed = false;
+            Log.Info(LogTag, $"Launching Open Rails: mode={intent.GetStringExtra("mode")}, action={intent.GetStringExtra("launchAction")}");
+            SetStatusBanner("Starting Open Rails...", LauncherTheme.AccentCyan);
             StartActivity(intent);
             return true;
         }
@@ -2281,6 +2333,7 @@ public class LauncherActivity : AndroidGameActivity
         {
             Log.Error(LogTag, $"Could not release consist preview before route launch: {ex}");
             SetStatusBanner("Route not started: the 3D preview could not be closed safely. Please retry.", LauncherTheme.AccentRed);
+            ShowToast("Route launch failed. Please retry.");
             return false;
         }
         finally
@@ -2329,6 +2382,41 @@ public class LauncherActivity : AndroidGameActivity
         if (_statusBanner == null) return;
         _statusBanner.Text = message;
         _statusBanner.SetTextColor(Color.ParseColor(colorHex));
+    }
+
+    private void ShowToast(string message)
+    {
+        try
+        {
+            Toast.MakeText(this, message, ToastLength.Long)?.Show();
+        }
+        catch { }
+    }
+
+    private void ShowStoragePrompt(bool force = false)
+    {
+        if (_storageDialog != null)
+        {
+            try { _storageDialog.Dismiss(); } catch { }
+            _storageDialog = null;
+        }
+
+        var builder = new AlertDialog.Builder(this);
+        builder.SetTitle("All Files Access Required");
+        builder.SetMessage("Open Rails needs access to your device storage to load routes, consists, and saves.\n\nTap 'Grant Access' to open the settings page and enable \"All files access\" for this app.");
+        builder.SetCancelable(!force);
+        builder.SetPositiveButton("Grant Access", (_, _) =>
+        {
+            _storageDialog = null;
+            AndroidStorageHelper.RequestAllFilesAccess(this);
+        });
+        builder.SetNegativeButton("Not Now", (_, _) =>
+        {
+            _storageDialog = null;
+            _storagePromptShown = true;
+        });
+        _storageDialog = builder.Create();
+        _storageDialog.Show();
     }
 
     // -----------------------------------------------------------------------
@@ -3758,6 +3846,13 @@ public class LauncherActivity : AndroidGameActivity
 
     private void LaunchOpenRails()
     {
+        if (!AndroidStorageHelper.HasAllFilesAccess())
+        {
+            ShowStoragePrompt(force: true);
+            ShowToast("Grant All Files Access to continue launching.");
+            return;
+        }
+
         var intent = new Intent(this, typeof(MainActivity));
         intent.PutExtra("mode", "runactivity");
 
@@ -3766,6 +3861,7 @@ public class LauncherActivity : AndroidGameActivity
             if (_selectedActivityIdx < 0 || _selectedActivityIdx >= _activities.Count)
             {
                 SetStatusBanner("Select a valid activity (.act) or switch back to Explore mode.", LauncherTheme.AccentAmber);
+                ShowToast("Select a valid activity (.act) or switch back to Explore mode.");
                 return;
             }
             intent.PutExtra("launchAction", "activity");
@@ -3778,6 +3874,7 @@ public class LauncherActivity : AndroidGameActivity
                 _selectedTimetableTrainIdx < 0 || _selectedTimetableTrainIdx >= _timetableTrains.Count)
             {
                 SetStatusBanner("No timetable train selected. Pick a route with ACTIVITIES/OPENRAILS/*.timetable_or or switch mode.", LauncherTheme.AccentAmber);
+                ShowToast("No timetable train selected.");
                 return;
             }
             int wfIdx = _selectedTtWeatherFileIdx - 1;
@@ -3798,6 +3895,7 @@ public class LauncherActivity : AndroidGameActivity
             if (_selectedSaveIdx < 0 || _selectedSaveIdx >= _saves.Count)
             {
                 SetStatusBanner("No saved game found yet. Tap SYS -> SAVE F2 while driving first.", LauncherTheme.AccentAmber);
+                ShowToast("No saved game found yet.");
                 return;
             }
             intent.PutExtra("launchAction", "resume");
@@ -3810,6 +3908,7 @@ public class LauncherActivity : AndroidGameActivity
                 _selectedConsistIdx < 0 || _selectedConsistIdx >= _filteredConsists.Count)
             {
                 SetStatusBanner("Select a valid content folder in Routes › Folders & Tools with ROUTES, PATHS & CONSISTS.", LauncherTheme.AccentAmber);
+                ShowToast("Select a route, path, and consist before driving.");
                 SelectTab(2);
                 ToggleRoutesSubView(showStorage: true);
                 return;
