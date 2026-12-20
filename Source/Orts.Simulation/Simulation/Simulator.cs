@@ -1392,6 +1392,12 @@ namespace Orts.Simulation
                 }
             }// for each rail car
 
+            // Guard against empty player train caused by all rolling stock missing
+            if (train.Cars.Count == 0)
+                throw new InvalidDataException(
+                    "Player train has no rolling stock: the selected consist's loco and wagons " +
+                    "were not found in TRAINS/TRAINSET/. Install the missing trainset or pick another consist.");
+
             train.CheckFreight();
             train.SetDPUnitIDs();
 

@@ -2765,6 +2765,46 @@ public class LauncherActivity : AndroidGameActivity
         catch { return (fallback, fallback); }
     }
 
+    private static bool TryValidateConsistRollingStock(string conPath, out string? missingDetail)
+    {
+        missingDetail = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(conPath) || !File.Exists(conPath))
+                return true;
+
+            var text = ConsistMetricsCache.ReadMstsText(conPath);
+            if (string.IsNullOrWhiteSpace(text))
+                return true;
+
+            var m = Regex.Match(text, @"\bEngineData\s*\(\s*(?:""([^""]+)""|([^\s""()]+))\s+(?:""([^""]+)""|([^\s""()]+))", RegexOptions.IgnoreCase);
+            if (!m.Success)
+                return true;
+
+            string name = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim();
+            string folder = (m.Groups[3].Success ? m.Groups[3].Value : m.Groups[4].Value).Trim();
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(folder))
+                return true;
+
+            string? root = IOPath.GetDirectoryName(IOPath.GetDirectoryName(IOPath.GetDirectoryName(conPath)));
+            if (string.IsNullOrEmpty(root))
+                return true;
+
+            string engFile = name.EndsWith(".eng", StringComparison.OrdinalIgnoreCase) ? name : name + ".eng";
+            string engPath = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET", folder, engFile));
+            if (!File.Exists(engPath))
+            {
+                missingDetail = $"{folder}/{engFile}";
+                return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     private void ApplyRouteFilter()
     {
         string q = _routeSearchInput?.Text?.Trim() ?? string.Empty;
@@ -2806,7 +2846,23 @@ public class LauncherActivity : AndroidGameActivity
             int savedIdx = !string.IsNullOrEmpty(_lastConsistFile)
                 ? _filteredConsists.FindIndex(c => string.Equals(c.FilePath, _lastConsistFile, StringComparison.OrdinalIgnoreCase))
                 : -1;
-            _selectedConsistIdx = savedIdx >= 0 ? savedIdx : 0;
+            if (savedIdx >= 0)
+            {
+                _selectedConsistIdx = savedIdx;
+            }
+            else
+            {
+                int firstValid = 0;
+                for (int i = 0; i < _filteredConsists.Count; i++)
+                {
+                    if (TryValidateConsistRollingStock(_filteredConsists[i].FilePath, out _))
+                    {
+                        firstValid = i;
+                        break;
+                    }
+                }
+                _selectedConsistIdx = firstValid;
+            }
         }
 
         if (_driveConsistValue != null)
@@ -3911,6 +3967,16 @@ public class LauncherActivity : AndroidGameActivity
                 ShowToast("Select a route, path, and consist before driving.");
                 SelectTab(2);
                 ToggleRoutesSubView(showStorage: true);
+                return;
+            }
+
+            string selectedConsistPath = _filteredConsists[_selectedConsistIdx].FilePath;
+            if (!TryValidateConsistRollingStock(selectedConsistPath, out var missingLoco))
+            {
+                string conName = IOPath.GetFileName(selectedConsistPath) ?? selectedConsistPath;
+                string msg = $"Consist '{conName}' is missing locomotive '{missingLoco}' in TRAINS/TRAINSET/. Pick another consist or install the missing trainset.";
+                SetStatusBanner(msg, LauncherTheme.AccentRed);
+                ShowToast($"Missing loco: {missingLoco}. Pick another consist.");
                 return;
             }
 
