@@ -226,28 +226,34 @@ namespace Orts.Viewer3D
 
             // Calculate XNA matrix for shape file objects by offsetting from car's location
             // The new List<int> is intentional, this allows the dictionary to be changed while iterating
-            int maxDepth = trainCarShape.Hierarchy.Max();
-            foreach (int index in new List<int>(ShapeXNATranslations.Keys))
+            if (ShapeXNATranslations.Count > 0 && trainCarShape.Hierarchy != null && trainCarShape.Hierarchy.Length > 0)
             {
-                Matrix res = trainCarShape.XNAMatrices[index];
-                int hIndex = trainCarShape.Hierarchy[index];
-
-                int i = 0;
-
-                // Transform the matrix repeatedly for all of its parents
-                while (hIndex > -1 && hIndex < trainCarShape.Hierarchy.Length && i < maxDepth)
+                int maxDepth = trainCarShape.Hierarchy.Max();
+                foreach (int index in new List<int>(ShapeXNATranslations.Keys))
                 {
-                    res = res * trainCarShape.XNAMatrices[hIndex];
-                    // Prevent potential infinite loop due to faulty hierarchy definition
-                    if (hIndex != trainCarShape.Hierarchy[hIndex])
-                        hIndex = trainCarShape.Hierarchy[hIndex];
-                    else
-                        break;
+                    if (index < 0 || index >= trainCarShape.XNAMatrices.Length || index >= trainCarShape.Hierarchy.Length)
+                        continue;
 
-                    i++;
+                    Matrix res = trainCarShape.XNAMatrices[index];
+                    int hIndex = trainCarShape.Hierarchy[index];
+
+                    int i = 0;
+
+                    // Transform the matrix repeatedly for all of its parents
+                    while (hIndex > -1 && hIndex < trainCarShape.Hierarchy.Length && hIndex < trainCarShape.XNAMatrices.Length && i < maxDepth)
+                    {
+                        res = res * trainCarShape.XNAMatrices[hIndex];
+                        // Prevent potential infinite loop due to faulty hierarchy definition
+                        if (hIndex != trainCarShape.Hierarchy[hIndex])
+                            hIndex = trainCarShape.Hierarchy[hIndex];
+                        else
+                            break;
+
+                        i++;
+                    }
+
+                    ShapeXNATranslations[index] = res * xnaDTileTranslation;
                 }
-
-                ShapeXNATranslations[index] = res * xnaDTileTranslation;
             }
 
             float objectRadius = 20; // Even more arbitrary.

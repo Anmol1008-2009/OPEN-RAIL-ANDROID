@@ -74,7 +74,25 @@ namespace Orts.Viewer3D
             {
                 try
                 {
-                    var resolvedPath = FileSystemCompat.ResolvePath(path);
+                    string resolvedPath;
+                    int nullIndex = path.IndexOf('\0');
+                    if (nullIndex >= 0)
+                    {
+                        string shapePart = FileSystemCompat.ResolvePath(path.Substring(0, nullIndex));
+                        string refPart = path.Substring(nullIndex + 1);
+                        if (!string.IsNullOrEmpty(refPart))
+                        {
+                            bool hadTrailingSlash = refPart.EndsWith('/') || refPart.EndsWith('\\');
+                            refPart = FileSystemCompat.ResolvePath(refPart);
+                            if (hadTrailingSlash && !refPart.EndsWith('/'))
+                                refPart += '/';
+                        }
+                        resolvedPath = shapePart + '\0' + refPart;
+                    }
+                    else
+                    {
+                        resolvedPath = FileSystemCompat.ResolvePath(path);
+                    }
                     Shapes.Add(key, new SharedShape(Viewer, resolvedPath));
                 }
                 catch (Exception error)
