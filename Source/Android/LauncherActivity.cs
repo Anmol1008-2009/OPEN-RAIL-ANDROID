@@ -1039,10 +1039,9 @@ public class LauncherActivity : AndroidGameActivity
 
         var hscroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
         hscroll.AddView(btnRow);
-        stack.AddView(scroll);
+        stack.AddView(hscroll);
 
         driveFolderCard.AddView(stack);
-        panel.AddView(driveFolderCard);
 
         // Drive Mode Chip Strip (48dp)
         var modeCard = LauncherTheme.MakeCard(this, panel, null, null, 10);
