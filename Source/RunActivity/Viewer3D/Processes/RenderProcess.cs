@@ -406,7 +406,7 @@ namespace Orts.Viewer3D.Processes
 
 #if ANDROID
                     var metrics = Game.GraphicsDevice.Metrics;
-                    AndroidTelemetry.SetDrawMetrics(metrics.DrawCount, metrics.PrimitiveCount);
+                    AndroidTelemetry.SetDrawMetrics((int)metrics.DrawCount, (int)metrics.PrimitiveCount);
 #endif
                 }
                 catch (Exception error)
