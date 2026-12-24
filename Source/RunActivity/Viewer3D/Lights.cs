@@ -71,6 +71,7 @@ namespace Orts.Viewer3D
 
         // Caching for shape object world coordinate matricies
         public Dictionary<int, Matrix> ShapeXNATranslations = new Dictionary<int, Matrix>();
+        readonly List<int> ShapeXNAKeysBuffer = new List<int>();
 
         public bool IsLightConeActive { get { return ActiveLightCone != null; } }
         List<LightPrimitive> LightPrimitives = new List<LightPrimitive>();
@@ -229,7 +230,9 @@ namespace Orts.Viewer3D
             if (ShapeXNATranslations.Count > 0 && trainCarShape.Hierarchy != null && trainCarShape.Hierarchy.Length > 0)
             {
                 int maxDepth = trainCarShape.Hierarchy.Max();
-                foreach (int index in new List<int>(ShapeXNATranslations.Keys))
+                ShapeXNAKeysBuffer.Clear();
+                ShapeXNAKeysBuffer.AddRange(ShapeXNATranslations.Keys);
+                foreach (int index in ShapeXNAKeysBuffer)
                 {
                     if (index < 0 || index >= trainCarShape.XNAMatrices.Length || index >= trainCarShape.Hierarchy.Length)
                         continue;

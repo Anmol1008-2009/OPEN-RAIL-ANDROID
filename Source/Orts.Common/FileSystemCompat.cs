@@ -116,11 +116,17 @@ namespace ORTS.Common
 
             // Avoid walking cached directory listings again for a known missing full path.
             // The cache is cleared at route/activity load, not on successful unrelated lookups.
-            if (IsKnownMissingFile(normalized))
+            var key = GetPathCacheKey(normalized);
+            if (MissingFileCache.ContainsKey(key))
                 return normalized;
 
             string? resolved = ResolveCaseInsensitive(normalized);
-            return resolved ?? normalized;
+            if (resolved == null)
+            {
+                MissingFileCache.TryAdd(key, 0);
+                return normalized;
+            }
+            return resolved;
 #endif
         }
 

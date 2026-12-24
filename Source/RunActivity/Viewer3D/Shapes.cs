@@ -2116,9 +2116,10 @@ namespace Orts.Viewer3D
             {
                 var sdFile = new ShapeDescriptorFile(FilePath + "d");
                 textureFlags = (Helpers.TextureFlags)sdFile.shape.ESD_Alternative_Texture;
-                if (FilePath != null && FilePath.Contains("\\global\\")) textureFlags |= Helpers.TextureFlags.SnowTrack;//roads and tracks are in global, as MSTS will always use snow texture in snow weather
+                if (FilePath != null && (FilePath.IndexOf("/global/", StringComparison.OrdinalIgnoreCase) >= 0 || FilePath.IndexOf("\\global\\", StringComparison.OrdinalIgnoreCase) >= 0))
+                    textureFlags |= Helpers.TextureFlags.SnowTrack;//roads and tracks are in global, as MSTS will always use snow texture in snow weather
                 HasNightSubObj = sdFile.shape.ESD_SubObj;
-                if ((textureFlags & Helpers.TextureFlags.Night) != 0 && FilePath.Contains("\\trainset\\"))
+                if ((textureFlags & Helpers.TextureFlags.Night) != 0 && FilePath != null && (FilePath.IndexOf("/trainset/", StringComparison.OrdinalIgnoreCase) >= 0 || FilePath.IndexOf("\\trainset\\", StringComparison.OrdinalIgnoreCase) >= 0))
                     textureFlags |= Helpers.TextureFlags.Underground;
                 SoundFileName = sdFile.shape.ESD_SoundFileName;
                 CustomAnimationFPS = sdFile.shape.ESD_CustomAnimationFPS;
