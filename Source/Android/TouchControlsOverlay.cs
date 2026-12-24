@@ -81,40 +81,40 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         // 1. Top-left: Compact Frosted HUD Pill
         var hudBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#1E2433", 36, 27);
+        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#1C1C1C", 32, 27);
+        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#1C1C1C", 32, 27);
+        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#1C1C1C", 32, 27);
+        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#1C1C1C", 32, 27);
+        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#1C1C1C", 32, 27);
+        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#1C1C1C", 36, 27);
         var tlLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
         tlLp.SetMargins(m, m, m, m);
         _hudLayer.AddView(hudBar, tlLp);
 
         // 2. Top-center: Dynamic-Island Pause / Esc / Enter Pill
         var navBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 14);
-        _pauseBtn = AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#0F766E", 48, 27);
-        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#9A3412", 38, 27);
-        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#0A84FF", 46, 27, _btnAlpha);
+        _pauseBtn = AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#1C1C1C", 48, 27);
+        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#1C1C1C", 38, 27);
+        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#1C1C1C", 46, 27, _btnAlpha);
         var tcLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
         tcLp.SetMargins(m, m, Dp(86), m);
         _hudLayer.AddView(navBar, tcLp);
 
         // 3. Top-right: Camera Pills + Systems Control Center Toggle
         var camBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1E2433", 36, 27);
-        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1E2433", 36, 27);
-        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1E2433", 40, 27);
-        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1E2433", 34, 27);
-        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1E2433", 40, 27);
+        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1C1C1C", 36, 27);
+        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1C1C1C", 36, 27);
+        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1C1C1C", 40, 27);
+        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1C1C1C", 34, 27);
+        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1C1C1C", 40, 27);
 
-        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0A84FF", 46, 27);
+        var sysBtn = CreateGlassButton(context, "SYS ▾", "#1C1C1C", 46, 27);
         sysBtn.Click += (_, _) =>
         {
             _systemsOpen = !_systemsOpen;
             _systemsDrawer.Visibility = _systemsOpen ? ViewStates.Visible : ViewStates.Gone;
             sysBtn.Text = _systemsOpen ? "SYS ▴" : "SYS ▾";
-            UpdateTileGlow(sysBtn, _systemsOpen, "#38BDF8", "#0A84FF");
+            UpdateTileGlow(sysBtn, _systemsOpen, "#1C1C1C", "#1C1C1C");
         };
         camBar.AddView(sysBtn);
 
@@ -124,16 +124,16 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         // Always-visible top-rightmost KB & HUD toggle pill
         var topRightFixed = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        _kbToggleBtn = CreateGlassButton(context, "KB", "#FA2D48", 36, 27);
+        _kbToggleBtn = CreateGlassButton(context, "KB", "#1C1C1C", 36, 27);
         _kbToggleBtn.Click += (_, _) => ToggleKeyboard();
         topRightFixed.AddView(_kbToggleBtn);
 
-        var hudToggle = CreateGlassButton(context, "HUD", "#1E2433", 38, 27);
+        var hudToggle = CreateGlassButton(context, "HUD", "#1C1C1C", 38, 27);
         hudToggle.Click += (_, _) =>
         {
             _hudVisible = !_hudVisible;
             _hudLayer.Visibility = _hudVisible ? ViewStates.Visible : ViewStates.Gone;
-            UpdateTileGlow(hudToggle, !_hudVisible, "#38BDF8", "#1E2433");
+            UpdateTileGlow(hudToggle, !_hudVisible, "#1C1C1C", "#1C1C1C");
         };
         topRightFixed.AddView(hudToggle);
 
@@ -157,35 +157,35 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         _sysHeaderMeta = new TextView(context) { Text = "0 km/h • IDLE", TextSize = 10f * _uiScale };
         _sysHeaderMeta.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _sysHeaderMeta.SetTextColor(Color.ParseColor("#38BDF8"));
+        _sysHeaderMeta.SetTextColor(Color.ParseColor("#FFFFFF"));
         sysHeader.AddView(_sysHeaderMeta);
         _systemsDrawer.AddView(sysHeader);
 
         // Hero Control-Center Tiles (like PANTO & BATTERY in Apple-style Control Center)
         var heroRow = CreateRow(context);
         heroRow.SetGravity(GravityFlags.CenterVertical);
-        _pantoHeroBtn = AddHoldButton(context, heroRow, "⇅\nPANTO 1", UserCommand.ControlPantograph1, "#1C2434", 82, 54);
+        _pantoHeroBtn = AddHoldButton(context, heroRow, "⇅\nPANTO 1", UserCommand.ControlPantograph1, "#1C1C1C", 82, 54);
         _pantoHeroBtn.TextSize = 10.5f * _uiScale;
-        _battHeroBtn = AddHoldButton(context, heroRow, "±\nBATT +", UserCommand.ControlBatterySwitchClose, "#1C2434", 82, 54);
+        _battHeroBtn = AddHoldButton(context, heroRow, "±\nBATT +", UserCommand.ControlBatterySwitchClose, "#1C1C1C", 82, 54);
         _battHeroBtn.TextSize = 10.5f * _uiScale;
         var elecCol1 = CreateCol(context);
-        AddHoldButton(context, elecCol1, "PANTO 2", UserCommand.ControlPantograph2, "#1E293B", 60, 26);
-        AddHoldButton(context, elecCol1, "BATT -", UserCommand.ControlBatterySwitchOpen, "#1E293B", 60, 26);
+        AddHoldButton(context, elecCol1, "PANTO 2", UserCommand.ControlPantograph2, "#1C1C1C", 60, 26);
+        AddHoldButton(context, elecCol1, "BATT -", UserCommand.ControlBatterySwitchOpen, "#1C1C1C", 60, 26);
         heroRow.AddView(elecCol1);
 
         var elecCol2 = CreateCol(context);
-        AddHoldButton(context, elecCol2, "⚡ BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, "#4C1D95", 58, 26);
-        AddHoldButton(context, elecCol2, "⚙ DIESEL", UserCommand.ControlDieselPlayer, "#0F766E", 58, 26);
+        AddHoldButton(context, elecCol2, "⚡ BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, "#1C1C1C", 58, 26);
+        AddHoldButton(context, elecCol2, "⚙ DIESEL", UserCommand.ControlDieselPlayer, "#1C1C1C", 58, 26);
         heroRow.AddView(elecCol2);
 
         var elecCol3 = CreateCol(context);
-        AddHoldButton(context, elecCol3, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, "#166534", 54, 26);
-        AddHoldButton(context, elecCol3, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, "#991B1B", 54, 26);
+        AddHoldButton(context, elecCol3, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, "#1C1C1C", 54, 26);
+        AddHoldButton(context, elecCol3, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, "#1C1C1C", 54, 26);
         heroRow.AddView(elecCol3);
 
         var elecCol4 = CreateCol(context);
-        AddHoldButton(context, elecCol4, "CAB SW", UserCommand.GameChangeCab, "#3730A3", 56, 26);
-        AddHoldButton(context, elecCol4, "3D CAB", UserCommand.CameraToggleThreeDimensionalCab, "#1D4ED8", 56, 26);
+        AddHoldButton(context, elecCol4, "CAB SW", UserCommand.GameChangeCab, "#1C1C1C", 56, 26);
+        AddHoldButton(context, elecCol4, "3D CAB", UserCommand.CameraToggleThreeDimensionalCab, "#1C1C1C", 56, 26);
         heroRow.AddView(elecCol4);
         _systemsDrawer.AddView(heroRow);
 
@@ -196,58 +196,58 @@ public sealed class TouchControlsOverlay : FrameLayout
         var drawerStack = CreateCol(context);
 
         var locoRow = CreateRow(context);
-        AddHoldButton(context, locoRow, "GEAR +", UserCommand.ControlGearUp, "#1E3A5F", 50, 28);
-        AddHoldButton(context, locoRow, "GEAR -", UserCommand.ControlGearDown, "#1E293B", 50, 28);
-        AddHoldButton(context, locoRow, "INIT BRK", UserCommand.ControlInitializeBrakes, "#9A3412", 58, 28);
-        AddHoldButton(context, locoRow, "Q-REL", UserCommand.ControlBrakeQuickRelease, "#334155", 48, 28);
-        AddHoldButton(context, locoRow, "OVRCHG", UserCommand.ControlBrakeOvercharge, "#334155", 54, 28);
-        AddHoldButton(context, locoRow, "DOOR L", UserCommand.ControlDoorLeft, "#1E3A5F", 52, 28);
-        AddHoldButton(context, locoRow, "DOOR R", UserCommand.ControlDoorRight, "#1E3A5F", 52, 28);
-        AddHoldButton(context, locoRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 48, 28);
-        AddHoldButton(context, locoRow, "COCKS", UserCommand.ControlCylinderCocks, "#78350F", 48, 28);
-        AddHoldButton(context, locoRow, "BLOW +", UserCommand.ControlBlowerIncrease, "#78350F", 50, 28);
-        AddHoldButton(context, locoRow, "INJ 1", UserCommand.ControlInjector1, "#78350F", 44, 28);
-        AddHoldButton(context, locoRow, "FIRE", UserCommand.ControlFiring, "#9A3412", 42, 28);
+        AddHoldButton(context, locoRow, "GEAR +", UserCommand.ControlGearUp, "#1C1C1C", 50, 28);
+        AddHoldButton(context, locoRow, "GEAR -", UserCommand.ControlGearDown, "#1C1C1C", 50, 28);
+        AddHoldButton(context, locoRow, "INIT BRK", UserCommand.ControlInitializeBrakes, "#1C1C1C", 58, 28);
+        AddHoldButton(context, locoRow, "Q-REL", UserCommand.ControlBrakeQuickRelease, "#1C1C1C", 48, 28);
+        AddHoldButton(context, locoRow, "OVRCHG", UserCommand.ControlBrakeOvercharge, "#1C1C1C", 54, 28);
+        AddHoldButton(context, locoRow, "DOOR L", UserCommand.ControlDoorLeft, "#1C1C1C", 52, 28);
+        AddHoldButton(context, locoRow, "DOOR R", UserCommand.ControlDoorRight, "#1C1C1C", 52, 28);
+        AddHoldButton(context, locoRow, "ALERT", UserCommand.ControlAlerter, "#1C1C1C", 48, 28);
+        AddHoldButton(context, locoRow, "COCKS", UserCommand.ControlCylinderCocks, "#1C1C1C", 48, 28);
+        AddHoldButton(context, locoRow, "BLOW +", UserCommand.ControlBlowerIncrease, "#1C1C1C", 50, 28);
+        AddHoldButton(context, locoRow, "INJ 1", UserCommand.ControlInjector1, "#1C1C1C", 44, 28);
+        AddHoldButton(context, locoRow, "FIRE", UserCommand.ControlFiring, "#1C1C1C", 42, 28);
         drawerStack.AddView(locoRow);
 
         var navExtraRow = CreateRow(context);
-        AddHoldButton(context, navExtraRow, "SW FWD", UserCommand.GameSwitchAhead, "#0F4C81", 52, 28);
-        AddHoldButton(context, navExtraRow, "SW REV", UserCommand.GameSwitchBehind, "#0F4C81", 52, 28);
-        AddHoldButton(context, navExtraRow, "SIG TAB", UserCommand.GameClearSignalForward, "#B45309", 54, 28);
-        AddHoldButton(context, navExtraRow, "MANUAL", UserCommand.GameSwitchManualMode, "#9A3412", 54, 28);
-        AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#166534", 54, 28);
-        AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#6A1B9A", 54, 28);
-        AddHoldButton(context, navExtraRow, "STN F6", UserCommand.DisplayStationLabels, "#272732", 48, 28);
-        AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#272732", 48, 28);
-        AddHoldButton(context, navExtraRow, "DPU", UserCommand.DisplayTrainDpuWindow, "#272732", 40, 28);
-        AddHoldButton(context, navExtraRow, "TRNS", UserCommand.DisplayTrainListWindow, "#272732", 44, 28);
-        AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#272732", 52, 28);
-        AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#272732", 58, 28);
-        AddHoldButton(context, navExtraRow, "WX CHG", UserCommand.DebugWeatherChange, "#1E3A5F", 50, 28);
-        AddHoldButton(context, navExtraRow, "TIME +", UserCommand.DebugClockForwards, "#1E3A5F", 48, 28);
-        AddHoldButton(context, navExtraRow, "TIME -", UserCommand.DebugClockBackwards, "#1E293B", 48, 28);
+        AddHoldButton(context, navExtraRow, "SW FWD", UserCommand.GameSwitchAhead, "#1C1C1C", 52, 28);
+        AddHoldButton(context, navExtraRow, "SW REV", UserCommand.GameSwitchBehind, "#1C1C1C", 52, 28);
+        AddHoldButton(context, navExtraRow, "SIG TAB", UserCommand.GameClearSignalForward, "#1C1C1C", 54, 28);
+        AddHoldButton(context, navExtraRow, "MANUAL", UserCommand.GameSwitchManualMode, "#1C1C1C", 54, 28);
+        AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#1C1C1C", 54, 28);
+        AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#1C1C1C", 54, 28);
+        AddHoldButton(context, navExtraRow, "STN F6", UserCommand.DisplayStationLabels, "#1C1C1C", 48, 28);
+        AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#1C1C1C", 48, 28);
+        AddHoldButton(context, navExtraRow, "DPU", UserCommand.DisplayTrainDpuWindow, "#1C1C1C", 40, 28);
+        AddHoldButton(context, navExtraRow, "TRNS", UserCommand.DisplayTrainListWindow, "#1C1C1C", 44, 28);
+        AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#1C1C1C", 52, 28);
+        AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#1C1C1C", 58, 28);
+        AddHoldButton(context, navExtraRow, "WX CHG", UserCommand.DebugWeatherChange, "#1C1C1C", 50, 28);
+        AddHoldButton(context, navExtraRow, "TIME +", UserCommand.DebugClockForwards, "#1C1C1C", 48, 28);
+        AddHoldButton(context, navExtraRow, "TIME -", UserCommand.DebugClockBackwards, "#1C1C1C", 48, 28);
         drawerStack.AddView(navExtraRow);
 
         var dpuCamRow = CreateRow(context);
-        AddHoldButton(context, dpuCamRow, "CAR -", UserCommand.CameraCarPrevious, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "CAR +", UserCommand.CameraCarNext, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "HEADOUT", UserCommand.CameraHeadOutForward, "#0F4C81", 58, 28);
-        AddHoldButton(context, dpuCamRow, "CAB FIT", UserCommand.CameraToggleLetterboxCab, "#0F4C81", 52, 28);
-        AddHoldButton(context, dpuCamRow, "AI CAM", UserCommand.CameraJumpingTrains, "#1E3A5F", 50, 28);
-        AddHoldButton(context, dpuCamRow, "FREE", UserCommand.CameraFree, "#1E293B", 42, 28);
-        AddHoldButton(context, dpuCamRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP +", UserCommand.ControlDPMoveToFront, "#1E3A5F", 44, 28);
-        AddHoldButton(context, dpuCamRow, "DP -", UserCommand.ControlDPMoveToBack, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "DP PWR+", UserCommand.ControlDPMore, "#166534", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP PWR-", UserCommand.ControlDPLess, "#14532D", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP TRN", UserCommand.ControlDPTraction, "#0F4C81", 50, 28);
-        AddHoldButton(context, dpuCamRow, "DP BRK", UserCommand.ControlDPBrake, "#991B1B", 50, 28);
-        AddHoldButton(context, dpuCamRow, "CC +", UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, "#1D4ED8", 44, 28);
-        AddHoldButton(context, dpuCamRow, "CC -", UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "REFILL", UserCommand.ControlRefill, "#0F766E", 50, 28);
-        AddHoldButton(context, dpuCamRow, "ODO", UserCommand.ControlOdoMeterShowHide, "#272732", 42, 28);
-        AddHoldButton(context, dpuCamRow, "TT CW", UserCommand.ControlTurntableClockwise, "#334155", 46, 28);
-        AddHoldButton(context, dpuCamRow, "3D CAM+", UserCommand.CameraChange3DCabViewPoint, "#1E3A5F", 54, 28);
+        AddHoldButton(context, dpuCamRow, "CAR -", UserCommand.CameraCarPrevious, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "CAR +", UserCommand.CameraCarNext, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "HEADOUT", UserCommand.CameraHeadOutForward, "#1C1C1C", 58, 28);
+        AddHoldButton(context, dpuCamRow, "CAB FIT", UserCommand.CameraToggleLetterboxCab, "#1C1C1C", 52, 28);
+        AddHoldButton(context, dpuCamRow, "AI CAM", UserCommand.CameraJumpingTrains, "#1C1C1C", 50, 28);
+        AddHoldButton(context, dpuCamRow, "FREE", UserCommand.CameraFree, "#1C1C1C", 42, 28);
+        AddHoldButton(context, dpuCamRow, "CAM RST", UserCommand.CameraReset, "#1C1C1C", 54, 28);
+        AddHoldButton(context, dpuCamRow, "DP +", UserCommand.ControlDPMoveToFront, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "DP -", UserCommand.ControlDPMoveToBack, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "DP PWR+", UserCommand.ControlDPMore, "#1C1C1C", 54, 28);
+        AddHoldButton(context, dpuCamRow, "DP PWR-", UserCommand.ControlDPLess, "#1C1C1C", 54, 28);
+        AddHoldButton(context, dpuCamRow, "DP TRN", UserCommand.ControlDPTraction, "#1C1C1C", 50, 28);
+        AddHoldButton(context, dpuCamRow, "DP BRK", UserCommand.ControlDPBrake, "#1C1C1C", 50, 28);
+        AddHoldButton(context, dpuCamRow, "CC +", UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "CC -", UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, "#1C1C1C", 44, 28);
+        AddHoldButton(context, dpuCamRow, "REFILL", UserCommand.ControlRefill, "#1C1C1C", 50, 28);
+        AddHoldButton(context, dpuCamRow, "ODO", UserCommand.ControlOdoMeterShowHide, "#1C1C1C", 42, 28);
+        AddHoldButton(context, dpuCamRow, "TT CW", UserCommand.ControlTurntableClockwise, "#1C1C1C", 46, 28);
+        AddHoldButton(context, dpuCamRow, "3D CAM+", UserCommand.CameraChange3DCabViewPoint, "#1C1C1C", 54, 28);
         drawerStack.AddView(dpuCamRow);
 
         drawerScroll.AddView(drawerStack);
@@ -263,7 +263,7 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         var revRow = CreateRow(context);
         revRow.SetGravity(GravityFlags.CenterVertical);
-        _revFwdBtn = AddHoldButton(context, revRow, "F", UserCommand.ControlForwards, "#1D4ED8", 30, 26);
+        _revFwdBtn = AddHoldButton(context, revRow, "F", UserCommand.ControlForwards, "#1C1C1C", 30, 26);
         _revStateBadge = new TextView(context)
         {
             Text = "N",
@@ -274,7 +274,7 @@ public sealed class TouchControlsOverlay : FrameLayout
         _revStateBadge.SetTextColor(Color.ParseColor("#E2E8F0"));
         _revStateBadge.LayoutParameters = new LinearLayout.LayoutParams(Dp((int)Math.Round(24 * _uiScale)), Dp((int)Math.Round(26 * _uiScale)));
         revRow.AddView(_revStateBadge);
-        _revRevBtn = AddHoldButton(context, revRow, "R", UserCommand.ControlBackwards, "#1E293B", 30, 26);
+        _revRevBtn = AddHoldButton(context, revRow, "R", UserCommand.ControlBackwards, "#1C1C1C", 30, 26);
         leftDesk.AddView(revRow);
 
         // Digital Throttle / Dynamic Brake Readout Badge (not a slider)
@@ -297,15 +297,15 @@ public sealed class TouchControlsOverlay : FrameLayout
             Gravity = GravityFlags.Center
         };
         _thrBarLabel.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _thrBarLabel.SetTextColor(Color.ParseColor("#FBBF24"));
+        _thrBarLabel.SetTextColor(Color.ParseColor("#E5E5E5"));
         _thrBarLabel.LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
         thrReadoutBox.AddView(_thrBarLabel);
         leftDesk.AddView(thrReadoutBox);
 
         var thrCol = CreateCol(context);
         AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52);
-        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 86, 24);
-        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48);
+        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1C1C1C", 86, 24);
+        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#1C1C1C", 86, 48);
         leftDesk.AddView(thrCol);
 
         var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
@@ -325,20 +325,20 @@ public sealed class TouchControlsOverlay : FrameLayout
         rightTopRow.AddView(hornEmerCol);
 
         var dynCol = CreateCol(context);
-        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 46, 41);
-        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 46, 41);
+        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1C1C1C", 46, 41);
+        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1C1C1C", 46, 41);
         rightTopRow.AddView(dynCol);
 
         var engCol = CreateCol(context);
-        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 46, 32);
-        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 46, 22);
-        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 46, 32);
+        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#1C1C1C", 46, 32);
+        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1C1C1C", 46, 22);
+        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#1C1C1C", 46, 32);
         rightTopRow.AddView(engCol);
 
         var trnCol = CreateCol(context);
         AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#DC2626", 72, 48);
-        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 72, 24);
-        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 72, 48);
+        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1C1C1C", 72, 24);
+        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#1C1C1C", 72, 48);
         rightTopRow.AddView(trnCol);
 
         rightDesk.AddView(rightTopRow);
@@ -346,10 +346,10 @@ public sealed class TouchControlsOverlay : FrameLayout
         // Quick-access Cab Aux Strip at bottom of right desk (Lights, Sand, Bell, Wiper — glow when active)
         var quickAuxRow = CreateRow(context);
         quickAuxRow.SetPadding(0, Dp(2), 0, 0);
-        _lightBtn = AddHoldButton(context, quickAuxRow, "☀ LGT", UserCommand.ControlHeadlightIncrease, "#1E2433", 54, 26);
-        _sandBtn = AddHoldButton(context, quickAuxRow, "❄ SND", UserCommand.ControlSanderToggle, "#1E2433", 54, 26);
-        _bellBtn = AddHoldButton(context, quickAuxRow, "🔔 BEL", UserCommand.ControlBellToggle, "#1E2433", 54, 26);
-        _wiperBtn = AddHoldButton(context, quickAuxRow, "▤ WPR", UserCommand.ControlWiper, "#1E2433", 54, 26);
+        _lightBtn = AddHoldButton(context, quickAuxRow, "☀ LGT", UserCommand.ControlHeadlightIncrease, "#1C1C1C", 54, 26);
+        _sandBtn = AddHoldButton(context, quickAuxRow, "❄ SND", UserCommand.ControlSanderToggle, "#1C1C1C", 54, 26);
+        _bellBtn = AddHoldButton(context, quickAuxRow, "🔔 BEL", UserCommand.ControlBellToggle, "#1C1C1C", 54, 26);
+        _wiperBtn = AddHoldButton(context, quickAuxRow, "▤ WPR", UserCommand.ControlWiper, "#1C1C1C", 54, 26);
         rightDesk.AddView(quickAuxRow);
 
         var brLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Right);
@@ -491,7 +491,7 @@ public sealed class TouchControlsOverlay : FrameLayout
                                 _lastPowerVal = pct;
                                 _lastPowerIsDyn = isDyn;
                                 _thrBarLabel.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
-                                _thrBarLabel.SetTextColor(Color.ParseColor(pct < 0.5f ? "#94A3B8" : (isDyn ? "#38BDF8" : "#FBBF24")));
+                                _thrBarLabel.SetTextColor(Color.ParseColor(pct < 0.5f ? "#94A3B8" : (isDyn ? "#FFFFFF" : "#E5E5E5")));
                             }
 
                             int dir = (int)loco.Direction;
@@ -504,39 +504,39 @@ public sealed class TouchControlsOverlay : FrameLayout
                                         : loco.Direction == ORTS.Common.Direction.Reverse ? "R" : "N";
                                     _revStateBadge.SetTextColor(Color.ParseColor(
                                         loco.Direction == ORTS.Common.Direction.Forward ? "#60A5FA"
-                                        : loco.Direction == ORTS.Common.Direction.Reverse ? "#FBBF24" : "#E2E8F0"));
+                                        : loco.Direction == ORTS.Common.Direction.Reverse ? "#1C1C1C" : "#E2E8F0"));
                                 }
-                                UpdateTileGlow(_revFwdBtn, loco.Direction == ORTS.Common.Direction.Forward, "#60A5FA", "#1E2433");
-                                UpdateTileGlow(_revRevBtn, loco.Direction == ORTS.Common.Direction.Reverse, "#FBBF24", "#1E2433");
+                                UpdateTileGlow(_revFwdBtn, loco.Direction == ORTS.Common.Direction.Forward, "#60A5FA", "#1C1C1C");
+                                UpdateTileGlow(_revRevBtn, loco.Direction == ORTS.Common.Direction.Reverse, "#1C1C1C", "#1C1C1C");
                             }
 
                             bool paused = viewer.Simulator.Paused;
                             if (paused != _lastPausedState)
                             {
                                 _lastPausedState = paused;
-                                UpdateTileGlow(_pauseBtn, paused, "#FBBF24", "#0F766E");
+                                UpdateTileGlow(_pauseBtn, paused, "#1C1C1C", "#1C1C1C");
                             }
 
                             bool lgt = loco.Headlight > 0;
-                            if (lgt != _lastLightState) { _lastLightState = lgt; UpdateTileGlow(_lightBtn, lgt, "#FBBF24", "#1E2433"); }
+                            if (lgt != _lastLightState) { _lastLightState = lgt; UpdateTileGlow(_lightBtn, lgt, "#1C1C1C", "#1C1C1C"); }
 
                             if (loco is MSTSLocomotive mstsLoco)
                             {
                                 bool snd = mstsLoco.Sander;
-                                if (snd != _lastSandState) { _lastSandState = snd; UpdateTileGlow(_sandBtn, snd, "#38BDF8", "#1E2433"); }
+                                if (snd != _lastSandState) { _lastSandState = snd; UpdateTileGlow(_sandBtn, snd, "#1C1C1C", "#1C1C1C"); }
 
                                 bool bel = mstsLoco.Bell;
-                                if (bel != _lastBellState) { _lastBellState = bel; UpdateTileGlow(_bellBtn, bel, "#F59E0B", "#1E2433"); }
+                                if (bel != _lastBellState) { _lastBellState = bel; UpdateTileGlow(_bellBtn, bel, "#F59E0B", "#1C1C1C"); }
 
                                 bool wpr = mstsLoco.Wiper;
-                                if (wpr != _lastWiperState) { _lastWiperState = wpr; UpdateTileGlow(_wiperBtn, wpr, "#38BDF8", "#1E2433"); }
+                                if (wpr != _lastWiperState) { _lastWiperState = wpr; UpdateTileGlow(_wiperBtn, wpr, "#1C1C1C", "#1C1C1C"); }
 
                                 bool pantoUp = mstsLoco.Pantographs != null &&
                                     (mstsLoco.Pantographs.State == PantographState.Up || mstsLoco.Pantographs.State == PantographState.Raising);
-                                if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; UpdateTileGlow(_pantoHeroBtn, pantoUp, "#38BDF8", "#1C2434"); }
+                                if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; UpdateTileGlow(_pantoHeroBtn, pantoUp, "#1C1C1C", "#1C1C1C"); }
 
                                 bool battOn = mstsLoco.LocomotivePowerSupply?.BatterySwitch?.On ?? false;
-                                if (battOn != _lastBattState) { _lastBattState = battOn; UpdateTileGlow(_battHeroBtn, battOn, "#34D399", "#1C2434"); }
+                                if (battOn != _lastBattState) { _lastBattState = battOn; UpdateTileGlow(_battHeroBtn, battOn, "#34D399", "#1C1C1C"); }
                             }
                         }
                     }
@@ -551,7 +551,7 @@ public sealed class TouchControlsOverlay : FrameLayout
     {
         _keyboardVisible = !_keyboardVisible;
         _keyboardOverlay.Visibility = _keyboardVisible ? ViewStates.Visible : ViewStates.Gone;
-        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#0A84FF" : "#FA2D48", _btnAlpha);
+        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#1C1C1C" : "#1C1C1C", _btnAlpha);
         if (!_keyboardVisible)
             ReleaseAllStickyModifiers();
     }
@@ -572,70 +572,70 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         // Row 1: Function & System keys
         var r1 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r1, "ESC", Keys.Escape, "#B45309", 36, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F1", Keys.F1, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F2", Keys.F2, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F3", Keys.F3, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F4", Keys.F4, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F5", Keys.F5, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F6", Keys.F6, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F7", Keys.F7, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F8", Keys.F8, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F9", Keys.F9, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F10", Keys.F10, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F11", Keys.F11, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F12", Keys.F12, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "PRT", Keys.PrintScreen, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "PAUSE", Keys.Pause, "#0F766E", 46, h, alpha);
+        AddKeyHoldButton(ctx, r1, "ESC", Keys.Escape, "#1C1C1C", 36, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F1", Keys.F1, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F2", Keys.F2, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F3", Keys.F3, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F4", Keys.F4, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F5", Keys.F5, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F6", Keys.F6, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F7", Keys.F7, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F8", Keys.F8, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F9", Keys.F9, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F10", Keys.F10, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F11", Keys.F11, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "F12", Keys.F12, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "PRT", Keys.PrintScreen, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r1, "PAUSE", Keys.Pause, "#1C1C1C", 46, h, alpha);
         AddKeyHoldButton(ctx, r1, "DEL", Keys.Delete, "#7F1D1D", 36, h, alpha);
         kb.AddView(r1);
 
         // Row 2: Numbers & Symbols
         var r2 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r2, "`", Keys.OemTilde, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "1", Keys.D1, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "2", Keys.D2, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "3", Keys.D3, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "4", Keys.D4, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "5", Keys.D5, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "6", Keys.D6, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "7", Keys.D7, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "8", Keys.D8, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "9", Keys.D9, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "0", Keys.D0, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "-", Keys.OemMinus, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "=", Keys.OemPlus, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "BKSP", Keys.Back, "#334155", 48, h, alpha);
-        AddKeyHoldButton(ctx, r2, "HOME", Keys.Home, "#334155", 40, h, alpha);
-        AddKeyHoldButton(ctx, r2, "PGUP", Keys.PageUp, "#334155", 40, h, alpha);
+        AddKeyHoldButton(ctx, r2, "`", Keys.OemTilde, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "1", Keys.D1, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "2", Keys.D2, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "3", Keys.D3, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "4", Keys.D4, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "5", Keys.D5, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "6", Keys.D6, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "7", Keys.D7, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "8", Keys.D8, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "9", Keys.D9, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "0", Keys.D0, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r2, "-", Keys.OemMinus, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "=", Keys.OemPlus, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r2, "BKSP", Keys.Back, "#1C1C1C", 48, h, alpha);
+        AddKeyHoldButton(ctx, r2, "HOME", Keys.Home, "#1C1C1C", 40, h, alpha);
+        AddKeyHoldButton(ctx, r2, "PGUP", Keys.PageUp, "#1C1C1C", 40, h, alpha);
         kb.AddView(r2);
 
         // Row 3: QWERTY
         var r3 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r3, "TAB", Keys.Tab, "#334155", 42, h, alpha);
+        AddKeyHoldButton(ctx, r3, "TAB", Keys.Tab, "#1C1C1C", 42, h, alpha);
         foreach (var (lbl, key) in new[] {
             ("Q", Keys.Q), ("W", Keys.W), ("E", Keys.E), ("R", Keys.R), ("T", Keys.T),
             ("Y", Keys.Y), ("U", Keys.U), ("I", Keys.I), ("O", Keys.O), ("P", Keys.P) })
-            AddKeyHoldButton(ctx, r3, lbl, key, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r3, "[", Keys.OemOpenBrackets, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r3, "]", Keys.OemCloseBrackets, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r3, "\\", Keys.OemBackslash, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r3, "END", Keys.End, "#334155", 40, h, alpha);
-        AddKeyHoldButton(ctx, r3, "PGDN", Keys.PageDown, "#334155", 40, h, alpha);
+            AddKeyHoldButton(ctx, r3, lbl, key, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r3, "[", Keys.OemOpenBrackets, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r3, "]", Keys.OemCloseBrackets, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r3, "\\", Keys.OemBackslash, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r3, "END", Keys.End, "#1C1C1C", 40, h, alpha);
+        AddKeyHoldButton(ctx, r3, "PGDN", Keys.PageDown, "#1C1C1C", 40, h, alpha);
         kb.AddView(r3);
 
         // Row 4: ASDF
         var r4 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r4, "CAPS", Keys.CapsLock, "#334155", 44, h, alpha);
+        AddKeyHoldButton(ctx, r4, "CAPS", Keys.CapsLock, "#1C1C1C", 44, h, alpha);
         foreach (var (lbl, key) in new[] {
             ("A", Keys.A), ("S", Keys.S), ("D", Keys.D), ("F", Keys.F), ("G", Keys.G),
             ("H", Keys.H), ("J", Keys.J), ("K", Keys.K), ("L", Keys.L) })
-            AddKeyHoldButton(ctx, r4, lbl, key, "#1E293B", 35, h, alpha);
-        AddKeyHoldButton(ctx, r4, ";", Keys.OemSemicolon, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r4, "'", Keys.OemQuotes, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r4, "ENTER", Keys.Enter, "#1D4ED8", 54, h, alpha);
-        AddKeyHoldButton(ctx, r4, "INS", Keys.Insert, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r4, "↑", Keys.Up, "#0F4C81", 36, h, alpha);
+            AddKeyHoldButton(ctx, r4, lbl, key, "#1C1C1C", 35, h, alpha);
+        AddKeyHoldButton(ctx, r4, ";", Keys.OemSemicolon, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r4, "'", Keys.OemQuotes, "#1C1C1C", 32, h, alpha);
+        AddKeyHoldButton(ctx, r4, "ENTER", Keys.Enter, "#1C1C1C", 54, h, alpha);
+        AddKeyHoldButton(ctx, r4, "INS", Keys.Insert, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r4, "↑", Keys.Up, "#1C1C1C", 36, h, alpha);
         kb.AddView(r4);
 
         // Row 5: ZXCV + Sticky Shift + Arrows
@@ -644,30 +644,30 @@ public sealed class TouchControlsOverlay : FrameLayout
         foreach (var (lbl, key) in new[] {
             ("Z", Keys.Z), ("X", Keys.X), ("C", Keys.C), ("V", Keys.V),
             ("B", Keys.B), ("N", Keys.N), ("M", Keys.M) })
-            AddKeyHoldButton(ctx, r5, lbl, key, "#1E293B", 35, h, alpha);
-        AddKeyHoldButton(ctx, r5, ",", Keys.OemComma, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r5, ".", Keys.OemPeriod, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r5, "/", Keys.OemQuestion, "#1E293B", 34, h, alpha);
+            AddKeyHoldButton(ctx, r5, lbl, key, "#1C1C1C", 35, h, alpha);
+        AddKeyHoldButton(ctx, r5, ",", Keys.OemComma, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r5, ".", Keys.OemPeriod, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r5, "/", Keys.OemQuestion, "#1C1C1C", 34, h, alpha);
         AddModifierButton(ctx, r5, "SHIFT", ModifierKind.Shift, 52, h, alpha);
-        AddKeyHoldButton(ctx, r5, "←", Keys.Left, "#0F4C81", 36, h, alpha);
-        AddKeyHoldButton(ctx, r5, "↓", Keys.Down, "#0F4C81", 36, h, alpha);
-        AddKeyHoldButton(ctx, r5, "→", Keys.Right, "#0F4C81", 36, h, alpha);
+        AddKeyHoldButton(ctx, r5, "←", Keys.Left, "#1C1C1C", 36, h, alpha);
+        AddKeyHoldButton(ctx, r5, "↓", Keys.Down, "#1C1C1C", 36, h, alpha);
+        AddKeyHoldButton(ctx, r5, "→", Keys.Right, "#1C1C1C", 36, h, alpha);
         kb.AddView(r5);
 
         // Row 6: Modifiers + Space + Numpad + Hide
         var r6 = CreateRow(ctx);
         AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
         AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
-        AddKeyHoldButton(ctx, r6, "SPACE", Keys.Space, "#1E293B", 136, h, alpha);
+        AddKeyHoldButton(ctx, r6, "SPACE", Keys.Space, "#1C1C1C", 136, h, alpha);
         AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
         AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP0", Keys.NumPad0, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP2", Keys.NumPad2, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP4", Keys.NumPad4, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP6", Keys.NumPad6, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP8", Keys.NumPad8, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP+", Keys.Add, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP-", Keys.Subtract, "#334155", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP0", Keys.NumPad0, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP2", Keys.NumPad2, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP4", Keys.NumPad4, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP6", Keys.NumPad6, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP8", Keys.NumPad8, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP+", Keys.Add, "#1C1C1C", 34, h, alpha);
+        AddKeyHoldButton(ctx, r6, "NP-", Keys.Subtract, "#1C1C1C", 34, h, alpha);
         var hideBtn = CreateGlassButton(ctx, "HIDE", "#7F1D1D", 44, h, alpha);
         hideBtn.Click += (_, _) => ToggleKeyboard();
         r6.AddView(hideBtn);
@@ -680,7 +680,7 @@ public sealed class TouchControlsOverlay : FrameLayout
 
     private void AddModifierButton(Context ctx, LinearLayout parent, string label, ModifierKind kind, int widthDp, int heightDp, int alpha)
     {
-        var btn = CreateGlassButton(ctx, label, "#334155", widthDp, heightDp, alpha);
+        var btn = CreateGlassButton(ctx, label, "#1C1C1C", widthDp, heightDp, alpha);
         switch (kind)
         {
             case ModifierKind.Shift: _shiftButtons.Add(btn); break;
@@ -694,17 +694,17 @@ public sealed class TouchControlsOverlay : FrameLayout
                 case ModifierKind.Shift:
                     _shiftLatched = !_shiftLatched;
                     UserInput.SetVirtualKey(Keys.LeftShift, _shiftLatched);
-                    foreach (var b in _shiftButtons) UpdateButtonBg(b, _shiftLatched ? "#0EA5E9" : "#334155", alpha);
+                    foreach (var b in _shiftButtons) UpdateButtonBg(b, _shiftLatched ? "#1C1C1C" : "#1C1C1C", alpha);
                     break;
                 case ModifierKind.Ctrl:
                     _ctrlLatched = !_ctrlLatched;
                     UserInput.SetVirtualKey(Keys.LeftControl, _ctrlLatched);
-                    foreach (var b in _ctrlButtons) UpdateButtonBg(b, _ctrlLatched ? "#0EA5E9" : "#334155", alpha);
+                    foreach (var b in _ctrlButtons) UpdateButtonBg(b, _ctrlLatched ? "#1C1C1C" : "#1C1C1C", alpha);
                     break;
                 case ModifierKind.Alt:
                     _altLatched = !_altLatched;
                     UserInput.SetVirtualKey(Keys.LeftAlt, _altLatched);
-                    foreach (var b in _altButtons) UpdateButtonBg(b, _altLatched ? "#0EA5E9" : "#334155", alpha);
+                    foreach (var b in _altButtons) UpdateButtonBg(b, _altLatched ? "#1C1C1C" : "#1C1C1C", alpha);
                     break;
             }
         };
@@ -717,31 +717,31 @@ public sealed class TouchControlsOverlay : FrameLayout
         {
             _shiftLatched = false;
             UserInput.SetVirtualKey(Keys.LeftShift, false);
-            foreach (var b in _shiftButtons) UpdateButtonBg(b, "#334155", 150);
+            foreach (var b in _shiftButtons) UpdateButtonBg(b, "#1C1C1C", 150);
         }
         if (_ctrlLatched)
         {
             _ctrlLatched = false;
             UserInput.SetVirtualKey(Keys.LeftControl, false);
-            foreach (var b in _ctrlButtons) UpdateButtonBg(b, "#334155", 150);
+            foreach (var b in _ctrlButtons) UpdateButtonBg(b, "#1C1C1C", 150);
         }
         if (_altLatched)
         {
             _altLatched = false;
             UserInput.SetVirtualKey(Keys.LeftAlt, false);
-            foreach (var b in _altButtons) UpdateButtonBg(b, "#334155", 150);
+            foreach (var b in _altButtons) UpdateButtonBg(b, "#1C1C1C", 150);
         }
     }
 
-    private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation, int cornerDp = 16)
+    private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation, int cornerDp = 18)
     {
         var panel = new LinearLayout(ctx) { Orientation = orientation };
         int p = Dp(4);
         panel.SetPadding(p, p, p, p);
         var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(_panelAlpha, 18, 19, 25));
+        bg.SetColor(Color.Argb(_panelAlpha, 12, 12, 12));
         bg.SetCornerRadius(Dp(cornerDp));
-        bg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
+        bg.SetStroke(Dp(1), Color.Argb(38, 255, 255, 255));
         panel.Background = bg;
         return panel;
     }
@@ -779,11 +779,11 @@ public sealed class TouchControlsOverlay : FrameLayout
         var baseColor = Color.ParseColor(hexColor);
         var bg = new GradientDrawable();
         bg.SetColor(Color.Argb(alpha, baseColor.R, baseColor.G, baseColor.B));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.Argb(54, 255, 255, 255));
+        bg.SetCornerRadius(Dp(14));
+        bg.SetStroke(Dp(1), Color.Argb(44, 255, 255, 255));
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
-            var ripple = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null);
+            var ripple = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(75, 255, 255, 255)), bg, null);
             btn.Background = ripple;
         }
         else
@@ -803,9 +803,9 @@ public sealed class TouchControlsOverlay : FrameLayout
         var glow = Color.ParseColor(glowHex);
         var bg = new GradientDrawable(
             GradientDrawable.Orientation.TlBr,
-            new[] { Color.Argb(175, glow.R, glow.G, glow.B).ToArgb(), Color.Argb(115, glow.R / 2, glow.G / 2, glow.B / 2).ToArgb() });
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(2), Color.Argb(245, glow.R, glow.G, glow.B));
+            new[] { Color.Argb(80, 255, 255, 255).ToArgb(), Color.Argb(40, 255, 255, 255).ToArgb() });
+        bg.SetCornerRadius(Dp(14));
+        bg.SetStroke(Dp(2), Color.Argb(220, 255, 255, 255));
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
             btn.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(100, 255, 255, 255)), bg, null);
         else

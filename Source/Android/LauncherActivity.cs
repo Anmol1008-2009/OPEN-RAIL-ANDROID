@@ -71,6 +71,8 @@ public class LauncherActivity : AndroidGameActivity
     private TextView? _statusBanner;
     private TextView? _storageBadge;
     private TextView? _routeCountBadge;
+    private TextView? _driveFolderSummary;
+    private Button? _driveGrantStorageBtn;
 
     // Drive Hero views
     private ImageView? _heroThumbImg;
@@ -690,7 +692,7 @@ public class LauncherActivity : AndroidGameActivity
             TextSize = 14f,
             Gravity = GravityFlags.Center
         };
-        logoTile.SetTextColor(Color.ParseColor("#081018"));
+        logoTile.SetTextColor(Color.ParseColor("#0A0A0A"));
         logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         var logoBg = new GradientDrawable(
             GradientDrawable.Orientation.TlBr,
@@ -707,7 +709,7 @@ public class LauncherActivity : AndroidGameActivity
         brandCol.AddView(brandTitle);
 
         var brandSub = new TextView(this) { Text = "MOBILE CAB DESK", TextSize = 10f };
-        brandSub.SetTextColor(Color.ParseColor(LauncherTheme.AccentCyan));
+        brandSub.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
         brandSub.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         brandCol.AddView(brandSub);
         brandRow.AddView(brandCol);
@@ -921,7 +923,7 @@ public class LauncherActivity : AndroidGameActivity
         var hero = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         var heroBg = new GradientDrawable(
             GradientDrawable.Orientation.TlBr,
-            new[] { Color.ParseColor("#18273B").ToArgb(), Color.ParseColor("#121D2D").ToArgb() });
+            new[] { Color.ParseColor("#1A1A1A").ToArgb(), Color.ParseColor("#101010").ToArgb() });
         heroBg.SetCornerRadius(Dp(18));
         heroBg.SetStroke(Dp(1), Color.ParseColor(LauncherTheme.BorderStrong));
         hero.Background = heroBg;
@@ -1004,6 +1006,43 @@ public class LauncherActivity : AndroidGameActivity
 
         hero.AddView(heroRight);
         panel.AddView(hero);
+
+        // Drive Installation Folder Card
+        var driveFolderCard = LauncherTheme.MakeCard(this, panel, "INSTALLATION FOLDER", LauncherTheme.AccentAmber, 12);
+
+        var stack = new LinearLayout(this) { Orientation = Orientation.Vertical };
+
+        _driveFolderSummary = new TextView(this) { Text = "No content folder set", TextSize = 13f };
+        _driveFolderSummary.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
+        _driveFolderSummary.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        _driveFolderSummary.SetSingleLine(true);
+        _driveFolderSummary.Ellipsize = TextUtils.TruncateAt.End;
+        _driveFolderSummary.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        stack.AddView(_driveFolderSummary);
+
+        var btnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        _driveGrantStorageBtn = LauncherTheme.MakeChipButton(this, "Grant Access", false, LauncherTheme.AccentCyan);
+        _driveGrantStorageBtn.Click += (_, _) => AndroidStorageHelper.RequestAllFilesAccess(this);
+        btnRow.AddView(_driveGrantStorageBtn);
+
+        var addFolderBtn = LauncherTheme.MakeChipButton(this, "+ Add Folder", false, LauncherTheme.AccentAmber);
+        addFolderBtn.Click += (_, _) => AndroidStorageHelper.OpenFolderPicker(this);
+        btnRow.AddView(addFolderBtn);
+
+        var rescanBtn = LauncherTheme.MakeChipButton(this, "↻ Rescan", false, LauncherTheme.AccentGreen);
+        rescanBtn.Click += (_, _) => ScanContent();
+        btnRow.AddView(rescanBtn);
+
+        var manageBtn = LauncherTheme.MakeChipButton(this, "Manage ›", false, LauncherTheme.TextMuted);
+        manageBtn.Click += (_, _) => { SelectTab(2); ToggleRoutesSubView(showStorage: true); };
+        btnRow.AddView(manageBtn);
+
+        var scroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        scroll.AddView(btnRow);
+        stack.AddView(scroll);
+
+        driveFolderCard.AddView(stack);
+        panel.AddView(driveFolderCard);
 
         // Drive Mode Chip Strip (48dp)
         var modeCard = LauncherTheme.MakeCard(this, panel, null, null, 10);
@@ -1277,7 +1316,7 @@ public class LauncherActivity : AndroidGameActivity
         {
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
-        _builderPreview.SetBackgroundColor(Color.ParseColor("#0F1B2B"));
+        _builderPreview.SetBackgroundColor(Color.ParseColor("#0A0A0A"));
         _builderPreview.CarTapped += id => SelectBuilderCar(id);
         _builderPreview.CarFlipRequested += FlipBuilderCar;
         previewSurface.AddView(_builderPreview);
@@ -2627,6 +2666,15 @@ public class LauncherActivity : AndroidGameActivity
                 _foldersListContainer.AddView(row);
             }
         }
+
+        // Drive card summary
+        if (_driveFolderSummary != null)
+        {
+            folders = AndroidStorageHelper.GetSavedContentFolders(this);
+            _driveFolderSummary.Text = folders.Count > 0 ? folders[0] : "No content folder set";
+        }
+        if (_driveGrantStorageBtn != null)
+            _driveGrantStorageBtn.Visibility = hasAll ? ViewStates.Gone : ViewStates.Visible;
     }
 
     private void ScanContent()

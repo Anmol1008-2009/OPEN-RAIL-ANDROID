@@ -22,28 +22,28 @@ namespace Orts.Android;
 internal static class LauncherTheme
 {
     // Dark Rail-Sim Color Palette
-    public const string BgRootTop = "#0B111A";
-    public const string BgRootBottom = "#111A28";
-    public const string BgRail = "#0D1522";
-    public const string BgStatusBar = "#121C2C";
-    public const string BgCard = "#162233";
-    public const string BgCardElevated = "#1C2B40";
-    public const string BgControl = "#101825";
-    public const string BgSelected = "#1A324D";
-    public const string BorderSubtle = "#26374E";
-    public const string BorderStrong = "#354B68";
+    public const string BgRootTop = "#000000";
+    public const string BgRootBottom = "#080808";
+    public const string BgRail = "#050505";
+    public const string BgStatusBar = "#121212";
+    public const string BgCard = "#121212";
+    public const string BgCardElevated = "#1A1A1A";
+    public const string BgControl = "#1C1C1C";
+    public const string BgSelected = "#2A2A2A";
+    public const string BorderSubtle = "#242424";
+    public const string BorderStrong = "#3A3A3A";
 
-    public const string AccentAmber = "#F59E0B";
-    public const string AccentAmberSoft = "#FBBF24";
-    public const string AccentCyan = "#38BDF8";
-    public const string AccentCyanDeep = "#0284C7";
-    public const string AccentGreen = "#22C55E";
-    public const string AccentGreenDark = "#15803D";
+    public const string AccentAmber = "#F5F5F5";
+    public const string AccentAmberSoft = "#FFFFFF";
+    public const string AccentCyan = "#E5E5E5";
+    public const string AccentCyanDeep = "#A3A3A3";
+    public const string AccentGreen = "#FFFFFF";
+    public const string AccentGreenDark = "#E5E5E5";
     public const string AccentRed = "#EF4444";
 
-    public const string TextPrimary = "#F8FAFC";
-    public const string TextSecondary = "#CBD5E1";
-    public const string TextMuted = "#94A3B8";
+    public const string TextPrimary = "#F5F5F5";
+    public const string TextSecondary = "#B8B8B8";
+    public const string TextMuted = "#808080";
 
     public const int MinTouchDp = 48;
 
@@ -63,7 +63,7 @@ internal static class LauncherTheme
         return gd;
     }
 
-    public static Drawable MakeRippleBg(Context ctx, Drawable content, string rippleHex = "#3338BDF8")
+    public static Drawable MakeRippleBg(Context ctx, Drawable content, string rippleHex = "#26FFFFFF")
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
             return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor(rippleHex)), content, null);
@@ -80,7 +80,7 @@ internal static class LauncherTheme
     public static LinearLayout MakeCard(Context ctx, LinearLayout? parent, string? title = null, string? accentHex = null, int bottomMarginDp = 12)
     {
         var card = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
-        card.Background = MakeRoundedBg(ctx, BgCard, BorderSubtle, 16, 1);
+        card.Background = MakeRoundedBg(ctx, BgCard, BorderSubtle, 20, 1);
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
             card.Elevation = Dp(ctx, 2);
         card.SetPadding(Dp(ctx, 16), Dp(ctx, 14), Dp(ctx, 16), Dp(ctx, 14));
@@ -174,9 +174,9 @@ internal static class LauncherTheme
         string fill = active ? (filledActive ? accentHex : BgSelected) : BgControl;
         string stroke = active ? accentHex : BorderStrong;
         int strokeDp = active ? 2 : 1;
-        var bg = MakeRoundedBg(ctx, fill, stroke, 12, strokeDp);
+        var bg = MakeRoundedBg(ctx, fill, stroke, 24, strokeDp);
         btn.Background = MakeRippleBg(ctx, bg);
-        btn.SetTextColor(Color.ParseColor(active ? (filledActive ? "#081018" : TextPrimary) : TextSecondary));
+        btn.SetTextColor(Color.ParseColor(active ? (filledActive ? "#0A0A0A" : TextPrimary) : TextSecondary));
         btn.SetTypeface(Typeface.SansSerif, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
     }
 
@@ -216,8 +216,8 @@ internal static class LauncherTheme
 
     public static void StylePresetPill(Context ctx, LinearLayout box, TextView titleView, TextView subView, bool active, string accentHex)
     {
-        var bg = MakeRoundedBg(ctx, active ? BgSelected : BgControl, active ? accentHex : BorderStrong, 14, active ? 2 : 1);
-        box.Background = MakeRippleBg(ctx, bg, "#44F59E0B");
+        var bg = MakeRoundedBg(ctx, active ? BgSelected : BgControl, active ? accentHex : BorderStrong, 16, active ? 2 : 1);
+        box.Background = MakeRippleBg(ctx, bg, "#26FFFFFF");
         titleView.SetTextColor(Color.ParseColor(active ? AccentAmberSoft : TextPrimary));
         subView.SetTextColor(Color.ParseColor(active ? TextSecondary : TextMuted));
     }
@@ -230,7 +230,7 @@ internal static class LauncherTheme
             TextSize = 16.5f
         };
         btn.SetAllCaps(false);
-        btn.SetTextColor(Color.White);
+        btn.SetTextColor(Color.ParseColor("#0A0A0A"));
         btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         btn.SetMinimumHeight(Dp(ctx, 56));
         btn.SetMinHeight(Dp(ctx, 56));
@@ -238,10 +238,10 @@ internal static class LauncherTheme
 
         var bg = new GradientDrawable(
             GradientDrawable.Orientation.LeftRight,
-            new[] { Color.ParseColor(AccentGreen).ToArgb(), Color.ParseColor(AccentGreenDark).ToArgb() });
-        bg.SetCornerRadius(Dp(ctx, 16));
-        bg.SetStroke(Dp(ctx, 1), Color.ParseColor("#4ADE80"));
-        btn.Background = MakeRippleBg(ctx, bg, "#55FFFFFF");
+            new[] { Color.ParseColor("#FFFFFF").ToArgb(), Color.ParseColor("#E5E5E5").ToArgb() });
+        bg.SetCornerRadius(Dp(ctx, 28));
+        bg.SetStroke(Dp(ctx, 1), Color.ParseColor("#FFFFFF"));
+        btn.Background = MakeRippleBg(ctx, bg, "#33000000");
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
             btn.Elevation = Dp(ctx, 4);
         btn.LayoutParameters = new LinearLayout.LayoutParams(Dp(ctx, 184), Dp(ctx, 56));
@@ -261,7 +261,7 @@ internal static class LauncherTheme
         input.SetMinHeight(Dp(ctx, MinTouchDp));
         input.SetTextColor(Color.ParseColor(TextPrimary));
         input.SetHintTextColor(Color.ParseColor(TextMuted));
-        input.Background = MakeRoundedBg(ctx, BgControl, BorderStrong, 12, 1);
+        input.Background = MakeRoundedBg(ctx, BgControl, BorderStrong, 16, 1);
         input.SetPadding(Dp(ctx, 14), Dp(ctx, 10), Dp(ctx, 14), Dp(ctx, 10));
         input.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
@@ -284,7 +284,7 @@ internal static class LauncherTheme
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetMinimumHeight(Dp(ctx, 54));
         row.SetPadding(Dp(ctx, 14), Dp(ctx, 8), Dp(ctx, 14), Dp(ctx, 8));
-        row.Background = MakeRippleBg(ctx, MakeRoundedBg(ctx, BgControl, BorderStrong, 12, 1));
+        row.Background = MakeRippleBg(ctx, MakeRoundedBg(ctx, BgControl, BorderStrong, 14, 1));
         row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
             BottomMargin = Dp(ctx, 8)
@@ -307,7 +307,7 @@ internal static class LauncherTheme
         row.AddView(leftCol);
 
         var chevron = new TextView(ctx) { Text = "Change ›", TextSize = 12.5f };
-        chevron.SetTextColor(Color.ParseColor(AccentCyan));
+        chevron.SetTextColor(Color.ParseColor(TextMuted));
         chevron.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
         row.AddView(chevron);
 
@@ -331,12 +331,12 @@ internal static class LauncherTheme
         sw.ThumbDrawable = thumb;
 
         var trackOn = new GradientDrawable();
-        trackOn.SetColor(Color.ParseColor(AccentGreen));
+        trackOn.SetColor(Color.ParseColor("#B0B0B0"));
         trackOn.SetCornerRadius(Dp(ctx, 16));
         trackOn.SetSize(Dp(ctx, 60), Dp(ctx, 32));
 
         var trackOff = new GradientDrawable();
-        trackOff.SetColor(Color.ParseColor("#334155"));
+        trackOff.SetColor(Color.ParseColor("#333333"));
         trackOff.SetCornerRadius(Dp(ctx, 16));
         trackOff.SetSize(Dp(ctx, 60), Dp(ctx, 32));
 
@@ -356,8 +356,8 @@ internal static class LauncherTheme
         sb.SetMinimumHeight(Dp(ctx, MinTouchDp));
         if (OperatingSystem.IsAndroidVersionAtLeast(21))
         {
-            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor(AccentCyan));
-            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor(AccentAmber));
+            sb.ProgressTintList = ColorStateList.ValueOf(Color.ParseColor("#FFFFFF"));
+            sb.ThumbTintList = ColorStateList.ValueOf(Color.ParseColor("#FFFFFF"));
         }
         sb.SetPadding(Dp(ctx, 8), Dp(ctx, 12), Dp(ctx, 8), Dp(ctx, 12));
         return sb;
@@ -508,9 +508,9 @@ internal static class LauncherTheme
                 row.AddView(subTv);
             }
 
-            row.Background = MakeRoundedBg(_ctx, selected ? BgSelected : BgControl, selected ? AccentCyan : BorderSubtle, 12, selected ? 2 : 1);
+            row.Background = MakeRoundedBg(_ctx, selected ? BgSelected : BgControl, selected ? "#FFFFFF" : BorderSubtle, 14, selected ? 2 : 1);
             titleTv.Text = (selected ? "✓  " : "") + _items[orig];
-            titleTv.SetTextColor(Color.ParseColor(selected ? AccentCyan : TextPrimary));
+            titleTv.SetTextColor(Color.ParseColor(selected ? "#FFFFFF" : TextPrimary));
 
             string sub = (_subtitles != null && orig < _subtitles.Count) ? _subtitles[orig] : string.Empty;
             subTv.Text = sub;
