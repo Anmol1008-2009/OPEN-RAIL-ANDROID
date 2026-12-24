@@ -1037,8 +1037,8 @@ public class LauncherActivity : AndroidGameActivity
         manageBtn.Click += (_, _) => { SelectTab(2); ToggleRoutesSubView(showStorage: true); };
         btnRow.AddView(manageBtn);
 
-        var scroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        scroll.AddView(btnRow);
+        var hscroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        hscroll.AddView(btnRow);
         stack.AddView(scroll);
 
         driveFolderCard.AddView(stack);
