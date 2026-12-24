@@ -96,8 +96,7 @@ namespace Orts.Viewer3D.Processes
         // on mid/low-end Mali GPUs (e.g. Dimensity 7300). Non-gameplay states (menus,
         // loading) keep running full-rate. Elapsed sim time is never dropped: skipped
         // intervals accumulate into the next due update's elapsed time.
-        const double UpdateIntervalSeconds = 1.0 / 30.0;
-        double nextUpdateRealSeconds;
+
 
         // True when the most recent DoUpdate actually ran simulation work. RenderProcess
         // uses this to decide whether to swap frames (and thus re-draw) or reuse the last
@@ -116,10 +115,7 @@ namespace Orts.Viewer3D.Processes
             CurrentFrame = frame;
             TotalRealSeconds = totalRealSeconds;
 #if ANDROID
-            // Gameplay states are gated to 30 Hz; menus/loading stay full-rate.
-            updateDue = !(Game.State is GameStateViewer3D) || totalRealSeconds >= nextUpdateRealSeconds;
-            if (updateDue && Game.State is GameStateViewer3D)
-                nextUpdateRealSeconds = totalRealSeconds + UpdateIntervalSeconds;
+            updateDue = true;
 #endif
             State.SignalStart();
         }

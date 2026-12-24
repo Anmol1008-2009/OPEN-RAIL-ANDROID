@@ -31,14 +31,14 @@ public sealed class AndroidPerformanceManager : IDisposable
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
     private int _consecutiveSlowFrames = 0;
-    private const int FastFrameThreshold = 30;  // 30 frames (~1.0s at default 30 FPS) under target before scaling up
-    private const int SlowFrameThreshold = 5;   // 5 frames over target before scaling down
+    private const int FastFrameThreshold = 90;  // 90 frames (~3.0s at 30 FPS) under target before scaling up
+    private const int SlowFrameThreshold = 30;  // 30 frames over target before scaling down
     private const float ScaleStep = 0.05f;      // 5% per adjustment
     private const float MinRenderScale = 0.4f;
     private const float MaxRenderScale = 1.0f;
     private const float ScaleEpsilon = 0.001f;  // float tolerance, well below ScaleStep
     private const int CoolPollsToRecover = 3;   // consecutive cool thermal polls before restoring resolution
-    private const int ScaleChangeDwellMs = 500; // minimum interval between applied scale changes
+    private const int ScaleChangeDwellMs = 4000; // minimum interval between applied scale changes
     private float _drsScale;                    // DRS-only scale, driven by render cadence
     private float _thermalCap;                  // independent thermal ceiling (>= DRS scale)
     private float _lastAppliedScale = -1f;      // last value written to RenderProcess.AndroidRenderScale

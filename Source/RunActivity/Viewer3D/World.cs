@@ -140,7 +140,11 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         public void Update(ElapsedTime elapsedTime)
         {
-            if (PerformanceTune && Viewer.RenderProcess.IsActive)
+            if (PerformanceTune && Viewer.RenderProcess.IsActive
+#if ANDROID
+                && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode <= 0
+#endif
+            )
             {
                 // Work out how far we need to change the actual FPS to get to the target.
                 //   +ve = under-performing/too much detail

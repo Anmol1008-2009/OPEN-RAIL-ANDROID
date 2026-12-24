@@ -26,10 +26,11 @@ namespace ORTS.Common
         public readonly TextWriter LogFile;
         public readonly TextWriter Console;
         readonly object SyncRoot = new object();
+        long lastFlushTick = Environment.TickCount64;
 
         public FileTeeLogger(string fileName, TextWriter console)
         {
-            LogFile = new StreamWriter(fileName, true, Encoding) { AutoFlush = true };
+            LogFile = new StreamWriter(fileName, true, Encoding) { AutoFlush = false };
             Console = console;
         }
 
@@ -38,6 +39,16 @@ namespace ORTS.Common
             get
             {
                 return Encoding.UTF8;
+            }
+        }
+
+        void FlushIfDue()
+        {
+            long now = Environment.TickCount64;
+            if (now - lastFlushTick >= 1000)
+            {
+                LogFile.Flush();
+                lastFlushTick = now;
             }
         }
 
@@ -52,7 +63,7 @@ namespace ORTS.Common
                 finally
                 {
                     LogFile.Write(value);
-                    LogFile.Flush();
+                    FlushIfDue();
                 }
             }
         }
@@ -68,7 +79,7 @@ namespace ORTS.Common
                 finally
                 {
                     LogFile.Write(value);
-                    LogFile.Flush();
+                    FlushIfDue();
                 }
             }
         }
@@ -84,7 +95,7 @@ namespace ORTS.Common
                 finally
                 {
                     LogFile.Write(buffer, index, count);
-                    LogFile.Flush();
+                    FlushIfDue();
                 }
             }
         }
