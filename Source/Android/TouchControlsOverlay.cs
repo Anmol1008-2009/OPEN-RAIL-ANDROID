@@ -60,6 +60,8 @@ public sealed class TouchControlsOverlay : FrameLayout
     private readonly Button? _pantoHeroBtn;
     private readonly Button? _battHeroBtn;
     private readonly Handler? _uiTickHandler;
+    private readonly System.Text.StringBuilder _telemetrySb = new(256);
+    private bool _telemetryExpanded;
 
     public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80, AndroidPerformanceManager? perfManager = null, Orts.Viewer3D.Processes.Game? orGame = null) : base(context)
     {
@@ -380,7 +382,7 @@ public sealed class TouchControlsOverlay : FrameLayout
                 tBg.SetCornerRadius(Dp(7));
                 tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
                 _telemetryPill.Background = tBg;
-                _telemetryPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayHUD);
+                _telemetryPill.Click += (_, _) => { _telemetryExpanded = !_telemetryExpanded; };
 
                 var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
                 telLp.SetMargins(m, Dp(topOffsetDp), m, m);
@@ -440,13 +442,9 @@ public sealed class TouchControlsOverlay : FrameLayout
             {
                 if (_perfManager != null && _telemetryPill != null)
                 {
-                    float fps = _perfManager.LatestFps;
-                    float ms = _perfManager.LatestFrameMs;
-                    long ramMb = AndroidPerformanceManager.GetProcessRamMb();
-                    long vramMb = AndroidPerformanceManager.GetTextureVramMb();
-                    string thermal = _perfManager.GetThermalLabel();
-                    string memLabel = vramMb > 0 ? $"{ramMb}MB • TEX {vramMb}MB" : $"{ramMb}MB";
-                    _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {memLabel} • {thermal}";
+                    Orts.Viewer3D.AndroidTelemetry.FormatOverlay(_telemetrySb, _telemetryExpanded);
+                    _telemetryPill.Text = _telemetrySb.ToString();
+                    float fps = Orts.Viewer3D.AndroidTelemetry.RollingAvgFps;
                     _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
                 }
 
@@ -546,7 +544,7 @@ public sealed class TouchControlsOverlay : FrameLayout
                 }
                 ScheduleTelemetryTick();
             }
-        }, 300);
+        }, 250);
     }
 
     private void ToggleKeyboard()

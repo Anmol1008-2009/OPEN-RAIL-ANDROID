@@ -924,7 +924,13 @@ namespace Orts.Viewer3D
             frame.PrepareFrame(this);
             Camera.PrepareFrame(frame, elapsedTime);
             frame.PrepareFrame(elapsedTime);
+#if ANDROID
+            var wpStart = Stopwatch.GetTimestamp();
+#endif
             World.PrepareFrame(frame, elapsedTime);
+#if ANDROID
+            AndroidTelemetry.SetWorldPrepTicks(Stopwatch.GetTimestamp() - wpStart);
+#endif
             InfoDisplay.PrepareFrame(frame, elapsedTime);
             // TODO: This is not correct. The ActivityWindow's PrepareFrame is already called by the WindowManager!
             if (Simulator.ActivityRun != null) ActivityWindow.PrepareFrame(elapsedTime, true);
@@ -934,7 +940,13 @@ namespace Orts.Viewer3D
                 // do not show the out of focus red square in that case 
                 OutOfFocusWindow.Visible = !this.Game.IsActive;
 
+#if ANDROID
+            var hudStart = Stopwatch.GetTimestamp();
+#endif
             WindowManager.PrepareFrame(frame, elapsedTime);
+#if ANDROID
+            AndroidTelemetry.SetHudPrepTicks(Stopwatch.GetTimestamp() - hudStart);
+#endif
 
             SwitchPanelModule.SendSwitchPanelIfChanged();
             

@@ -19,6 +19,11 @@ namespace Orts.Viewer3D
         const int GL_DEPTH_ATTACHMENT = 0x8D00;
         const int GL_STENCIL_ATTACHMENT = 0x8D20;
 
+        const int GL_RENDERER = 0x1F01;
+        const int GL_VERSION = 0x1F02;
+        const int GL_EXTENSIONS = 0x1F03;
+        const int GL_NUM_EXTENSIONS = 0x821D;
+
         static readonly int[] DefaultDepthStencil = { GL_DEPTH, GL_STENCIL };
         static readonly int[] DefaultDepthOnly = { GL_DEPTH };
         static readonly int[] FboDepthStencil = { GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT };
@@ -27,6 +32,7 @@ namespace Orts.Viewer3D
         static bool _disabled;
         static bool _loggedFboZero;
         static bool _loggedOffscreen;
+        static bool _probedCapabilities;
 
         [DllImport("libGLESv3.so", EntryPoint = "glGetIntegerv")]
         static extern void glGetIntegerv(int pname, out int data);
@@ -36,6 +42,12 @@ namespace Orts.Viewer3D
 
         [DllImport("libGLESv3.so", EntryPoint = "glGetError")]
         static extern int glGetError();
+
+        [DllImport("libGLESv3.so", EntryPoint = "glGetString")]
+        static extern IntPtr glGetString(int name);
+
+        [DllImport("libGLESv3.so", EntryPoint = "glGetStringi")]
+        static extern IntPtr glGetStringi(int name, uint index);
 
         public static void InvalidateCurrentDepthStencil(bool depthOnly = false)
         {
@@ -70,6 +82,63 @@ namespace Orts.Viewer3D
                 Trace.TraceWarning(msg);
                 Console.WriteLine(msg);
             }
+        }
+
+        public static void ProbeAndLogGlCapabilities()
+        {
+            if (_probedCapabilities) return;
+            _probedCapabilities = true;
+            try
+            {
+                var renderer = MarshalPtrToString(glGetString(GL_RENDERER));
+                var version = MarshalPtrToString(glGetString(GL_VERSION));
+
+                bool hasAstc = false;
+                bool hasFbFetch = false;
+                bool hasPartialUpdate = false;
+
+                glGetIntegerv(GL_NUM_EXTENSIONS, out int numExtensions);
+                for (var i = 0u; i < (uint)numExtensions; i++)
+                {
+                    var ext = MarshalPtrToString(glGetStringi(GL_EXTENSIONS, i));
+                    if (ext == null) continue;
+                    switch (ext)
+                    {
+                        case "GL_EXT_texture_compression_astc":
+                        case "GL_KHR_texture_compression_astc_hdr":
+                        case "GL_KHR_texture_compression_astc_ldr":
+                            hasAstc = true;
+                            break;
+                        case "GL_EXT_shader_framebuffer_fetch":
+                        case "GL_EXT_shader_framebuffer_fetch_non_coherent":
+                        case "GL_ARM_shader_framebuffer_fetch_depth_stencil":
+                            hasFbFetch = true;
+                            break;
+                        case "GL_EXT_partial_update":
+                        case "GL_EXT_partial_update_control":
+                            hasPartialUpdate = true;
+                            break;
+                    }
+                }
+
+                AndroidTelemetry.SetGlInfo(renderer, version, hasAstc, hasFbFetch, hasPartialUpdate);
+
+                var msg = string.Format("Android GLES3 probe: renderer={0} version={1} ASTC={2} FBFetch={3} PartialUpdate={4}", renderer, version, hasAstc, hasFbFetch, hasPartialUpdate);
+                Trace.TraceInformation(msg);
+                Console.WriteLine(msg);
+            }
+            catch (Exception ex)
+            {
+                var msg = string.Format("Android GLES3 probe failed: {0}", ex.Message);
+                Trace.TraceWarning(msg);
+                Console.WriteLine(msg);
+            }
+        }
+
+        private static string MarshalPtrToString(IntPtr ptr)
+        {
+            if (ptr == IntPtr.Zero) return null;
+            return Marshal.PtrToStringAnsi(ptr);
         }
     }
 }

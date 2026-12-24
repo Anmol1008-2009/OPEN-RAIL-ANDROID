@@ -167,8 +167,14 @@ namespace Orts.Viewer3D.Processes
                 CurrentFrame.Clear();
                 if (Game.State != null)
                 {
+#if ANDROID
+                    var updStart = Stopwatch.GetTimestamp();
+#endif
                     Game.State.Update(CurrentFrame, TotalRealSeconds);
                     CurrentFrame.Sort();
+#if ANDROID
+                    AndroidTelemetry.SetUpdaterTicks(Stopwatch.GetTimestamp() - updStart);
+#endif
                 }
             }
             finally

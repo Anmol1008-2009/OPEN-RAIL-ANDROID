@@ -29,7 +29,7 @@ namespace ORTS.Common
 
         public FileTeeLogger(string fileName, TextWriter console)
         {
-            LogFile = new StreamWriter(fileName, true, Encoding);
+            LogFile = new StreamWriter(fileName, true, Encoding) { AutoFlush = true };
             Console = console;
         }
 

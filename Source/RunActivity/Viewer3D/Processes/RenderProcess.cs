@@ -197,6 +197,10 @@ namespace Orts.Viewer3D.Processes
 
             DisplaySize = new Point(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
 
+#if ANDROID
+            AndroidGlHelpers.ProbeAndLogGlCapabilities();
+#endif
+
             // Validate that the DirectX feature level is one we understand
             if (!Enum.IsDefined(typeof(DirectXFeature), "Level" + Game.Settings.DirectXFeatureLevel))
                 Game.Settings.DirectXFeatureLevel = "";
@@ -399,6 +403,11 @@ namespace Orts.Viewer3D.Processes
                 try
                 {
                     CurrentFrame.Draw(Game.GraphicsDevice);
+
+#if ANDROID
+                    var metrics = Game.GraphicsDevice.Metrics;
+                    AndroidTelemetry.SetDrawMetrics(metrics.DrawCount, metrics.PrimitiveCount);
+#endif
                 }
                 catch (Exception error)
                 {
@@ -475,6 +484,7 @@ namespace Orts.Viewer3D.Processes
                     float frameTimeS = renderCadenceNs / 1_000_000_000f;
                     FrameRate.Update(frameTimeS, 1f / frameTimeS);
                     FrameTime.Update(frameTimeS, frameTimeS);
+                    AndroidTelemetry.RecordFrame(renderCadenceNs);
                 }
                 hook(renderCadenceNs, drawWorkNs, FrameRate.SmoothedValue, FrameTime.SmoothedValue * 1000f);
             }

@@ -791,7 +791,15 @@ namespace Orts.Viewer3D
             }
 
             if (Game.Settings.DynamicShadows && (RenderProcess.ShadowMapCount > 0) && ShadowMapMaterial != null)
+#if ANDROID
+            {
+                var shadowStart = Stopwatch.GetTimestamp();
                 DrawShadows(graphicsDevice, logging);
+                AndroidTelemetry.SetShadowsTicks(Stopwatch.GetTimestamp() - shadowStart);
+            }
+#else
+                DrawShadows(graphicsDevice, logging);
+#endif
 
             DrawSimple(graphicsDevice, logging);
 
@@ -898,14 +906,26 @@ namespace Orts.Viewer3D
                 if (logging) Console.WriteLine("  }");
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1, 0);
+#if ANDROID
+                var worldStart = Stopwatch.GetTimestamp();
+#endif
                 DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+#if ANDROID
+                AndroidTelemetry.SetWorldDrawTicks(Stopwatch.GetTimestamp() - worldStart);
+#endif
                 if (logging) Console.WriteLine("  }");
             }
             else
             {
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+#if ANDROID
+                var worldStart = Stopwatch.GetTimestamp();
+#endif
                 DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+#if ANDROID
+                AndroidTelemetry.SetWorldDrawTicks(Stopwatch.GetTimestamp() - worldStart);
+#endif
                 if (logging) Console.WriteLine("  }");
             }
 
@@ -929,8 +949,14 @@ namespace Orts.Viewer3D
                     graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
                     graphicsDevice.BlendState = BlendState.Opaque;
                     graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+                    #if ANDROID
+                    var cabStart = Stopwatch.GetTimestamp();
+#endif
                     DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
                     DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
+#if ANDROID
+                    AndroidTelemetry.SetCabDrawTicks(Stopwatch.GetTimestamp() - cabStart);
+#endif
                 }
                 else
                 {
