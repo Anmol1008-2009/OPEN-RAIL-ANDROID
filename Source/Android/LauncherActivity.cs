@@ -204,7 +204,7 @@ public class LauncherActivity : AndroidGameActivity
     private float _overlayScale = 1.0f;
     private int _overlayOpacity = 80;
     private bool _showConfirmations = true;
-    private bool _windowGlass = true;
+    private bool _windowGlass = false; // Mali TBDR overdraw fix: glass off by default (see LoadPrefs migration)
     private int _soundVolume = 100;
     private int _soundDetailLevel = 5;
     private int _extSoundPassThru = 30;
@@ -459,7 +459,22 @@ public class LauncherActivity : AndroidGameActivity
         _overlayScale = p.GetFloat("overlayScale", 1.0f);
         _overlayOpacity = p.GetInt("overlayOpacity", 80);
         _showConfirmations = p.GetBoolean("showConfirmations", true);
-        _windowGlass = p.GetBoolean("windowGlass", true);
+        // Window glass now defaults OFF on Android: the PopupWindowGlass effect costs a
+        // full-screen RenderTarget round-trip plus an alpha-blended full-screen quad per
+        // popup frame (double-shading on Mali TBDR). Migrate legacy installs that saved
+        // the old default-on value exactly once; the launcher switch can re-enable it.
+        if (!p.Contains("windowGlassOffMigrated"))
+        {
+            _windowGlass = false;
+            var glassMig = p.Edit();
+            glassMig.PutBoolean("windowGlass", false);
+            glassMig.PutBoolean("windowGlassOffMigrated", true);
+            glassMig.Apply();
+        }
+        else
+        {
+            _windowGlass = p.GetBoolean("windowGlass", false);
+        }
         _soundVolume = p.GetInt("soundVolume", 100);
         _soundDetailLevel = p.GetInt("soundDetailLevel", 5);
         _extSoundPassThru = p.GetInt("extSoundPassThru", 30);

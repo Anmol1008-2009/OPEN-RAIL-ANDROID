@@ -99,7 +99,7 @@ public class MainActivity : AndroidGameActivity
                 bool dataLogger = Intent?.GetBooleanExtra("dataLogger", false) ?? false;
                 bool simpleControls = Intent?.GetBooleanExtra("simpleControls", false) ?? false;
                 int suppressConfirmations = Intent?.GetIntExtra("suppressConfirmations", 0) ?? 0;
-                bool windowGlass = Intent?.GetBooleanExtra("windowGlass", true) ?? true;
+                bool windowGlass = Intent?.GetBooleanExtra("windowGlass", false) ?? false;
                 string units = Intent?.GetStringExtra("units") ?? "Player";
                 float guiScale = Intent?.GetFloatExtra("guiScale", 1.6f) ?? 1.6f;
                 float renderScale = Intent?.GetFloatExtra("renderScale", 0.75f) ?? 0.75f;
