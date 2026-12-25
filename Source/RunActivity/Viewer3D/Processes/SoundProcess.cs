@@ -57,6 +57,10 @@ namespace Orts.Viewer3D.Processes
         private int ASyncUpdatePending = 0;
         private const int FULLUPDATECYCLE = 4; // Number of frequent updates needed till a full update
 
+        // Distant sound throttling: sources farther than 150 m are updated at ~12 Hz instead of every frame.
+        private double NextDistantUpdateTime = 0;
+        private const double DistantUpdateIntervalSec = 1.0 / 12.0; // ~12 Hz
+
         ORTSActSoundSources ORTSActSoundSourceList; // Dictionary of activity sound sources
 
         public SoundProcess(Game game)
@@ -162,7 +166,12 @@ namespace Orts.Viewer3D.Processes
                 StartUpdateTime = viewer.RealTime;
                 int RetryUpdate = 0;
                 int restartIndex = -1;
-                
+
+                // Throttle distant sound sources: only update them on the distant update tick (~12 Hz).
+                var allowDistantUpdate = viewer.RealTime >= NextDistantUpdateTime;
+                if (allowDistantUpdate)
+                    NextDistantUpdateTime = viewer.RealTime + DistantUpdateIntervalSec;
+
                 while (RetryUpdate >= 0)
                 {
                     bool updateInterrupted = false;
@@ -189,12 +198,17 @@ namespace Orts.Viewer3D.Processes
                             {
                                 for (int i = 0; i < sources.Value.Count; i++)
                                 {
-                                    if (!sources.Value[i].NeedsFrequentUpdate && UpdateCounter > 0)
+                                    var source = sources.Value[i];
+                                    if (!source.NeedsFrequentUpdate && UpdateCounter > 0)
                                         continue;
 
-                                    if (!sources.Value[i].Update())
+                                    // Distant sources (>150 m) are skipped on non-distant ticks to save CPU.
+                                    if (source is SoundSource ss && ss.IsDistantForThrottling && !allowDistantUpdate)
+                                        continue;
+
+                                    if (!source.Update())
                                     {
-                                        removals.Add(new KeyValuePair<object, SoundSourceBase>(sources.Key, sources.Value[i]));
+                                        removals.Add(new KeyValuePair<object, SoundSourceBase>(sources.Key, source));
                                     }
                                 }
                             }

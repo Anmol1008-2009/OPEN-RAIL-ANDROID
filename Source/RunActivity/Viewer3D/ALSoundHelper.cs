@@ -19,6 +19,7 @@
 
 using Orts.Simulation.RollingStocks;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -324,6 +325,9 @@ namespace Orts.Viewer3D
         public static Dictionary<string, SoundPiece> AllPieces = new Dictionary<string, SoundPiece>(StringComparer.OrdinalIgnoreCase);
         static readonly object AllPiecesLock = new object();
 
+        // Negative asset path cache: skip wave file opens and duplicate warnings for known-missing WAVs.
+        static readonly ConcurrentDictionary<string, byte> MissingWavPaths = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// Sets the Item's piece by its name.
         /// Tries to load the file if not found in cache
@@ -335,6 +339,9 @@ namespace Orts.Viewer3D
         {
             if (string.IsNullOrEmpty(name))
                 return;
+
+            // Short-circuit known-missing WAVs: skip file open and duplicate warnings.
+            if (MissingWavPaths.ContainsKey(name)) return;
 
             string n = GetKey(name, IsExternal, isReleasedWithJump);
 
@@ -351,9 +358,13 @@ namespace Orts.Viewer3D
 
                 var newPiece = new SoundPiece(name, IsExternal, isReleasedWithJump);
                 SoundPiece = newPiece;
-                // Failed/transient loads stay retryable instead of being cached as permanent misses.
                 if (newPiece.isValid)
                     AllPieces[n] = newPiece;
+                else
+                {
+                    // Cache the miss so repeat requests skip file opens and duplicate warnings.
+                    MissingWavPaths.TryAdd(name, 0);
+                }
             }
             // OpenAL soft loop points extension is disabled until a better way is found for handling smooth transitions with it.
             //SoftLoopPoints = SoundPiece.isSingle;
@@ -390,6 +401,7 @@ namespace Orts.Viewer3D
                     try { piece?.Dispose(); } catch { }
                 }
                 AllPieces.Clear();
+                MissingWavPaths.Clear();
             }
         }
 

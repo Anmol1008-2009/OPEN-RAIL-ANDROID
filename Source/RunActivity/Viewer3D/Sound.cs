@@ -541,6 +541,12 @@ namespace Orts.Viewer3D
         /// Max distance for OpenAL inverse distance model. Equals to Math.Sqrt(CUTOFFDISTANCE)
         /// </summary>
         public const float MaxDistanceM = 2000f;
+
+        // Distant sound throttling: sources farther than this distance from the camera are updated at a reduced rate.
+        public const float DistantThrottleDistanceM = 150f;
+
+        // Whether this source is far enough from the camera to be throttled to a lower update rate.
+        public bool IsDistantForThrottling => DistanceSquared > DistantThrottleDistanceM * DistantThrottleDistanceM;
         /// <summary>
         /// Desired max gain at max distance for OpenAL inverse distance model
         /// </summary>

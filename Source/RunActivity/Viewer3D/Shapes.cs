@@ -36,6 +36,7 @@ using Orts.Viewer3D.Common;
 using ORTS.Common;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -54,6 +55,9 @@ namespace Orts.Viewer3D
         Dictionary<string, bool> ShapeMarks = new Dictionary<string, bool>();
         SharedShape EmptyShape;
 
+        // Negative asset path cache: skip File.Exists(), storage touches, and duplicate warnings for known-missing shapes.
+        readonly ConcurrentDictionary<string, byte> MissingShapePaths = new(StringComparer.OrdinalIgnoreCase);
+
         [CallOnThread("Render")]
         internal SharedShapeManager(Viewer viewer)
         {
@@ -68,6 +72,9 @@ namespace Orts.Viewer3D
 
             if (path == null || path == EmptyShape.FilePath)
                 return EmptyShape;
+
+            // Short-circuit known-missing shapes: skip File.Exists() and storage touch.
+            if (MissingShapePaths.ContainsKey(path)) return EmptyShape;
 
             var key = path.ToLowerInvariant();
             if (!Shapes.ContainsKey(key))
@@ -97,7 +104,9 @@ namespace Orts.Viewer3D
                 }
                 catch (Exception error)
                 {
-                    Trace.WriteLine(new FileLoadException(path, error));
+                    // Log warning only on first miss, then cache it to avoid duplicate warnings and storage touches.
+                    if (MissingShapePaths.TryAdd(path, 0))
+                        Trace.WriteLine(new FileLoadException(path, error));
                     Shapes.Add(key, EmptyShape);
                 }
             }

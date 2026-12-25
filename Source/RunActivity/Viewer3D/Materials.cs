@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -62,6 +63,9 @@ namespace Orts.Viewer3D
 
         internal static bool HighlightMissingTextures = false;
 
+        // Negative asset path cache: skip File.Exists(), Android storage touches, and duplicate warnings for known-missing textures.
+        readonly ConcurrentDictionary<string, byte> MissingTexturePaths = new(StringComparer.OrdinalIgnoreCase);
+
         [CallOnThread("Render")]
         internal SharedTextureManager(Viewer viewer, GraphicsDevice graphicsDevice)
         {
@@ -89,6 +93,9 @@ namespace Orts.Viewer3D
                 Trace.TraceError("SharedTextureManager.Get incorrectly called by {0}; must be Loader Process or crashes will occur.", Thread.CurrentThread.Name);
 
             if (string.IsNullOrEmpty(path)) return defaultTexture;
+
+            // Short-circuit known-missing textures: skip File.Exists() and storage touch.
+            if (MissingTexturePaths.ContainsKey(path)) return defaultTexture;
 
             var textureKey = path.ToLowerInvariant();
             if (Textures.TryGetValue(textureKey, out var cachedTex))
@@ -147,6 +154,8 @@ namespace Orts.Viewer3D
                             depthPath = Path.Combine(Path.GetDirectoryName(directory), Path.GetFileName(depthPath));
                         }
                         if (required && !alreadyKnownMissing) Trace.TraceWarning("Ignored missing texture file: {0}", path);
+                        // Cache the miss so repeat requests skip File.Exists() and storage touches.
+                        MissingTexturePaths.TryAdd(path, 0);
                     }
                     catch (Exception error)
                     {

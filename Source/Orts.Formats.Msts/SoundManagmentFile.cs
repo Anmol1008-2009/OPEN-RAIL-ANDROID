@@ -17,8 +17,10 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Orts.Formats.Msts;
@@ -33,6 +35,8 @@ namespace Orts.Formats.Msts
     public class SharedSMSFileManager
     {
         private static Dictionary<string, SoundManagmentFile> SharedSMSFiles = new Dictionary<string, SoundManagmentFile>();
+        // Negative asset path cache: skip storage touches and duplicate warnings for known-missing SMS files.
+        private static readonly ConcurrentDictionary<string, byte> MissingSMSPaths = new(StringComparer.OrdinalIgnoreCase);
 
         public static int SwitchSMSNumber;
         public static int CurveSMSNumber;
@@ -44,15 +48,32 @@ namespace Orts.Formats.Msts
 
         public static SoundManagmentFile Get(string path)
         {
-            if (!SharedSMSFiles.ContainsKey(path))
+            if (string.IsNullOrEmpty(path)) return null;
+
+            // Short-circuit known-missing SMS paths: skip storage touch and duplicate warnings.
+            if (MissingSMSPaths.ContainsKey(path)) return null;
+
+            lock (SharedSMSFiles)
             {
-                SoundManagmentFile smsFile = new SoundManagmentFile(path);
-                SharedSMSFiles.Add(path, smsFile);
-                return smsFile;
-            }
-            else
-            {
-                return SharedSMSFiles[path];
+                if (SharedSMSFiles.TryGetValue(path, out var cached))
+                    return cached;
+
+                try
+                {
+                    SoundManagmentFile smsFile = new SoundManagmentFile(path);
+                    SharedSMSFiles.Add(path, smsFile);
+                    return smsFile;
+                }
+                catch (Exception error)
+                {
+                    // Log warning only on first miss, then cache it.
+                    if (MissingSMSPaths.TryAdd(path, 0))
+                    {
+                        Trace.TraceWarning("Ignored missing SMS file: {0}", path);
+                        Trace.WriteLine(new FileLoadException(path, error));
+                    }
+                    return null;
+                }
             }
         }
     }
