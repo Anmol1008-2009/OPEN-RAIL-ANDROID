@@ -1883,9 +1883,20 @@ namespace Orts.Viewer3D.RollingStock
 
         public CVCGauge GetGauge() { return Gauge; }
 
+        // Event-driven caching: re-sample gauge values, day/night texture state and
+        // destination rectangles at most 10 Hz. Between samples Draw() reuses the
+        // cached DestinationRectangle/Num, so only actually-changing needles/bars
+        // cost recomputation.
+        long _lastSampleTicks = -1;
+
         public override void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
-            if (!(Gauge is CVCFirebox))
+            var now = Environment.TickCount64;
+            bool resample = _lastSampleTicks < 0 || now - _lastSampleTicks >= 100;
+            if (resample)
+                _lastSampleTicks = now;
+
+            if (resample && !(Gauge is CVCFirebox))
             {
                 var dark = Viewer.MaterialManager.sunDirection.Y <= -0.085f || Viewer.Camera.IsUnderground;
                 Texture = CABTextureManager.GetTexture(Control.ACEFile, dark, Locomotive.CabLightOn, out IsNightTexture, HasCabLightDirectory);
@@ -1894,6 +1905,9 @@ namespace Orts.Viewer3D.RollingStock
                 return;
 
             base.PrepareFrame(frame, elapsedTime);
+
+            if (!resample)
+                return; // keep cached DestinationRectangle/Num from the last sample
 
             // Cab view height adjusted to allow for clip or stretch.
             var xratio = (float)Viewer.CabWidthPixels / 640;
@@ -3168,8 +3182,22 @@ namespace Orts.Viewer3D.RollingStock
             Format2 = "{0:0" + new String('0', digital.LeadingZeros) + (digital.AccuracySwitch > 0 ? "." + new String('0', (int)(digital.Accuracy + 1)) : "") + "}";
         }
 
+        // Event-driven caching: sample simulator data and re-format the readout at
+        // most 10 Hz instead of every frame. Draw() keeps submitting the cached
+        // DrawText/DrawColor/DrawPosition each frame, so new content only appears
+        // when the formatted value actually changes.
+        long _lastSampleTicks = -1;
+
         public override void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
+            var now = Environment.TickCount64;
+            if (_lastSampleTicks >= 0 && now - _lastSampleTicks < 100)
+            {
+                base.PrepareFrame(frame, elapsedTime);
+                return;
+            }
+            _lastSampleTicks = now;
+
             var digital = Control as CVCDigital;
 
             if (!IsPowered && Control.ValueIfDisabled != null)
@@ -3813,6 +3841,14 @@ namespace Orts.Viewer3D.RollingStock
         Viewer Viewer;
         MutableShapePrimitive shapePrimitive;
         public CabViewDigitalRenderer CVFR;
+        // Event-driven DDU caching: re-sample at most 10 Hz and rebuild the digit
+        // mesh (UVs + GPU buffer upload) only when the formatted readout or alert
+        // state actually changes. Idle/static controls then cost a single tick
+        // comparison per frame instead of String.Format + array allocations + uploads.
+        long _lastSampleTicks = -1;
+        string _lastSpeed = null;
+        bool _lastAlert = false;
+        const long DigitSampleIntervalMs = 100; // 10 Hz cap
         Material Material;
         Material AlertMaterial;
         float Size;
@@ -3965,12 +4001,23 @@ namespace Orts.Viewer3D.RollingStock
         //update the digits with current speed or time
         public void UpdateDigit()
         {
+            // 10 Hz sampling cap: skip Get3DDigits formatting between samples.
+            var now = Environment.TickCount64;
+            if (_lastSpeed != null && now - _lastSampleTicks < DigitSampleIntervalMs)
+                return;
+            _lastSampleTicks = now;
 
             Material UsedMaterial = Material; //use default material
 
             //update text string
             bool Alert;
             string speed = CVFR.Get3DDigits(out Alert);
+
+            // Rebuild the mesh only when the readout actually changed.
+            if (speed == _lastSpeed && Alert == _lastAlert)
+                return;
+            _lastSpeed = speed;
+            _lastAlert = Alert;
 
             NumVertices = NumIndices = 0;
 
@@ -4094,6 +4141,13 @@ namespace Orts.Viewer3D.RollingStock
         Viewer Viewer;
         MutableShapePrimitive shapePrimitive;
         public CabViewGaugeRenderer CVFR;
+        // Event-driven gauge caching: re-sample at most 10 Hz and rebuild the bar
+        // mesh only when the quantized length or positive/negative color state
+        // changes (0.5 mm steps ignore float noise).
+        long _lastSampleTicks = -1;
+        int _lastQuantLen = int.MinValue;
+        bool _lastPositive = true;
+        const long GaugeSampleIntervalMs = 100; // 10 Hz cap
         Material PositiveMaterial;
         Material NegativeMaterial;
         float width, maxLen; //width of the gauge, and the max length of the gauge
@@ -4180,15 +4234,30 @@ namespace Orts.Viewer3D.RollingStock
         //update the digits with current speed or time
         public void UpdateDigit()
         {
+            // 10 Hz sampling cap between value reads.
+            var now = Environment.TickCount64;
+            if (_lastQuantLen != int.MinValue && now - _lastSampleTicks < GaugeSampleIntervalMs)
+                return;
+            _lastSampleTicks = now;
+
+            float length = CVFR.GetRangeFraction(true);
+
+            var len = maxLen * length;
+
+            // Rebuild only when the quantized bar length or color state changed.
+            CVFR.GetColor(out bool positive);
+            int quantLen = (int)Math.Round(len * 2000.0); // 0.5 mm steps
+            if (_lastQuantLen != int.MinValue && quantLen == _lastQuantLen && positive == _lastPositive)
+                return;
+            _lastQuantLen = quantLen;
+            _lastPositive = positive;
+
             NumVertices = 0;
 
             Material UsedMaterial = FindMaterial();
 
-            float length = CVFR.GetRangeFraction(true);
-
             CVCGauge gauge = CVFR.GetGauge();
 
-            var len = maxLen * length;
             var absLen = Math.Abs(len);
             Vertex v1, v2, v3, v4;
 
