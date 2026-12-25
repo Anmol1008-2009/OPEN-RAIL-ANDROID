@@ -898,14 +898,20 @@ namespace Orts.Viewer3D
                 if (logging) Console.WriteLine("  }");
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1, 0);
-                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+                // Start at 0 so CabOpaque (incl. 3D cab panels) primes depth on the FSR
+                // surface: the world pass then gets Early-ZS/LRZ rejection of pixels hidden
+                // behind the cab. Cab is redrawn full-res after the resolve (below).
+                DrawSequencesRange(graphicsDevice, logging, 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
             else
             {
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+                // Start at 0 so CabOpaque (incl. 3D cab panels) primes depth on the FSR
+                // surface: the world pass then gets Early-ZS/LRZ rejection of pixels hidden
+                // behind the cab. Cab is redrawn full-res after the resolve (below).
+                DrawSequencesRange(graphicsDevice, logging, 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
 

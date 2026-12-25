@@ -2736,7 +2736,17 @@ namespace Orts.Viewer3D
                             && distanceDetail.ViewingDistance == float.MaxValue
                             ? distanceDetail.ViewingDistance
                             : distanceDetail.ViewingDistance * lodBias;
-                        frame.AddAutoPrimitive(mstsLocation, distanceDetail.ViewSphereRadius, effectiveViewingDistance, shapePrimitive.Material, shapePrimitive, interior ? RenderPrimitiveGroup.Interior : RenderPrimitiveGroup.World, ref xnaMatrix, flags);
+                        // Early-Z cab occlusion (Mali-G615 first, Adreno second): when the player
+                        // sits in a 3D cab, route interior-flagged geometry to the Cab group so
+                        // opaque cab panels render before sky/world. Mali Early-ZS / Adreno LRZ can
+                        // then reject hidden exterior fragments before fragment shading, and the
+                        // full-res cab redraw after the FSR resolve keeps cab fidelity unchanged.
+                        // Blended cab parts (windows, etc.) land in CabBlended automatically.
+                        // Exterior and 2D-cab views keep the original Interior routing.
+                        var group = interior
+                            ? (Viewer.Camera is ThreeDimCabCamera ? RenderPrimitiveGroup.Cab : RenderPrimitiveGroup.Interior)
+                            : RenderPrimitiveGroup.World;
+                        frame.AddAutoPrimitive(mstsLocation, distanceDetail.ViewSphereRadius, effectiveViewingDistance, shapePrimitive.Material, shapePrimitive, group, ref xnaMatrix, flags);
                     }
                 }
             }
