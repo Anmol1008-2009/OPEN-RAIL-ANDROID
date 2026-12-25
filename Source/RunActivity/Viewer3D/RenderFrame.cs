@@ -859,7 +859,7 @@ namespace Orts.Viewer3D
                 RecordFarCascadeState();
                 return true;
             }
-            if (Camera != null && Coordinates.GetDistanceSquared2D(_lastFarCascadeCameraLocation, Camera.CameraWorldLocation) > FarCascadeMoveThresholdSq)
+            if (Camera != null && WorldLocation.GetDistanceSquared2D(_lastFarCascadeCameraLocation, Camera.CameraWorldLocation) > FarCascadeMoveThresholdSq)
             {
                 RecordFarCascadeState();
                 return true;
