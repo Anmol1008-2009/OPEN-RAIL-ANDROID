@@ -273,6 +273,19 @@ namespace Orts.Viewer3D.Processes
                 var Clog = n * (float)Math.Pow(f / n, i / m);
                 var Cuniform = n + (f - n) * i / m;
                 var C = (3 * Clog + Cuniform) / 4;
+#if ANDROID
+                // 2-cascade Android shadow profile (opt/04): tight near split keeps cascade 0
+                // on the player train, cab and nearby track (0-75 m) for sharp contact shadows;
+                // cascade 1 covers buildings and scenery out to 450 m. Beyond the last cascade
+                // the variance sampler reports "lit", trading distant shadow detail for shadow-
+                // pass bandwidth savings on Mali TBDR / Adreno.
+                if (shadowMapIndex == 0)
+                    C = 75f;
+                else if (shadowMapIndex == 1)
+                    C = 450f;
+                if (C <= LastC)
+                    C = LastC * 2f; // keep splits monotonic for >2-cascade configs
+#endif
 
                 // This shadow map goes from LastC to C; calculate the correct center and diameter for the sphere from the view frustum.
                 var height1 = (float)Math.Tan(fov / 2) * LastC;

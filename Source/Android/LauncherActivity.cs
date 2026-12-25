@@ -244,7 +244,7 @@ public class LauncherActivity : AndroidGameActivity
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
-    private int _shadowMapCount = 1;
+    private int _shadowMapCount = 2; // 2-cascade Android shadow profile (opt/04)
     private int _shadowMapDistance = 1500;
     private int _particleLimit = 60;
     private bool _aggressiveTrainCulling = false;
@@ -520,7 +520,23 @@ public class LauncherActivity : AndroidGameActivity
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
-        _shadowMapCount = p.GetInt("shadowMapCount", 1);
+        // 2-cascade Android shadow profile (opt/04): default 2 cascades @ 1024px, with
+        // 2048 kept available via the launcher resolution chips for flagship Adreno GPUs.
+        // Migrate legacy saved settings exactly once; the launcher UI can still re-tune.
+        if (!p.Contains("shadowProfileV2"))
+        {
+            _shadowMapCount = 2;
+            _shadowResolution = 1024;
+            var shadowMig = p.Edit();
+            shadowMig.PutInt("shadowMapCount", 2);
+            shadowMig.PutInt("shadowResolution", 1024);
+            shadowMig.PutBoolean("shadowProfileV2", true);
+            shadowMig.Apply();
+        }
+        else
+        {
+            _shadowMapCount = p.GetInt("shadowMapCount", 2);
+        }
         _shadowMapDistance = p.GetInt("shadowMapDistance", 1500);
         _particleLimit = p.GetInt("particleLimit", 60);
         _aggressiveTrainCulling = p.GetBoolean("aggressiveTrainCulling", false);
