@@ -180,6 +180,10 @@ public class MainActivity : AndroidGameActivity
                     ShadowMapCount = Math.Clamp(shadowMapCount, 0, 4),
                     ShadowMapDistance = Math.Clamp(shadowMapDistance, 200, 5000),
                     ShadowMapResolution = shadowResolution,
+                    // opt/04: no multi-pass separable blur on Android — the scenery shader
+                    // already does single-pass variance (moment-based) shadow filtering, so
+                    // the blur passes were pure extra bandwidth on Mali TBDR / Adreno.
+                    ShadowMapBlur = false,
                     DistantMountains = distantMountains,
                     WorldObjectDensity = worldObjectDensity,
                     Wire = wireEnabled,

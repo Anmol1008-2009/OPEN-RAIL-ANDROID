@@ -456,8 +456,14 @@ namespace Orts.Viewer3D
                     ShadowMapRenderTarget = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                     {
+                        // opt/04: each cascade pass clears this RT's depth + moment color
+                        // cleanly at pass start (Clear below in DrawShadows). The blurred
+                        // copy target is only needed when ShadowMapBlur is enabled; without
+                        // blur the source RT is aliased directly, so don't allocate (and
+                        // thereby preserve) an unused color target per cascade.
                         ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
-                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
+                        if (Game.Settings.ShadowMapBlur)
+                            ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
                     }
                 }
 
@@ -666,7 +672,10 @@ namespace Orts.Viewer3D
                     AddPrimitive(material, primitive, group, ref xnaMatrix, flags);
             }
 
-            if (Game.Settings.DynamicShadows && (RenderProcess.ShadowMapCount > 0) && ((flags & ShapeFlags.ShadowCaster) != 0))
+            // Skip sub-meter props in shadow-caster passes (opt/04): their shadows are
+            // invisible at any useful distance, but each one still costs draw calls in
+            // every cascade.
+            if (Game.Settings.DynamicShadows && (RenderProcess.ShadowMapCount > 0) && ((flags & ShapeFlags.ShadowCaster) != 0) && objectRadius >= MinShadowCasterRadius)
                 for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                     if (IsInShadowMap(shadowMapIndex, mstsLocation, objectRadius, objectViewingDistance))
                         AddShadowPrimitive(shadowMapIndex, material, primitive, ref xnaMatrix, flags);
@@ -681,6 +690,8 @@ namespace Orts.Viewer3D
         static readonly bool[] PrimitiveBlendedScenery = new bool[] { true, false }; // Search for opaque pixels in alpha blended primitives, thus maintaining correct DepthBuffer
         static readonly bool[] PrimitiveBlended = new bool[] { true };
         static readonly bool[] PrimitiveNotBlended = new bool[] { false };
+
+        const float MinShadowCasterRadius = 1.0f; // sub-meter props excluded from shadow passes (opt/04)
 
         [CallOnThread("Updater")]
         public void AddPrimitive(Material material, RenderPrimitive primitive, RenderPrimitiveGroup group, ref Matrix xnaMatrix, ShapeFlags flags)
@@ -919,6 +930,8 @@ namespace Orts.Viewer3D
             // Blur the shadow map.
             if (Game.Settings.ShadowMapBlur)
             {
+                if (ShadowMap[shadowMapIndex] == null)
+                    ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, ShadowMapRenderTarget[shadowMapIndex].Width, ShadowMapRenderTarget[shadowMapIndex].Height, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
 				ShadowMap[shadowMapIndex] = ShadowMapMaterial.ApplyBlur(graphicsDevice, ShadowMap[shadowMapIndex], ShadowMapRenderTarget[shadowMapIndex]);
 #if DEBUG_RENDER_STATE
                 DebugRenderState(graphicsDevice, ShadowMapMaterial.ToString() + " ApplyBlur()");
