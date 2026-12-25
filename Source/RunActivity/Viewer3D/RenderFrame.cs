@@ -422,6 +422,16 @@ namespace Orts.Viewer3D
         SceneryShader SceneryShader;
         Vector3 SolarDirection;
         Camera Camera;
+
+        // Staggered far-cascade shadow updates (opt/04): cascade 0 renders every frame for
+        // smooth moving train/cab shadows; far cascades refresh every 3rd frame, or immediately
+        // when the camera moves more than 10 m or the sun elevation changes noticeably.
+        int _shadowFrameCounter;
+        bool _farCascadesInitialized;
+        WorldLocation _lastFarCascadeCameraLocation;
+        float _lastFarCascadeSunY = float.NaN;
+        const float FarCascadeMoveThresholdSq = 100f; // (10 m)^2, in meters
+        const float FarCascadeSunEpsilon = 0.01f;     // noticeable sun elevation change
         Vector3 CameraLocation;
         Vector3 XNACameraLocation;
         Matrix XNACameraView;
@@ -808,11 +818,55 @@ namespace Orts.Viewer3D
         void DrawShadows( GraphicsDevice graphicsDevice, bool logging )
         {
             if (logging) Console.WriteLine("  DrawShadows {");
+            _shadowFrameCounter++;
+            var farCascadesDue = false;
             for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
+            {
+                if (shadowMapIndex > 0)
+                {
+                    // Staggered far-cascade updates: skip the render (its persistent shadow
+                    // map keeps the previous contents) unless a refresh is due this frame.
+                    if (!farCascadesDue)
+                        farCascadesDue = _farCascadesDue();
+                    if (!farCascadesDue)
+                        continue;
+                }
                 DrawShadows(graphicsDevice, logging, shadowMapIndex);
+            }
             for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                 Game.RenderProcess.ShadowPrimitiveCount[shadowMapIndex] = RenderShadowSceneryItems[shadowMapIndex].Count + RenderShadowForestItems[shadowMapIndex].Count + RenderShadowTerrainItems[shadowMapIndex].Count;
             if (logging) Console.WriteLine("  }");
+        }
+
+        // True when far cascades must refresh this frame: every 3rd frame, or immediately
+        // when the camera moved more than FarCascadeMoveThresholdSq (10 m) or the sun
+        // elevation changed noticeably since the last far-cascade render.
+        bool _farCascadesDue()
+        {
+            if (!_farCascadesInitialized || _shadowFrameCounter % 3 == 0)
+            {
+                RecordFarCascadeState();
+                return true;
+            }
+            if (Camera != null && Coordinates.GetDistanceSquared2D(_lastFarCascadeCameraLocation, Camera.CameraWorldLocation) > FarCascadeMoveThresholdSq)
+            {
+                RecordFarCascadeState();
+                return true;
+            }
+            if (Math.Abs(SolarDirection.Y - _lastFarCascadeSunY) > FarCascadeSunEpsilon)
+            {
+                RecordFarCascadeState();
+                return true;
+            }
+            return false;
+        }
+
+        void RecordFarCascadeState()
+        {
+            if (Camera != null)
+                _lastFarCascadeCameraLocation = Camera.CameraWorldLocation;
+            _lastFarCascadeSunY = SolarDirection.Y;
+            _farCascadesInitialized = true;
         }
 
         void DrawShadows(GraphicsDevice graphicsDevice, bool logging, int shadowMapIndex)
