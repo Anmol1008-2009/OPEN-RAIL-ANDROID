@@ -166,6 +166,7 @@ namespace Orts.Viewer3D
         readonly Matrix[] _lastShadowProjections = new Matrix[RenderProcess.ShadowMapCountMaximum];
         readonly bool[] _hasLastShadowProjection = new bool[RenderProcess.ShadowMapCountMaximum];
         readonly Texture2D[] _lastShadowTextures = new Texture2D[RenderProcess.ShadowMapCountMaximum];
+        float _lastSignalLightIntensity = float.NaN;
 
         public void SetViewMatrix(ref Matrix v)
         {
@@ -178,8 +179,20 @@ namespace Orts.Viewer3D
         public void SetMatrix(Matrix w, ref Matrix v, ref Matrix p)
         {
             world.SetValue(w);
-            view.SetValue(v);
-            projection.SetValue(p);
+            // opt/05: View/Projection are identical for every draw within a frame —
+            // skip redundant uploads after the first (were 2 matrix uploads per draw item).
+            if (!_hasLastView || !MatrixUniformCache.Same(v, _lastViewMatrix))
+            {
+                view.SetValue(v);
+                _lastViewMatrix = v;
+                _hasLastView = true;
+            }
+            if (!_hasLastProjection || !MatrixUniformCache.Same(p, _lastProjectionMatrix))
+            {
+                projection.SetValue(p);
+                _lastProjectionMatrix = p;
+                _hasLastProjection = true;
+            }
 
             int vIn = Program.Simulator.Settings.DayAmbientLight;
             
@@ -189,11 +202,13 @@ namespace Orts.Viewer3D
             const float ShadowBrightness = 0.5f;
             const float NightBrightness = 0.2f;
 
+            // opt/05: compute first, upload only on change (were 3 uploads per draw item)
+            float nightMod, halfNightMod, vegetationMod;
             if (_imageTextureIsNight)
             {
-                nightColorModifier.SetValue(FullBrightness);
-                halfNightColorModifier.SetValue(FullBrightness);
-                vegetationAmbientModifier.SetValue(FullBrightness);
+                nightMod = FullBrightness;
+                halfNightMod = FullBrightness;
+                vegetationMod = FullBrightness;
             }
             else
             {
@@ -204,82 +219,134 @@ namespace Orts.Viewer3D
 
                 var nightEffect = MathHelper.Clamp((_sunDirection.Y - finishNightTrans) / (startNightTrans - finishNightTrans), 0, 1);
 
-                nightColorModifier.SetValue(MathHelper.Lerp(NightBrightness, FullBrightness, nightEffect));
-                halfNightColorModifier.SetValue(MathHelper.Lerp(HalfNightBrightness, FullBrightness, nightEffect));
-                vegetationAmbientModifier.SetValue(MathHelper.Lerp(ShadowBrightness, FullBrightness, _zBias_Lighting.Y));
+                nightMod = MathHelper.Lerp(NightBrightness, FullBrightness, nightEffect);
+                halfNightMod = MathHelper.Lerp(HalfNightBrightness, FullBrightness, nightEffect);
+                vegetationMod = MathHelper.Lerp(ShadowBrightness, FullBrightness, _zBias_Lighting.Y);
             }
+
+            if (nightMod != _lastNightColorModifier) { nightColorModifier.SetValue(nightMod); _lastNightColorModifier = nightMod; }
+            if (halfNightMod != _lastHalfNightColorModifier) { halfNightColorModifier.SetValue(halfNightMod); _lastHalfNightColorModifier = halfNightMod; }
+            if (vegetationMod != _lastVegetationAmbientModifier) { vegetationAmbientModifier.SetValue(vegetationMod); _lastVegetationAmbientModifier = vegetationMod; }
         }
 
         public void SetShadowMap(Matrix[] shadowProjections, Texture2D[] textures, float[] limits)
         {
+            // opt/05: dirty-checked — called per sequence range (2-3x per frame); values are
+            // static while idle, so uploads are skipped unless something actually changed.
             for (var i = 0; i < RenderProcess.ShadowMapCount; i++)
             {
-                lightViewProjectionShadowProjection[i].SetValue(shadowProjections[i]);
-                shadowMapTextures[i].SetValue(textures[i]);
+                if (!_hasLastShadowProjection[i] || !MatrixUniformCache.Same(shadowProjections[i], _lastShadowProjections[i]))
+                {
+                    lightViewProjectionShadowProjection[i].SetValue(shadowProjections[i]);
+                    _lastShadowProjections[i] = shadowProjections[i];
+                    _hasLastShadowProjection[i] = true;
+                }
+                if (_lastShadowTextures[i] != textures[i])
+                {
+                    shadowMapTextures[i].SetValue(textures[i]);
+                    _lastShadowTextures[i] = textures[i];
+                }
             }
-            shadowMapLimit.SetValue(new Vector4(limits[0], limits.Length > 1 ? limits[1] : 0, limits.Length > 2 ? limits[2] : 0, limits.Length > 3 ? limits[3] : 0));
+            var limitValue = new Vector4(limits[0], limits.Length > 1 ? limits[1] : 0, limits.Length > 2 ? limits[2] : 0, limits.Length > 3 ? limits[3] : 0);
+            if (!_hasLastShadowMapLimit || !limitValue.Equals(_lastShadowMapLimit))
+            {
+                shadowMapLimit.SetValue(limitValue);
+                _lastShadowMapLimit = limitValue;
+                _hasLastShadowMapLimit = true;
+            }
         }
 
         public void ClearShadowMap()
         {
+            if (_hasLastShadowMapLimit && _lastShadowMapLimit.Equals(Vector4.Zero))
+                return; // opt/05: already cleared — skip redundant upload
             shadowMapLimit.SetValue(Vector4.Zero);
+            _lastShadowMapLimit = Vector4.Zero;
+            _hasLastShadowMapLimit = true;
         }
 
-        public float ZBias { get { return _zBias_Lighting.X; } set { _zBias_Lighting.X = value; zBias_Lighting.SetValue(_zBias_Lighting); } }
-        public float LightingDiffuse { get { return _zBias_Lighting.Y; } set { _zBias_Lighting.Y = value; zBias_Lighting.SetValue(_zBias_Lighting); } }
+        public float ZBias { get { return _zBias_Lighting.X; } set { if (_zBias_Lighting.X != value) { _zBias_Lighting.X = value; zBias_Lighting.SetValue(_zBias_Lighting); } } } // opt/05: dirty-checked
+        public float LightingDiffuse { get { return _zBias_Lighting.Y; } set { if (_zBias_Lighting.Y != value) { _zBias_Lighting.Y = value; zBias_Lighting.SetValue(_zBias_Lighting); } } } // opt/05: dirty-checked
         public float LightingSpecular
         {
             get { return _zBias_Lighting.Z; }
             set
             {
                 // Setting this exponent of HLSL pow() function to 0 in DX11 leads to undefined result. (HLSL bug?)
-                _zBias_Lighting.Z = value >= 1 ? value : 1;
-                _zBias_Lighting.W = value >= 1 ? 1 : 0;
-                zBias_Lighting.SetValue(_zBias_Lighting);
+                float z = value >= 1 ? value : 1;
+                float w = value >= 1 ? 1 : 0;
+                if (_zBias_Lighting.Z != z || _zBias_Lighting.W != w) // opt/05: dirty-checked
+                {
+                    _zBias_Lighting.Z = z;
+                    _zBias_Lighting.W = w;
+                    zBias_Lighting.SetValue(_zBias_Lighting);
+                }
             }
         }
 
         public void SetFog(float depth, ref Color color)
         {
-            fog.SetValue(new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, 1f / depth));
+            var fogValue = new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, 1f / depth);
+            if (!_hasLastFog || !fogValue.Equals(_lastFogUniform)) // opt/05: dirty-checked
+            {
+                fog.SetValue(fogValue);
+                _lastFogUniform = fogValue;
+                _hasLastFog = true;
+            }
         }
 
         public void SetLightVector_ZFar(Vector3 sunDirection, int zFar)
         {
             _sunDirection = sunDirection;
-            lightVector_ZFar.SetValue(new Vector4(sunDirection.X, sunDirection.Y, sunDirection.Z, zFar));
+            var value = new Vector4(sunDirection.X, sunDirection.Y, sunDirection.Z, zFar);
+            if (!_hasLastLightVectorZFar || !value.Equals(_lastLightVectorZFar)) // opt/05: dirty-checked
+            {
+                lightVector_ZFar.SetValue(value);
+                _lastLightVectorZFar = value;
+                _hasLastLightVectorZFar = true;
+            }
         }
 
         public void SetHeadlight(ref Vector3 position, ref Vector3 direction, float distance, float minDotProduct, float fadeTime, float fadeDuration, float clampValue, ref Vector4 color)
         {
             var lighting = fadeTime / fadeDuration * clampValue;
             if (fadeDuration < 0) lighting = 1 + lighting;
-            headlightPosition.SetValue(new Vector4(position, MathHelper.Clamp(lighting, 0, clampValue)));
-            headlightDirection.SetValue(new Vector4(direction, 0.5f * (1 - minDotProduct))); // We want 50% brightness at the given dot product.
-            headlightRcpDistance.SetValue(1f / distance); // Needed to be separated (direction * distance) because no pre-shaders are supported in XNA 4
-            headlightColor.SetValue(color);
+            // opt/05: per-component dirty checks — parked/idle headlights stop re-uploading 4 uniforms per frame.
+            var pos = new Vector4(position, MathHelper.Clamp(lighting, 0, clampValue));
+            var dir = new Vector4(direction, 0.5f * (1 - minDotProduct)); // We want 50% brightness at the given dot product.
+            var rcp = 1f / distance; // Needed to be separated (direction * distance) because no pre-shaders are supported in XNA 4
+            if (!_hasLastHeadlight || !pos.Equals(_lastHeadlightPosition)) { headlightPosition.SetValue(pos); _lastHeadlightPosition = pos; }
+            if (!_hasLastHeadlight || !dir.Equals(_lastHeadlightDirection)) { headlightDirection.SetValue(dir); _lastHeadlightDirection = dir; }
+            if (!_hasLastHeadlight || rcp != _lastHeadlightRcpDistance) { headlightRcpDistance.SetValue(rcp); _lastHeadlightRcpDistance = rcp; }
+            if (!_hasLastHeadlight || !color.Equals(_lastHeadlightColor)) { headlightColor.SetValue(color); _lastHeadlightColor = color; }
+            _hasLastHeadlight = true;
+            _headlightOffSent = false;
         }
 
         public void SetHeadlightOff()
         {
+            if (_headlightOffSent)
+                return; // opt/05: already off — skip the redundant upload
             headlightPosition.SetValue(Vector4.Zero);
+            _lastHeadlightPosition = Vector4.Zero; // keep the cache mirroring shader state
+            _headlightOffSent = true;
         }
 
-        public float SignalLightIntensity { set { signalLightIntensity.SetValue(value); } }
+        public float SignalLightIntensity { set { if (value != _lastSignalLightIntensity) { signalLightIntensity.SetValue(value); _lastSignalLightIntensity = value; } } } // opt/05: dirty-checked (set per signal item)
 
-        public float Overcast { set { overcast.SetValue(new Vector2(value, value / 2)); } }
+        public float Overcast { set { if (value != _lastOvercast) { overcast.SetValue(new Vector2(value, value / 2)); _lastOvercast = value; } } } // opt/05: dirty-checked
 
-        public Vector3 ViewerPos { set { viewerPos.SetValue(value); } }
+        public Vector3 ViewerPos { set { if (!_hasLastViewerPos || !value.Equals(_lastViewerPos)) { viewerPos.SetValue(value); _lastViewerPos = value; _hasLastViewerPos = true; } } } // opt/05: dirty-checked
 
-        public bool ImageTextureIsNight { set { _imageTextureIsNight = value; imageTextureIsNight.SetValue(value ? 1f : 0f); } }
+        public bool ImageTextureIsNight { set { if (_imageTextureIsNight != value) { _imageTextureIsNight = value; imageTextureIsNight.SetValue(value ? 1f : 0f); } } } // opt/05: dirty-checked
 
-        public Texture2D ImageTexture { set { imageTexture.SetValue(value); } }
+        public Texture2D ImageTexture { set { if (_lastImageTexture != value) { imageTexture.SetValue(value); _lastImageTexture = value; } } } // opt/05: dirty-checked
 
-        public Texture2D OverlayTexture { set { overlayTexture.SetValue(value); } }
+        public Texture2D OverlayTexture { set { if (_lastOverlayTexture != value) { overlayTexture.SetValue(value); _lastOverlayTexture = value; } } } // opt/05: dirty-checked
 
-        public int ReferenceAlpha { set { referenceAlpha.SetValue(value / 255f); } }
+        public int ReferenceAlpha { set { var v = value / 255f; if (v != _lastReferenceAlpha) { referenceAlpha.SetValue(v); _lastReferenceAlpha = v; } } } // opt/05: dirty-checked
 
-        public float OverlayScale { set { overlayScale.SetValue(value); } }
+        public float OverlayScale { set { if (value != _lastOverlayScale) { overlayScale.SetValue(value); _lastOverlayScale = value; } } } // opt/05: dirty-checked
 
         public SceneryShader(GraphicsDevice graphicsDevice)
             : base(graphicsDevice, "SceneryShader")
@@ -326,16 +393,29 @@ namespace Orts.Viewer3D
         readonly EffectParameter imageBlurStep;
         readonly EffectParameter imageTexture;
 
+        // opt/05: dirty-checked uniforms
+        Matrix _lastSideVectorView;
+        bool _hasLastSideVectorView;
+        Texture2D _lastShadowTexture;
+
         public void SetData(ref Matrix v)
         {
+            if (_hasLastSideVectorView && MatrixUniformCache.Same(v, _lastSideVectorView))
+                return; // opt/05: side vector depends only on the view matrix
+            _hasLastSideVectorView = true;
+            _lastSideVectorView = v;
             var eyeVector = Vector3.Normalize(new Vector3(v.M13, v.M23, v.M33));
             sideVector.SetValue(Vector3.Normalize(Vector3.Cross(eyeVector, Vector3.Down)));
         }
 
         public void SetData(ref Matrix wvp, Texture2D texture)
         {
-            worldViewProjection.SetValue(wvp);
-            imageTexture.SetValue(texture);
+            worldViewProjection.SetValue(wvp); // varies per item — always submitted
+            if (_lastShadowTexture != texture) // opt/05: same material → same shadow texture across items
+            {
+                imageTexture.SetValue(texture);
+                _lastShadowTexture = texture;
+            }
         }
 
         public void SetBlurData(ref Matrix wvp)
@@ -381,11 +461,33 @@ namespace Orts.Viewer3D
         readonly EffectParameter moonMaskTexture;
         readonly EffectParameter cloudMapTexture;
 
+        // opt/05: last-submitted uniform values — redundant uploads skipped when unchanged.
+        Vector3 _lastLightVector;
+        bool _hasLastLightVector;
+        int _lastMoonPhaseForLightVector;
+        float _lastOvercastInput = float.NaN;
+        float _lastFogDepth = float.NaN;
+        Color _lastFogColorInput;
+        bool _hasLastFogInput;
+        float _lastRandom = float.NaN;
+        Vector4 _lastCloudScalePosition;
+        bool _hasLastCloudScalePosition;
+        Matrix _lastSkyWvpMatrix, _lastSkyViewMatrix;
+        bool _hasLastSkyWvp, _hasLastSkyView;
+        float _lastSkyMoonScaleApplied = float.NaN;
+        Texture2D _lastSkyMapTexture, _lastStarMapTexture, _lastMoonMapTexture, _lastMoonMaskTexture, _lastCloudMapTexture;
 
         public Vector3 LightVector
         {
             set
             {
+                // opt/05: skip when sun AND moon phase are unchanged (the derived sky/moon
+                // colors below depend on _moonPhase, so it is part of the dirty key).
+                if (_hasLastLightVector && value.Equals(_lastLightVector) && _lastMoonPhaseForLightVector == _moonPhase)
+                    return;
+                _lastLightVector = value;
+                _hasLastLightVector = true;
+                _lastMoonPhaseForLightVector = _moonPhase;
                 lightVector.SetValue(new Vector4(value, 1f / value.Length()));
 
                 cloudColor.SetValue(Day2Night(0.2f, -0.2f, 0.15f, value.Y));
@@ -404,6 +506,11 @@ namespace Orts.Viewer3D
 
         public void SetFog(float depth, ref Color color)
         {
+            if (_hasLastFogInput && depth == _lastFogDepth && color.Equals(_lastFogColorInput))
+                return; // opt/05: dirty-checked
+            _lastFogDepth = depth;
+            _lastFogColorInput = color;
+            _hasLastFogInput = true;
             fogColor.SetValue(new Vector3(color.R / 255f, color.G / 255f, color.B / 255f));
             fog.SetValue(new Vector4(5000f / depth, 0.015f * MathHelper.Clamp(depth / 5000f, 0, 1), MathHelper.Clamp(depth / 10000f, 0, 1), 0.05f * MathHelper.Clamp(depth / 10000f, 0, 1)));
         }
@@ -423,6 +530,9 @@ namespace Orts.Viewer3D
         {
             set 
             { 
+                if (value == _lastRandom)
+                    return; // opt/05: dirty-checked
+                _lastRandom = value;
                 _moonPhase = (int)value; 
                 moonTexCoord.SetValue(new Vector2((value % 2) / 2, (int)(value / 2) / 4));
             }
@@ -432,6 +542,9 @@ namespace Orts.Viewer3D
         {
             set
             {
+                if (value == _lastOvercastInput)
+                    return; // opt/05: dirty-checked
+                _lastOvercastInput = value;
                 if (value < 0.2f)
                     overcast.SetValue(new Vector4(5 * value, 0.0f, 0.0f, 0.0f));
                 else
@@ -440,21 +553,27 @@ namespace Orts.Viewer3D
             }
         }
 
-        public Vector4 CloudScalePosition { set => cloudScalePosition.SetValue(value); }
+        public Vector4 CloudScalePosition { set { if (!_hasLastCloudScalePosition || !value.Equals(_lastCloudScalePosition)) { cloudScalePosition.SetValue(value); _lastCloudScalePosition = value; _hasLastCloudScalePosition = true; } } } // opt/05: dirty-checked
 
         public float MoonScale { get; set; }
 
-        public Texture2D SkyMapTexture { set { skyMapTexture.SetValue(value); } }
-        public Texture2D StarMapTexture { set { starMapTexture.SetValue(value); } }
-        public Texture2D MoonMapTexture { set { moonMapTexture.SetValue(value); } }
-        public Texture2D MoonMaskTexture { set { moonMaskTexture.SetValue(value); } }
-        public Texture2D CloudMapTexture { set { cloudMapTexture.SetValue(value); } }
+        public Texture2D SkyMapTexture { set { if (_lastSkyMapTexture != value) { skyMapTexture.SetValue(value); _lastSkyMapTexture = value; } } } // opt/05: dirty-checked
+        public Texture2D StarMapTexture { set { if (_lastStarMapTexture != value) { starMapTexture.SetValue(value); _lastStarMapTexture = value; } } } // opt/05: was re-set every frame by Sky.cs
+        public Texture2D MoonMapTexture { set { if (_lastMoonMapTexture != value) { moonMapTexture.SetValue(value); _lastMoonMapTexture = value; } } } // opt/05: dirty-checked
+        public Texture2D MoonMaskTexture { set { if (_lastMoonMaskTexture != value) { moonMaskTexture.SetValue(value); _lastMoonMaskTexture = value; } } } // opt/05: dirty-checked
+        public Texture2D CloudMapTexture { set { if (_lastCloudMapTexture != value) { cloudMapTexture.SetValue(value); _lastCloudMapTexture = value; } } } // opt/05: dirty-checked
 
         public void SetViewMatrix(ref Matrix view)
         {
             var moonScale = MoonScale;
             if (_moonPhase == 6)
                 moonScale *= 2;
+
+            if (_hasLastSkyView && MatrixUniformCache.Same(view, _lastSkyViewMatrix) && moonScale == _lastSkyMoonScaleApplied)
+                return; // opt/05: dirty-checked
+            _hasLastSkyView = true;
+            _lastSkyViewMatrix = view;
+            _lastSkyMoonScaleApplied = moonScale;
 
             var eye = Vector3.Normalize(new Vector3(view.M13, view.M23, view.M33));
             var right = Vector3.Cross(eye, Vector3.Up);
@@ -466,6 +585,10 @@ namespace Orts.Viewer3D
 
         public void SetMatrix(ref Matrix wvp)
         {
+            if (_hasLastSkyWvp && MatrixUniformCache.Same(wvp, _lastSkyWvpMatrix))
+                return; // opt/05: dirty-checked (dome items share matrices)
+            _hasLastSkyWvp = true;
+            _lastSkyWvpMatrix = wvp;
             worldViewProjection.SetValueTranspose(wvp);
         }
 
@@ -528,29 +651,38 @@ namespace Orts.Viewer3D
         EffectParameter lightVector;
         EffectParameter fog;
 
+        // opt/05: dirty-checked uniforms
+        Vector2 _lastCameraTileXY;
+        Texture2D _lastTexture;
+        float _lastEmitSize = float.NaN;
+        Vector3 _lastLightVector;
+        bool _hasLastLightVector;
+        Vector4 _lastFog;
+        bool _hasLastFog;
+
         public float CurrentTime
         {
-            set { currentTime.SetValue(value); }
+            set { currentTime.SetValue(value); } // changes every frame (animation time) — never redundant
         }
 
         public Vector2 CameraTileXY
         {
-            set { tileXY.SetValue(value); }
+            set { if (_lastCameraTileXY != value) { tileXY.SetValue(value); _lastCameraTileXY = value; } } // opt/05: dirty-checked
         }
 
         public Texture2D Texture
         {
-            set { texture.SetValue(value); }
+            set { if (_lastTexture != value) { texture.SetValue(value); _lastTexture = value; } } // opt/05: dirty-checked
         }
 
         public float EmitSize
         {
-            set { emitSize.SetValue(value); }
+            set { if (value != _lastEmitSize) { emitSize.SetValue(value); _lastEmitSize = value; } } // opt/05: dirty-checked
         }
 
         public Vector3 LightVector
         {
-            set { lightVector.SetValue(value); }
+            set { if (!_hasLastLightVector || !value.Equals(_lastLightVector)) { lightVector.SetValue(value); _lastLightVector = value; _hasLastLightVector = true; } } // opt/05: dirty-checked
         }
 
         public ParticleEmitterShader(GraphicsDevice graphicsDevice)
@@ -574,7 +706,8 @@ namespace Orts.Viewer3D
 
         public void SetFog(float depth, ref Color color)
         {
-            fog.SetValue(new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, MathHelper.Clamp(300f / depth, 0, 1)));
+            var fogValue = new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, MathHelper.Clamp(300f / depth, 0, 1));
+            if (!_hasLastFog || !fogValue.Equals(_lastFog)) { fog.SetValue(fogValue); _lastFog = fogValue; _hasLastFog = true; } // opt/05: dirty-checked
         }
     }
 
@@ -685,11 +818,20 @@ namespace Orts.Viewer3D
         readonly EffectParameter texSize;
         readonly EffectParameter imageTexture;
 
+        // opt/05: dirty-checked SetData uniforms
+        float _lastNightColorModifier = float.NaN;
+        bool _lastLightOn;
+        bool _hasLastLightOn;
+
         public void SetTextureData(float x, float y, float width, float height)
         {
-            texPos.SetValue(new Vector2(x, y));
-            texSize.SetValue(new Vector2(width, height));
+            var pos = new Vector2(x, y);
+            var size = new Vector2(width, height);
+            if (pos != _lastCabTexPos) { texPos.SetValue(pos); _lastCabTexPos = pos; }
+            if (size != _lastCabTexSize) { texSize.SetValue(size); _lastCabTexSize = size; }
         }
+
+        Vector2 _lastCabTexPos, _lastCabTexSize;
 
         public void SetLightPositions(Vector4 light1Position, Vector4 light2Position)
         {
@@ -699,8 +841,9 @@ namespace Orts.Viewer3D
 
         public void SetData(Vector3 sunDirection, bool isNightTexture, bool isDashLight, float overcast)
         {
-            nightColorModifier.SetValue(MathHelper.Lerp(0.2f + (isDashLight ? 0.15f : 0), 1, isNightTexture ? 1 : MathHelper.Clamp((sunDirection.Y + 0.1f) / 0.2f, 0, 1) * MathHelper.Clamp(1.5f - overcast, 0, 1)));
-            lightOn.SetValue(isDashLight);
+            var modifier = MathHelper.Lerp(0.2f + (isDashLight ? 0.15f : 0), 1, isNightTexture ? 1 : MathHelper.Clamp((sunDirection.Y + 0.1f) / 0.2f, 0, 1) * MathHelper.Clamp(1.5f - overcast, 0, 1));
+            if (modifier != _lastNightColorModifier) { nightColorModifier.SetValue(modifier); _lastNightColorModifier = modifier; } // opt/05: dirty-checked
+            if (!_hasLastLightOn || _lastLightOn != isDashLight) { lightOn.SetValue(isDashLight); _lastLightOn = isDashLight; _hasLastLightOn = true; } // opt/05: dirty-checked
         }
 
         public CabShader(GraphicsDevice graphicsDevice, Vector4 light1Position, Vector4 light2Position, Vector3 light1Color, Vector3 light2Color)
