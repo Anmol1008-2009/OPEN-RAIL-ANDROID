@@ -474,7 +474,7 @@ float4 _PSSampleVegetationBias(in VERTEX_OUTPUT In)
 	return tex2Dbias(Image, float4(In.TexCoords.xy, 0, mipBias));
 }
 
-float4 PSImage(uniform bool ShaderModel3, uniform bool ClampTexCoords, in VERTEX_OUTPUT In) : COLOR0
+float4 PSImage(uniform bool ShaderModel3, uniform bool ClampTexCoords, uniform bool AlphaTest, in VERTEX_OUTPUT In) : COLOR0
 {
 	const float FullBrightness = 1.0;
 	const float ShadowBrightness = 0.5;
@@ -487,8 +487,9 @@ float4 PSImage(uniform bool ShaderModel3, uniform bool ClampTexCoords, in VERTEX
 		}
 	}
 
-	// Alpha testing:
-	clip(Color.a - ReferenceAlpha);
+	// Alpha testing only in alpha-cutout techniques so opaque trains/buildings/tracks keep Early-ZS/FPK/LRZ.
+	if (AlphaTest)
+		clip(Color.a - ReferenceAlpha);
 	// Ambient and shadow effects apply first; night-time textures cancel out all normal lighting.
 	float3 litColor = Color.rgb * lerp(ShadowBrightness, FullBrightness, saturate(_PSGetAmbientEffect(In) * _PSGetShadowEffect(ShaderModel3, true, In) + ImageTextureIsNight));
 	// Specular effect next.
@@ -503,22 +504,32 @@ float4 PSImage(uniform bool ShaderModel3, uniform bool ClampTexCoords, in VERTEX
 	_PSApplyFog(litColor, In);
 	if (ShaderModel3) _PSSceneryFade(Color, In);
 	//if (ShaderModel3) _PSApplyShadowColor(litColor, In);
-	return float4(litColor, Color.a);
+	return float4(litColor, AlphaTest ? Color.a : 1.0);
 }
 
 float4 PSImage9_3(in VERTEX_OUTPUT In) : COLOR0
 {
-    return PSImage(true, false, In);
+    return PSImage(true, false, true, In);
+}
+
+float4 PSImage9_3Opaque(in VERTEX_OUTPUT In) : COLOR0
+{
+    return PSImage(true, false, false, In);
 }
 
 float4 PSImage9_3Clamp(in VERTEX_OUTPUT In) : COLOR0
 {
-    return PSImage(true, true, In);
+    return PSImage(true, true, true, In);
 }
 
 float4 PSImage9_1(in VERTEX_OUTPUT In) : COLOR0
 {
-    return PSImage(false, false, In);
+    return PSImage(false, false, true, In);
+}
+
+float4 PSImage9_1Opaque(in VERTEX_OUTPUT In) : COLOR0
+{
+    return PSImage(false, false, false, In);
 }
 
 float4 PSVegetation(in VERTEX_OUTPUT In) : COLOR0
@@ -577,13 +588,13 @@ float4 PSTerrain9_1(in VERTEX_OUTPUT In) : COLOR0
     return PSTerrain(false, In);
 }
 
-float4 PSDarkShade(in VERTEX_OUTPUT In) : COLOR0
+float4 PSDarkShadeImpl(uniform bool AlphaTest, in VERTEX_OUTPUT In) : COLOR0
 {
 	const float ShadowBrightness = 0.5;
 
 	float4 Color = _PSSampleImageBias(In);
-    // Alpha testing:
-    clip(Color.a - ReferenceAlpha);
+    if (AlphaTest)
+        clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at darkest level.
 	float3 litColor = Color.rgb * ShadowBrightness;
 	// No specular effect for dark shade.
@@ -596,16 +607,19 @@ float4 PSDarkShade(in VERTEX_OUTPUT In) : COLOR0
 	// And fogging is last.
 	_PSApplyFog(litColor, In);
 	_PSSceneryFade(Color, In);
-	return float4(litColor, Color.a);
+	return float4(litColor, AlphaTest ? Color.a : 1.0);
 }
 
-float4 PSHalfBright(in VERTEX_OUTPUT In) : COLOR0
+float4 PSDarkShade(in VERTEX_OUTPUT In) : COLOR0 { return PSDarkShadeImpl(true, In); }
+float4 PSDarkShadeOpaque(in VERTEX_OUTPUT In) : COLOR0 { return PSDarkShadeImpl(false, In); }
+
+float4 PSHalfBrightImpl(uniform bool AlphaTest, in VERTEX_OUTPUT In) : COLOR0
 {
 	const float HalfShadowBrightness = 0.75;
 
 	float4 Color = _PSSampleImageBias(In);
-    // Alpha testing:
-    clip(Color.a - ReferenceAlpha);
+    if (AlphaTest)
+        clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at mid-dark level.
 	float3 litColor = Color.rgb * HalfShadowBrightness;
 	// No specular effect for half-bright.
@@ -618,14 +632,17 @@ float4 PSHalfBright(in VERTEX_OUTPUT In) : COLOR0
 	// And fogging is last.
 	_PSApplyFog(litColor, In);
 	_PSSceneryFade(Color, In);
-	return float4(litColor, Color.a);
+	return float4(litColor, AlphaTest ? Color.a : 1.0);
 }
 
-float4 PSFullBright(in VERTEX_OUTPUT In) : COLOR0
+float4 PSHalfBright(in VERTEX_OUTPUT In) : COLOR0 { return PSHalfBrightImpl(true, In); }
+float4 PSHalfBrightOpaque(in VERTEX_OUTPUT In) : COLOR0 { return PSHalfBrightImpl(false, In); }
+
+float4 PSFullBrightImpl(uniform bool AlphaTest, in VERTEX_OUTPUT In) : COLOR0
 {
 	float4 Color = _PSSampleImageBias(In);
-    // Alpha testing:
-    clip(Color.a - ReferenceAlpha);
+    if (AlphaTest)
+        clip(Color.a - ReferenceAlpha);
 	// Fixed ambient and shadow effects at brightest level.
 	float3 litColor = Color.rgb;
 	// No specular effect for full-bright.
@@ -636,8 +653,11 @@ float4 PSFullBright(in VERTEX_OUTPUT In) : COLOR0
 	// And fogging is last.
 	_PSApplyFog(litColor, In);
 	_PSSceneryFade(Color, In);
-	return float4(litColor, Color.a);
+	return float4(litColor, AlphaTest ? Color.a : 1.0);
 }
+
+float4 PSFullBright(in VERTEX_OUTPUT In) : COLOR0 { return PSFullBrightImpl(true, In); }
+float4 PSFullBrightOpaque(in VERTEX_OUTPUT In) : COLOR0 { return PSFullBrightImpl(false, In); }
 
 float4 PSSignalLight(in VERTEX_OUTPUT In) : COLOR0
 {
@@ -775,5 +795,62 @@ technique SignalLightGlow {
 	pass Pass_0 {
 		VertexShader = compile vs_3_0 VSSignalLightGlow();
 		PixelShader = compile ps_3_0 PSSignalLight();
+	}
+}
+
+// Opaque (no clip/discard) variants preserve Mali Early-ZS/FPK and Adreno LRZ.
+technique ImageLevel9_1Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSImage9_1Opaque();
+	}
+}
+
+technique ImageLevel9_3Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSImage9_3Opaque();
+	}
+}
+
+technique DarkShadeLevel9_1Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSDarkShadeOpaque();
+	}
+}
+
+technique DarkShadeLevel9_3Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSDarkShadeOpaque();
+	}
+}
+
+technique HalfBrightLevel9_1Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSHalfBrightOpaque();
+	}
+}
+
+technique HalfBrightLevel9_3Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSHalfBrightOpaque();
+	}
+}
+
+technique FullBrightLevel9_1Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_1();
+		PixelShader = compile ps_3_0 PSFullBrightOpaque();
+	}
+}
+
+technique FullBrightLevel9_3Opaque {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSGeneral9_3();
+		PixelShader = compile ps_3_0 PSFullBrightOpaque();
 	}
 }

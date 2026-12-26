@@ -286,6 +286,15 @@ public sealed class ConsistPreviewView : FrameLayout
     /// </summary>
     public void Attach()
     {
+        // Permanently disabled until the 3D preview uses an isolated surface/renderer
+        // that does not mutate MonoGame's global Game.Activity or leak a second EGL
+        // render loop into MainActivity (which reintroduced gameplay stutters).
+        StatusChanged?.Invoke("3D preview paused (keeps gameplay smooth)");
+        return;
+    }
+
+    private void AttachLegacyUnused()
+    {
         lock (_sync)
         {
             if (_game != null) return; // already attached

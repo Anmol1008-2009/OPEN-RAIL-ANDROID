@@ -165,7 +165,12 @@ public sealed class AndroidPerformanceManager : IDisposable
 
             if (_hintSession != null && drawWorkDurationNs > 0)
             {
-                _hintSession.ReportActualWorkDuration(Math.Clamp(drawWorkDurationNs, 100_000L, 500_000_000L));
+                // Report real frame duration (including GPU/present wait) so ADPF doesn't
+                // think a 16ms GPU-bound frame only took 3ms and downclock the SoC.
+                long reportedNs = renderCadenceNs > 0
+                    ? Math.Max(drawWorkDurationNs, Math.Min(renderCadenceNs, 100_000_000L))
+                    : drawWorkDurationNs;
+                _hintSession.ReportActualWorkDuration(Math.Clamp(reportedNs, 100_000L, 500_000_000L));
             }
         }
         catch (Exception ex)
