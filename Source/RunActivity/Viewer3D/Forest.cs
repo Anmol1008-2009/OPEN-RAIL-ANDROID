@@ -463,7 +463,7 @@ namespace Orts.Viewer3D
             shader.ReferenceAlpha = 200;
 
             // Enable alpha blending for everything: this allows distance scenery to appear smoothly.
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -491,7 +491,7 @@ namespace Orts.Viewer3D
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
             Viewer.MaterialManager.SceneryShader.ReferenceAlpha = 0;
-            graphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
         }
 
         public override Texture2D GetShadowTexture()

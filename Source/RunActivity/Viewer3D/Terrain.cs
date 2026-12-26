@@ -546,7 +546,7 @@ namespace Orts.Viewer3D
             shader.OverlayTexture = (PatchTextureOverlay != null && !PatchTextureOverlay.IsDisposed) ? PatchTextureOverlay : SharedMaterialManager.MissingTexture;
             shader.OverlayScale = OverlayScale;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -570,7 +570,7 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
         }
 
         public override void Mark()
@@ -607,15 +607,15 @@ namespace Orts.Viewer3D
             base.SetState(graphicsDevice, previousMaterial);
             graphicsDevice.Indices = TerrainPrimitive.SharedPatchIndexBuffer;
 
-            graphicsDevice.BlendState = BlendState.Opaque; // Override the normal terrain blending!
-            graphicsDevice.RasterizerState = RasterizerState.CullNone;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque); // Override the normal terrain blending!
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullNone);
         }
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
             base.ResetState(graphicsDevice);
 
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
         }
     }
 }

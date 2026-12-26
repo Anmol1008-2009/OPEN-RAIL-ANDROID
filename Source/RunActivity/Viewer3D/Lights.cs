@@ -937,21 +937,21 @@ namespace Orts.Viewer3D
             graphicsDevice.Indices = IndexBuffer;
 
 #if DEBUG_LIGHT_CONE_FULL
-            graphicsDevice.BlendState = Blendstate.AlphaBlend;
+            GraphicsStateCache.Blend(graphicsDevice, Blendstate.AlphaBlend);
             graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, (CircleSegments + 2) * State, 0, CircleSegments + 2, 0, 2 * CircleSegments);
 #else
-            graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullClockwise);
             graphicsDevice.DepthStencilState.StencilFunction = CompareFunction.Always;
             graphicsDevice.DepthStencilState.StencilPass = StencilOperation.Increment;
             graphicsDevice.DepthStencilState.DepthBufferFunction = CompareFunction.Greater;
-            graphicsDevice.BlendState = BlendState_SourceZeroDestOne;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState_SourceZeroDestOne);
             graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, baseVertex: (CircleSegments + 2) * State, startIndex: 0, primitiveCount: 2 * CircleSegments);
 
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
             graphicsDevice.DepthStencilState.StencilFunction = CompareFunction.Less;
             graphicsDevice.DepthStencilState.StencilPass = StencilOperation.Zero;
             graphicsDevice.DepthStencilState.DepthBufferFunction = CompareFunction.LessEqual;
-            graphicsDevice.BlendState = BlendState.AlphaBlend;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.AlphaBlend);
             graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, baseVertex: (CircleSegments + 2) * State, startIndex: 0, primitiveCount: 2 * CircleSegments);
 #endif
         }
@@ -1021,8 +1021,8 @@ namespace Orts.Viewer3D
             TechniqueCache.Apply(shader, _techLightGlow);
             shader.LightGlowTexture = LightGlowTexture;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.DepthRead);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -1046,8 +1046,8 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         public override bool GetBlending()
@@ -1077,8 +1077,8 @@ namespace Orts.Viewer3D
             if (_techLightCone == null) _techLightCone = shader.Techniques["LightCone"];
             TechniqueCache.Apply(shader, _techLightCone);
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.DepthRead);
             graphicsDevice.DepthStencilState.StencilEnable = true;
         }
 
@@ -1103,8 +1103,8 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
             graphicsDevice.DepthStencilState.StencilEnable = false;
         }
     }

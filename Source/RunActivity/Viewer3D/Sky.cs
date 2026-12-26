@@ -406,8 +406,8 @@ namespace Orts.Viewer3D
             // Sky dome
             TechniqueCache.Apply(SkyShader, _techSky);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Sky;
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.None;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.None);
 
             ShaderPassesSky.Reset();
             while (ShaderPassesSky.MoveNext())
@@ -424,8 +424,8 @@ namespace Orts.Viewer3D
             // Moon
             TechniqueCache.Apply(SkyShader, _techMoon);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Moon;
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullClockwise);
 
             ShaderPassesMoon.Reset();
             while (ShaderPassesMoon.MoveNext())
@@ -442,7 +442,7 @@ namespace Orts.Viewer3D
             // Clouds
             TechniqueCache.Apply(SkyShader, _techClouds);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Clouds;
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
 
             ShaderPassesClouds.Reset();
             while (ShaderPassesClouds.MoveNext())
@@ -459,8 +459,8 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         public override bool GetBlending()

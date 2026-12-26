@@ -1744,8 +1744,8 @@ namespace Orts.Viewer3D.Popups
             if (ShaderPassesGraph == null) ShaderPassesGraph = _techGraph != null ? _techGraph.Passes.GetEnumerator() : shader.Techniques["Graph"].Passes.GetEnumerator();
             shader.ScreenSize = new Vector2(Viewer.DisplaySize.X, Viewer.DisplaySize.Y);
 
-            graphicsDevice.RasterizerState = RasterizerState.CullNone;
-            graphicsDevice.DepthStencilState = DepthStencilState.None;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullNone);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.None);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -1771,8 +1771,8 @@ namespace Orts.Viewer3D.Popups
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
     }
 }

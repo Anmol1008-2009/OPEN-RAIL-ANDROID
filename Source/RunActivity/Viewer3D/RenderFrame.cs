@@ -998,9 +998,9 @@ namespace Orts.Viewer3D
                     {
                         ResolveFsr(graphicsDevice);
                     }
-                    graphicsDevice.DepthStencilState = DepthStencilState.Default;
-                    graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-                    graphicsDevice.BlendState = BlendState.Opaque;
+                    GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
+                    GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
+                    GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
                     graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                     DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
                     DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
@@ -1022,9 +1022,9 @@ namespace Orts.Viewer3D
             int backH = gd.PresentationParameters.BackBufferHeight;
             float sharpness = Processes.RenderProcess.AndroidFsrSharpness;
 
-            gd.RasterizerState = RasterizerState.CullNone;
-            gd.DepthStencilState = DepthStencilState.None;
-            gd.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Rasterizer(gd, RasterizerState.CullNone);
+            GraphicsStateCache.DepthStencil(gd, DepthStencilState.None);
+            GraphicsStateCache.Blend(gd, BlendState.Opaque);
 
             if (Processes.RenderProcess.AndroidUpscaleMode == 2 && FsrIntermediateSurface != null && RenderSurface.Width < backW)
             {
@@ -1060,9 +1060,9 @@ namespace Orts.Viewer3D
             int backH = gd.PresentationParameters.BackBufferHeight;
             float sharpness = Processes.RenderProcess.AndroidFsrSharpness;
 
-            gd.RasterizerState = RasterizerState.CullNone;
-            gd.DepthStencilState = DepthStencilState.None;
-            gd.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Rasterizer(gd, RasterizerState.CullNone);
+            GraphicsStateCache.DepthStencil(gd, DepthStencilState.None);
+            GraphicsStateCache.Blend(gd, BlendState.Opaque);
             gd.SetRenderTarget(null); // Render directly to back buffer
 
             FsrShader.SetEasuRcas(RenderSurface, sharpness);

@@ -198,7 +198,7 @@ namespace Orts.Viewer3D
             shader.ImageTexture = WaterTexture;
             shader.ReferenceAlpha = 10;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -225,7 +225,7 @@ namespace Orts.Viewer3D
             var shader = Viewer.MaterialManager.SceneryShader;
             shader.ReferenceAlpha = 0;
 
-            graphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
         }
 
         public override bool GetBlending()

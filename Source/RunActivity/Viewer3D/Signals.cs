@@ -718,7 +718,7 @@ namespace Orts.Viewer3D
             TechniqueCache.Apply(SceneryShader, _techSignalLight);
             SceneryShader.ImageTexture = Texture;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -737,7 +737,7 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
         }
 
         public override void Mark()
@@ -769,7 +769,7 @@ namespace Orts.Viewer3D
             TechniqueCache.Apply(SceneryShader, _techSignalLightGlow);
             SceneryShader.ImageTexture = Texture;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
 
             // The following constants define the beginning and the end conditions of
             // the day-night transition. Values refer to the Y postion of LightVector.
@@ -798,7 +798,7 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
         }
 
         public override void Mark()

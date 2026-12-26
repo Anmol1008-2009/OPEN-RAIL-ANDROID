@@ -536,8 +536,8 @@ namespace Orts.Viewer3D
                 shader.PrecipitationTex.SetValue(DynamicPrecipitationTexture[precipitation_TexIndex]);
             }
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.DepthRead);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -562,8 +562,8 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         public override bool GetBlending()

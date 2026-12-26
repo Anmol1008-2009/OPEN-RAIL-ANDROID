@@ -603,7 +603,7 @@ namespace Orts.Viewer3D
                 graphicsDevice.SamplerStates[i] = SamplerState.LinearWrap;
 
             // Sky dome
-            graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.DepthRead);
             Matrix viewXNASkyProj = XNAViewMatrix * Camera.XNASkyProjection;
 
             TechniqueCache.Apply(MSTSSkyShader, _techSky);
@@ -623,8 +623,8 @@ namespace Orts.Viewer3D
             TechniqueCache.Apply(MSTSSkyShader, _techMoon);
             Viewer.World.MSTSSky.MSTSSkyMesh.drawIndex = 2;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullClockwise);
 
             // Send the transform matrices to the shader
             int mstsskyRadius = Viewer.World.MSTSSky.MSTSSkyMesh.mstsskyRadius;
@@ -651,7 +651,7 @@ namespace Orts.Viewer3D
                     TechniqueCache.Apply(MSTSSkyShader, _techClouds);
                     Viewer.World.MSTSSky.MSTSSkyMesh.drawIndex = 3;
 
-                    graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+                    GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
 
                     ShaderPassesClouds[0].Reset();
                     while (ShaderPassesClouds[0].MoveNext())
@@ -669,8 +669,8 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         public override bool GetBlending()

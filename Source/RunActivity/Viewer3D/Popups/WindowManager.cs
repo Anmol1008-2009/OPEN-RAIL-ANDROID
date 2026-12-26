@@ -277,8 +277,8 @@ namespace Orts.Viewer3D.Popups
             }
             // For performance, we call SpriteBatch.Begin() with SaveStateMode.None above, but we now need to restore
             // the state ourselves.
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
 		internal void Add(Window window)

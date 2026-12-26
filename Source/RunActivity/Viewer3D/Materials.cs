@@ -889,8 +889,8 @@ namespace Orts.Viewer3D
         {
             SpriteBatch.End();
 
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
     }
 
@@ -940,6 +940,29 @@ namespace Orts.Viewer3D
         {
             if (technique != null && shader.CurrentTechnique != technique)
                 shader.CurrentTechnique = technique;
+        }
+    }
+
+    // opt/05: guarded GraphicsDevice state assignment — only reassign a state when it
+    // differs from the currently active one, eliminating redundant state churn in the
+    // per-material SetState/ResetState hot paths. Semantics are unchanged: the property
+    // getters reflect the last assigned state, so a skipped assignment means the wanted
+    // state is already active.
+    internal static class GraphicsStateCache
+    {
+        public static void Blend(GraphicsDevice gd, BlendState state)
+        {
+            if (gd.BlendState != state) gd.BlendState = state;
+        }
+
+        public static void DepthStencil(GraphicsDevice gd, DepthStencilState state)
+        {
+            if (gd.DepthStencilState != state) gd.DepthStencilState = state;
+        }
+
+        public static void Rasterizer(GraphicsDevice gd, RasterizerState state)
+        {
+            if (gd.RasterizerState != state) gd.RasterizerState = state;
         }
     }
 
@@ -1064,7 +1087,7 @@ namespace Orts.Viewer3D
 
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
 
             var shader = Viewer.MaterialManager.SceneryShader;
             var level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
@@ -1085,8 +1108,8 @@ namespace Orts.Viewer3D
                     && (Options & SceneryMaterialOptions.AlphaBlendingMask) != SceneryMaterialOptions.AlphaBlendingAdd)
                 {
                     // Enable alpha blending for everything: this allows distance scenery to appear smoothly.
-                    graphicsDevice.BlendState = BlendState.NonPremultiplied;
-                    graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+                    GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
                     shader.ReferenceAlpha = 250;
                 }
                 else // Alpha blended pixels only
@@ -1096,19 +1119,19 @@ namespace Orts.Viewer3D
                     // Set up for blending
                     if ((Options & SceneryMaterialOptions.AlphaBlendingMask) == SceneryMaterialOptions.AlphaBlendingBlend)
                     {
-                        graphicsDevice.BlendState = BlendState.NonPremultiplied;
-                        graphicsDevice.DepthStencilState = DepthReadCompareLess; // To avoid processing already drawn opaque pixels
+                        GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+                        GraphicsStateCache.DepthStencil(graphicsDevice, DepthReadCompareLess); // To avoid processing already drawn opaque pixels
                     }
                     else
                     {
-                        graphicsDevice.BlendState = BlendState.Additive;
-                        graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+                        GraphicsStateCache.Blend(graphicsDevice, BlendState.Additive);
+                        GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.DepthRead);
                     }
                 }
             }
             else
             {
-                graphicsDevice.BlendState = BlendState.Opaque;
+                GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
                 if ((Options & SceneryMaterialOptions.AlphaTest) != 0)
                 {
                     // Transparency testing is enabled
@@ -1222,8 +1245,8 @@ namespace Orts.Viewer3D
             shader.LightingSpecular = 0;
             shader.ReferenceAlpha = 0;
 
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         /// <summary>
@@ -1361,7 +1384,7 @@ namespace Orts.Viewer3D
             if (ShaderPassesShadowMapBlocker == null) ShaderPassesShadowMapBlocker = _techShadowMapBlocker.Passes.GetEnumerator();
             ShaderPasses = mode == Mode.Forest ? ShaderPassesShadowMapForest : mode == Mode.Blocker ? ShaderPassesShadowMapBlocker : ShaderPassesShadowMap;
 
-            graphicsDevice.RasterizerState = mode == Mode.Blocker ? RasterizerState.CullClockwise : RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, mode == Mode.Blocker ? RasterizerState.CullClockwise : RasterizerState.CullCounterClockwise);
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -1395,8 +1418,8 @@ namespace Orts.Viewer3D
             shader.SetBlurData(ref wvp);
             if (ShaderPassesBlur == null) ShaderPassesBlur = shader.CurrentTechnique.Passes.GetEnumerator();
 
-            graphicsDevice.RasterizerState = RasterizerState.CullNone;
-            graphicsDevice.DepthStencilState = DepthStencilState.None;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullNone);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.None);
             graphicsDevice.SetVertexBuffer(BlurVertexBuffer);
 
             ShaderPassesBlur.Reset();
@@ -1410,15 +1433,15 @@ namespace Orts.Viewer3D
                 graphicsDevice.SetRenderTarget(null);
             }
 
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
 
             return shadowMap;
         }
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
         }
     }
 
@@ -1449,9 +1472,9 @@ namespace Orts.Viewer3D
             shader.Screen = screen;
             shader.GlassColor = Color.Black;
 
-            graphicsDevice.BlendState = BlendState.NonPremultiplied;
-            graphicsDevice.RasterizerState = RasterizerState.CullNone;
-            graphicsDevice.DepthStencilState = DepthStencilState.None;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.NonPremultiplied);
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullNone);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.None);
         }
 
         public void Render(GraphicsDevice graphicsDevice, RenderPrimitive renderPrimitive, ref Matrix XNAWorldMatrix, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
@@ -1471,9 +1494,9 @@ namespace Orts.Viewer3D
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {
-            graphicsDevice.BlendState = BlendState.Opaque;
-            graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-            graphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsStateCache.Blend(graphicsDevice, BlendState.Opaque);
+            GraphicsStateCache.Rasterizer(graphicsDevice, RasterizerState.CullCounterClockwise);
+            GraphicsStateCache.DepthStencil(graphicsDevice, DepthStencilState.Default);
         }
 
         public override bool GetBlending()
