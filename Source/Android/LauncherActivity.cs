@@ -760,12 +760,71 @@ public class LauncherActivity : AndroidGameActivity
             Dp(56),
             GravityFlags.Bottom | GravityFlags.CenterHorizontal)
         {
-            BottomMargin = Dp(12)
+            BottomMargin = Dp(28)
         };
         _rootHost.AddView(_floatingNavBar, navLp);
 
+        // Apply system-bar & display-cutout insets so the gesture nav pill never overlaps the floating bar.
+        _rootHost.SetOnApplyWindowInsetsListener(new LauncherInsetsListener(this, stage, _floatingNavBar));
+
         SetContentView(_rootHost);
+        if (OperatingSystem.IsAndroidVersionAtLeast(20))
+            _rootHost.RequestApplyInsets();
         SelectTab(Math.Clamp(_selectedTab, 0, Math.Max(0, _tabPanels.Count - 1)));
+    }
+
+    private sealed class LauncherInsetsListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        private readonly Context _ctx;
+        private readonly View _stage;
+        private readonly View _navBar;
+
+        public LauncherInsetsListener(Context ctx, View stage, View navBar)
+        {
+            _ctx = ctx;
+            _stage = stage;
+            _navBar = navBar;
+        }
+
+        public WindowInsets OnApplyWindowInsets(View? v, WindowInsets? insets)
+        {
+            if (insets == null) return insets!;
+
+            int left = 0, top = 0, right = 0, bottom = 0;
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                var sys = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+                left = sys.Left;
+                top = sys.Top;
+                right = sys.Right;
+                bottom = sys.Bottom;
+            }
+            else
+            {
+#pragma warning disable CA1422
+                left = insets.SystemWindowInsetLeft;
+                top = insets.SystemWindowInsetTop;
+                right = insets.SystemWindowInsetRight;
+                bottom = insets.SystemWindowInsetBottom;
+#pragma warning restore CA1422
+            }
+
+            // Guarantee enough clearance above the Android gesture pill even when insets report 0 on some OEM ROMs.
+            int navBottom = Math.Max(bottom, MpvThemeEngine.Dp(_ctx, 18)) + MpvThemeEngine.Dp(_ctx, 12);
+            if (_navBar.LayoutParameters is FrameLayout.LayoutParams nlp && nlp.BottomMargin != navBottom)
+            {
+                nlp.BottomMargin = navBottom;
+                _navBar.LayoutParameters = nlp;
+            }
+
+            int padL = left + MpvThemeEngine.Dp(_ctx, 16);
+            int padT = top + MpvThemeEngine.Dp(_ctx, 10);
+            int padR = right + MpvThemeEngine.Dp(_ctx, 16);
+            int padB = bottom;
+            _stage.SetPadding(padL, padT, padR, padB);
+
+            return insets;
+        }
     }
 
     private void RebuildUiAfterThemeChange()

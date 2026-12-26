@@ -97,6 +97,9 @@ public static class MpvMotion
     {
         view.Touch += (s, e) =>
         {
+            // In .NET for Android, TouchEventArgs.Handled defaults to true — explicitly release it
+            // so Click, LongClick, RippleDrawable, and any additional Touch listeners continue to fire.
+            e.Handled = false;
             if (s is not View v || !v.Enabled) return;
             var action = e.Event?.ActionMasked;
             if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
@@ -134,7 +137,6 @@ public static class MpvMotion
                     v.ScaleY = 1f;
                 }
             }
-            // Do NOT set e.Handled = true so Click / LongClick / parent Touch still work.
         };
     }
 
