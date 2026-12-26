@@ -175,6 +175,7 @@ namespace Orts.Viewer3D
     {
         readonly Texture2D WaterTexture;
         IEnumerator<EffectPass> ShaderPasses;
+        EffectTechnique _techImageL9_1, _techImageL9_3; // opt/05: cached technique handles
 
         public WaterMaterial(Viewer viewer, string waterTexturePath)
             : base(viewer, waterTexturePath)
@@ -186,8 +187,14 @@ namespace Orts.Viewer3D
         {
             var shader = Viewer.MaterialManager.SceneryShader;
             var level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
-            shader.CurrentTechnique = shader.Techniques[level9_3 ? "ImageLevel9_3" : "ImageLevel9_1"];
-            if (ShaderPasses == null) ShaderPasses = shader.Techniques[level9_3 ? "ImageLevel9_3" : "ImageLevel9_1"].Passes.GetEnumerator();
+            if (_techImageL9_3 == null)
+            {
+                _techImageL9_1 = shader.Techniques["ImageLevel9_1"];
+                _techImageL9_3 = shader.Techniques["ImageLevel9_3"];
+            }
+            var tech = level9_3 ? _techImageL9_3 : _techImageL9_1;
+            TechniqueCache.Apply(shader, tech);
+            if (ShaderPasses == null && tech != null) ShaderPasses = tech.Passes.GetEnumerator();
             shader.ImageTexture = WaterTexture;
             shader.ReferenceAlpha = 10;
 

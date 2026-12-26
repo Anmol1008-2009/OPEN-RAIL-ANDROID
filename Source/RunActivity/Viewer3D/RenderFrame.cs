@@ -951,7 +951,7 @@ namespace Orts.Viewer3D
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
             bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
-            bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrEasuRcasCombined"] != null;
+            bool useCombinedFsr = useFsr && FsrShader.HasCombinedTechnique; // opt/05: cached technique handle (was a per-frame Techniques[] string lookup)
             if (RenderSurfaceMaterial != null)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);

@@ -931,6 +931,18 @@ namespace Orts.Viewer3D
         UndergroundTexture = 0x40000000,
     }
 
+    // opt/05: guarded Effect.CurrentTechnique assignment. Skips redundant setter calls
+    // (which can invalidate the effect's parameter cache in MonoGame) and pairs with
+    // cached technique handles so no Techniques["..."] string lookup happens per draw.
+    internal static class TechniqueCache
+    {
+        public static void Apply(Effect shader, EffectTechnique technique)
+        {
+            if (technique != null && shader.CurrentTechnique != technique)
+                shader.CurrentTechnique = technique;
+        }
+    }
+
     public class SceneryMaterial : Material
     {
         readonly SceneryMaterialOptions Options;
@@ -945,6 +957,12 @@ namespace Orts.Viewer3D
         IEnumerator<EffectPass> ShaderPassesImage;
         IEnumerator<EffectPass> ShaderPassesVegetation;
         IEnumerator<EffectPass> ShaderPasses;
+        // opt/05: technique handles cached once (were per-material-per-frame string lookups)
+        EffectTechnique _techImageL9_1, _techImageL9_3;
+        EffectTechnique _techDarkShadeL9_1, _techDarkShadeL9_3;
+        EffectTechnique _techHalfBrightL9_1, _techHalfBrightL9_3;
+        EffectTechnique _techFullBrightL9_1, _techFullBrightL9_3;
+        EffectTechnique _techVegetationL9_1, _techVegetationL9_3;
         public static readonly DepthStencilState DepthReadCompareLess = new DepthStencilState
         {
             DepthBufferWriteEnable = false,
@@ -1104,28 +1122,43 @@ namespace Orts.Viewer3D
             }
 
 
+            // opt/05: one-time technique handle caching (both variants; sentinel = ImageLevel9_3)
+            if (_techImageL9_3 == null)
+            {
+                _techImageL9_1 = shader.Techniques["ImageLevel9_1"];
+                _techImageL9_3 = shader.Techniques["ImageLevel9_3"];
+                _techDarkShadeL9_1 = shader.Techniques["DarkShadeLevel9_1"];
+                _techDarkShadeL9_3 = shader.Techniques["DarkShadeLevel9_3"];
+                _techHalfBrightL9_1 = shader.Techniques["HalfBrightLevel9_1"];
+                _techHalfBrightL9_3 = shader.Techniques["HalfBrightLevel9_3"];
+                _techFullBrightL9_1 = shader.Techniques["FullBrightLevel9_1"];
+                _techFullBrightL9_3 = shader.Techniques["FullBrightLevel9_3"];
+                _techVegetationL9_1 = shader.Techniques["VegetationLevel9_1"];
+                _techVegetationL9_3 = shader.Techniques["VegetationLevel9_3"];
+            }
+
             bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
+                    TechniqueCache.Apply(shader, simplifyVariants ? _techImageL9_1 : _techImageL9_3);
                     ShaderPasses = ShaderPassesImage;
                     break;
                 case SceneryMaterialOptions.ShaderDarkShade:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
+                    TechniqueCache.Apply(shader, simplifyVariants ? _techDarkShadeL9_1 : _techDarkShadeL9_3);
                     ShaderPasses = ShaderPassesDarkShade;
                     break;
                 case SceneryMaterialOptions.ShaderHalfBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
+                    TechniqueCache.Apply(shader, simplifyVariants ? _techHalfBrightL9_1 : _techHalfBrightL9_3);
                     ShaderPasses = ShaderPassesHalfBright;
                     break;
                 case SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
+                    TechniqueCache.Apply(shader, simplifyVariants ? _techFullBrightL9_1 : _techFullBrightL9_3);
                     ShaderPasses = ShaderPassesFullBright;
                     break;
                 case SceneryMaterialOptions.ShaderVegetation:
                 case SceneryMaterialOptions.ShaderVegetation | SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "VegetationLevel9_1" : "VegetationLevel9_3"];
+                    TechniqueCache.Apply(shader, simplifyVariants ? _techVegetationL9_1 : _techVegetationL9_3);
                     ShaderPasses = ShaderPassesVegetation;
                     break;
                 default:
@@ -1290,6 +1323,8 @@ namespace Orts.Viewer3D
         IEnumerator<EffectPass> ShaderPasses;
         IEnumerator<EffectPass> ShaderPassesBlur;
         VertexBuffer BlurVertexBuffer;
+        // opt/05: cached technique handles (were per-cascade Techniques[] string lookups)
+        EffectTechnique _techShadowMap, _techShadowMapForest, _techShadowMapBlocker, _techShadowMapBlur;
 
         public enum Mode
         {
@@ -1314,10 +1349,16 @@ namespace Orts.Viewer3D
         public void SetState(GraphicsDevice graphicsDevice, Mode mode)
         {
             var shader = Viewer.MaterialManager.ShadowMapShader;
-            shader.CurrentTechnique = shader.Techniques[mode == Mode.Forest ? "ShadowMapForest" : mode == Mode.Blocker ? "ShadowMapBlocker" : "ShadowMap"];
-            if (ShaderPassesShadowMap == null) ShaderPassesShadowMap = shader.Techniques["ShadowMap"].Passes.GetEnumerator();
-            if (ShaderPassesShadowMapForest == null) ShaderPassesShadowMapForest = shader.Techniques["ShadowMapForest"].Passes.GetEnumerator();
-            if (ShaderPassesShadowMapBlocker == null) ShaderPassesShadowMapBlocker = shader.Techniques["ShadowMapBlocker"].Passes.GetEnumerator();
+            if (_techShadowMap == null)
+            {
+                _techShadowMap = shader.Techniques["ShadowMap"];
+                _techShadowMapForest = shader.Techniques["ShadowMapForest"];
+                _techShadowMapBlocker = shader.Techniques["ShadowMapBlocker"];
+            }
+            TechniqueCache.Apply(shader, mode == Mode.Forest ? _techShadowMapForest : mode == Mode.Blocker ? _techShadowMapBlocker : _techShadowMap);
+            if (ShaderPassesShadowMap == null) ShaderPassesShadowMap = _techShadowMap.Passes.GetEnumerator();
+            if (ShaderPassesShadowMapForest == null) ShaderPassesShadowMapForest = _techShadowMapForest.Passes.GetEnumerator();
+            if (ShaderPassesShadowMapBlocker == null) ShaderPassesShadowMapBlocker = _techShadowMapBlocker.Passes.GetEnumerator();
             ShaderPasses = mode == Mode.Forest ? ShaderPassesShadowMapForest : mode == Mode.Blocker ? ShaderPassesShadowMapBlocker : ShaderPassesShadowMap;
 
             graphicsDevice.RasterizerState = mode == Mode.Blocker ? RasterizerState.CullClockwise : RasterizerState.CullCounterClockwise;
@@ -1349,7 +1390,8 @@ namespace Orts.Viewer3D
             var wvp = Matrix.Identity;
 
             var shader = Viewer.MaterialManager.ShadowMapShader;
-            shader.CurrentTechnique = shader.Techniques["ShadowMapBlur"];
+            if (_techShadowMapBlur == null) _techShadowMapBlur = shader.Techniques["ShadowMapBlur"];
+            TechniqueCache.Apply(shader, _techShadowMapBlur);
             shader.SetBlurData(ref wvp);
             if (ShaderPassesBlur == null) ShaderPassesBlur = shader.CurrentTechnique.Passes.GetEnumerator();
 
@@ -1385,6 +1427,7 @@ namespace Orts.Viewer3D
         IEnumerator<EffectPass> ShaderPassesPopupWindow;
         IEnumerator<EffectPass> ShaderPassesPopupWindowGlass;
         IEnumerator<EffectPass> ShaderPasses;
+        EffectTechnique _techPopupWindow, _techPopupWindowGlass; // opt/05: cached technique handles
 
         public PopupWindowMaterial(Viewer viewer)
             : base(viewer, null)
@@ -1394,9 +1437,14 @@ namespace Orts.Viewer3D
         public void SetState(GraphicsDevice graphicsDevice, Texture2D screen)
         {
             var shader = Viewer.MaterialManager.PopupWindowShader;
-            shader.CurrentTechnique = screen == null ? shader.Techniques["PopupWindow"] : shader.Techniques["PopupWindowGlass"];
-            if (ShaderPassesPopupWindow == null) ShaderPassesPopupWindow = shader.Techniques["PopupWindow"].Passes.GetEnumerator();
-            if (ShaderPassesPopupWindowGlass == null) ShaderPassesPopupWindowGlass = shader.Techniques["PopupWindowGlass"].Passes.GetEnumerator();
+            if (_techPopupWindow == null)
+            {
+                _techPopupWindow = shader.Techniques["PopupWindow"];
+                _techPopupWindowGlass = shader.Techniques["PopupWindowGlass"];
+            }
+            TechniqueCache.Apply(shader, screen == null ? _techPopupWindow : _techPopupWindowGlass);
+            if (ShaderPassesPopupWindow == null) ShaderPassesPopupWindow = _techPopupWindow.Passes.GetEnumerator();
+            if (ShaderPassesPopupWindowGlass == null) ShaderPassesPopupWindowGlass = _techPopupWindowGlass.Passes.GetEnumerator();
             ShaderPasses = screen == null ? ShaderPassesPopupWindow : ShaderPassesPopupWindowGlass;
             shader.Screen = screen;
             shader.GlassColor = Color.Black;
@@ -1655,6 +1703,7 @@ namespace Orts.Viewer3D
     public class DebugNormalMaterial : Material
     {
         IEnumerator<EffectPass> ShaderPassesGraph;
+        EffectTechnique _techNormal; // opt/05: cached technique handle
 
         public DebugNormalMaterial(Viewer viewer)
             : base(viewer, null)
@@ -1664,7 +1713,8 @@ namespace Orts.Viewer3D
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.DebugShader;
-            shader.CurrentTechnique = shader.Techniques["Normal"];
+            if (_techNormal == null) _techNormal = shader.Techniques["Normal"];
+            TechniqueCache.Apply(shader, _techNormal);
             if (ShaderPassesGraph == null) ShaderPassesGraph = shader.Techniques["Normal"].Passes.GetEnumerator();
         }
 

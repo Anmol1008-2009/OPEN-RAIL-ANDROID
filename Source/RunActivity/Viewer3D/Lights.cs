@@ -1005,6 +1005,8 @@ namespace Orts.Viewer3D
     {
         readonly Texture2D LightGlowTexture;
 
+        EffectTechnique _techLightGlow; // opt/05: cached technique handle
+
         public LightGlowMaterial(Viewer viewer, string textureName)
             : base(viewer, textureName)
         {
@@ -1015,7 +1017,8 @@ namespace Orts.Viewer3D
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.LightGlowShader;
-            shader.CurrentTechnique = shader.Techniques["LightGlow"];
+            if (_techLightGlow == null) _techLightGlow = shader.Techniques["LightGlow"];
+            TechniqueCache.Apply(shader, _techLightGlow);
             shader.LightGlowTexture = LightGlowTexture;
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;
@@ -1061,6 +1064,8 @@ namespace Orts.Viewer3D
 
     public class LightConeMaterial : Material
     {
+        EffectTechnique _techLightCone; // opt/05: cached technique handle
+
         public LightConeMaterial(Viewer viewer)
             : base(viewer, null)
         {
@@ -1069,7 +1074,8 @@ namespace Orts.Viewer3D
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.LightConeShader;
-            shader.CurrentTechnique = shader.Techniques["LightCone"];
+            if (_techLightCone == null) _techLightCone = shader.Techniques["LightCone"];
+            TechniqueCache.Apply(shader, _techLightCone);
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;
             graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;

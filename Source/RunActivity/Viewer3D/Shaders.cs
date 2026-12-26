@@ -91,6 +91,19 @@ namespace Orts.Viewer3D
     }
 #endif
 
+    // opt/05: exact element-wise matrix comparison for uniform dirty-checks
+    // (avoids reflection-based struct Equals and any operator== ambiguity).
+    internal static class MatrixUniformCache
+    {
+        public static bool Same(Matrix a, Matrix b)
+        {
+            return a.M11 == b.M11 && a.M12 == b.M12 && a.M13 == b.M13 && a.M14 == b.M14
+                && a.M21 == b.M21 && a.M22 == b.M22 && a.M23 == b.M23 && a.M24 == b.M24
+                && a.M31 == b.M31 && a.M32 == b.M32 && a.M33 == b.M33 && a.M34 == b.M34
+                && a.M41 == b.M41 && a.M42 == b.M42 && a.M43 == b.M43 && a.M44 == b.M44;
+        }
+    }
+
     [CallOnThread("Render")]
     public class SceneryShader : Shader
     {
@@ -125,6 +138,34 @@ namespace Orts.Viewer3D
         Vector4 _zBias_Lighting;
         Vector3 _sunDirection;
         bool _imageTextureIsNight;
+
+        // opt/05: last-submitted uniform values — redundant SetValue uploads are skipped
+        // when values have not changed since the previous draw/frame (zero visual change:
+        // the shader keeps whatever value it already has).
+        Matrix _lastViewMatrix, _lastProjectionMatrix;
+        bool _hasLastView, _hasLastProjection;
+        Vector4 _lastFogUniform;
+        bool _hasLastFog;
+        Vector4 _lastLightVectorZFar;
+        bool _hasLastLightVectorZFar;
+        Vector4 _lastHeadlightPosition, _lastHeadlightDirection, _lastHeadlightColor;
+        float _lastHeadlightRcpDistance = float.NaN;
+        bool _hasLastHeadlight;
+        bool _headlightOffSent;
+        float _lastNightColorModifier = float.NaN;
+        float _lastHalfNightColorModifier = float.NaN;
+        float _lastVegetationAmbientModifier = float.NaN;
+        float _lastOvercast = float.NaN;
+        Vector3 _lastViewerPos;
+        bool _hasLastViewerPos;
+        Texture2D _lastImageTexture, _lastOverlayTexture;
+        float _lastReferenceAlpha = float.NaN;
+        float _lastOverlayScale = float.NaN;
+        Vector4 _lastShadowMapLimit;
+        bool _hasLastShadowMapLimit;
+        readonly Matrix[] _lastShadowProjections = new Matrix[RenderProcess.ShadowMapCountMaximum];
+        readonly bool[] _hasLastShadowProjection = new bool[RenderProcess.ShadowMapCountMaximum];
+        readonly Texture2D[] _lastShadowTextures = new Texture2D[RenderProcess.ShadowMapCountMaximum];
 
         public void SetViewMatrix(ref Matrix v)
         {
@@ -752,6 +793,14 @@ namespace Orts.Viewer3D
         readonly EffectParameter outputInvSize;
         readonly EffectParameter sharpness;
 
+        // opt/05: technique handles cached once — these were Techniques["..."] string
+        // lookups on every resolve call (2-4x per frame) plus redundant CurrentTechnique writes.
+        readonly EffectTechnique easuTechnique;
+        readonly EffectTechnique rcasTechnique;
+        readonly EffectTechnique combinedTechnique;
+
+        public bool HasCombinedTechnique { get { return combinedTechnique != null; } }
+
         public FsrShader(GraphicsDevice graphicsDevice)
             : base(graphicsDevice, "FsrShader")
         {
@@ -760,11 +809,14 @@ namespace Orts.Viewer3D
             inputInvSize = Parameters["InputInvSize"];
             outputInvSize = Parameters["OutputInvSize"];
             sharpness = Parameters["Sharpness"];
+            easuTechnique = Techniques["FsrEasu"];
+            rcasTechnique = Techniques["FsrRcas"];
+            combinedTechnique = Techniques["FsrEasuRcasCombined"];
         }
 
         public void SetEasu(Texture2D source)
         {
-            CurrentTechnique = Techniques["FsrEasu"];
+            if (CurrentTechnique != easuTechnique) CurrentTechnique = easuTechnique; // opt/05: guarded, cached handle
             inputTexture.SetValue(source);
             inputSize.SetValue(new Vector2(source.Width, source.Height));
             inputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));
@@ -772,7 +824,7 @@ namespace Orts.Viewer3D
 
         public void SetRcas(Texture2D source, float stepWidth, float stepHeight, float sharpnessFactor)
         {
-            CurrentTechnique = Techniques["FsrRcas"];
+            if (CurrentTechnique != rcasTechnique) CurrentTechnique = rcasTechnique; // opt/05: guarded, cached handle
             inputTexture.SetValue(source);
             outputInvSize.SetValue(new Vector2(1.0f / stepWidth, 1.0f / stepHeight));
             sharpness.SetValue(MathHelper.Clamp(sharpnessFactor, 0.0f, 1.0f));
@@ -780,7 +832,7 @@ namespace Orts.Viewer3D
 
         public void SetEasuRcas(Texture2D source, float sharpnessFactor)
         {
-            CurrentTechnique = Techniques["FsrEasuRcasCombined"];
+            if (CurrentTechnique != combinedTechnique) CurrentTechnique = combinedTechnique; // opt/05: guarded, cached handle
             inputTexture.SetValue(source);
             inputSize.SetValue(new Vector2(source.Width, source.Height));
             inputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));

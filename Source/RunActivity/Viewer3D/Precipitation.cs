@@ -495,6 +495,7 @@ namespace Orts.Viewer3D
         Texture2D SnowTexture;
         Texture2D[] DynamicPrecipitationTexture = new Texture2D[12];
         IEnumerator<EffectPass> ShaderPasses;
+        EffectTechnique _techPrecipitation; // opt/05: cached technique handle
 
         public PrecipitationMaterial(Viewer viewer)
             : base(viewer, null)
@@ -514,10 +515,11 @@ namespace Orts.Viewer3D
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.PrecipitationShader;
-            shader.CurrentTechnique = shader.Techniques["Precipitation"];
+            if (_techPrecipitation == null) _techPrecipitation = shader.Techniques["Precipitation"];
+            TechniqueCache.Apply(shader, _techPrecipitation);
             if (ShaderPasses == null)
             {
-                ShaderPasses = shader.Techniques["Precipitation"].Passes.GetEnumerator();
+                ShaderPasses = (_techPrecipitation ?? shader.Techniques["Precipitation"]).Passes.GetEnumerator();
             }
 
             shader.LightVector.SetValue(Viewer.Settings.UseMSTSEnv ? Viewer.World.MSTSSky.mstsskysolarDirection : Viewer.World.Sky.SolarDirection);

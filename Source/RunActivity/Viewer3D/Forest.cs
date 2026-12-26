@@ -444,6 +444,7 @@ namespace Orts.Viewer3D
     {
         readonly Texture2D TreeTexture;
         IEnumerator<EffectPass> ShaderPasses;
+        EffectTechnique _techForest; // opt/05: cached technique handle
 
         [CallOnThread("Loader")]
         public ForestMaterial(Viewer viewer, string treeTexture)
@@ -455,8 +456,9 @@ namespace Orts.Viewer3D
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.SceneryShader;
-            shader.CurrentTechnique = shader.Techniques["Forest"];
-            if (ShaderPasses == null) ShaderPasses = shader.Techniques["Forest"].Passes.GetEnumerator();
+            if (_techForest == null) _techForest = shader.Techniques["Forest"];
+            TechniqueCache.Apply(shader, _techForest);
+            if (ShaderPasses == null) ShaderPasses = _techForest != null ? _techForest.Passes.GetEnumerator() : shader.Techniques["Forest"].Passes.GetEnumerator();
             shader.ImageTexture = TreeTexture;
             shader.ReferenceAlpha = 200;
 

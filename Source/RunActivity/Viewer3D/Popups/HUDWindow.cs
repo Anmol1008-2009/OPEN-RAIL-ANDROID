@@ -1729,6 +1729,7 @@ namespace Orts.Viewer3D.Popups
     public class HUDGraphMaterial : Material
     {
         IEnumerator<EffectPass> ShaderPassesGraph;
+        EffectTechnique _techGraph; // opt/05: cached technique handle
 
         public HUDGraphMaterial(Viewer viewer)
             : base(viewer, null)
@@ -1738,8 +1739,9 @@ namespace Orts.Viewer3D.Popups
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
             var shader = Viewer.MaterialManager.DebugShader;
-            shader.CurrentTechnique = shader.Techniques["Graph"];
-            if (ShaderPassesGraph == null) ShaderPassesGraph = shader.Techniques["Graph"].Passes.GetEnumerator();
+            if (_techGraph == null) _techGraph = shader.Techniques["Graph"];
+            TechniqueCache.Apply(shader, _techGraph);
+            if (ShaderPassesGraph == null) ShaderPassesGraph = _techGraph != null ? _techGraph.Passes.GetEnumerator() : shader.Techniques["Graph"].Passes.GetEnumerator();
             shader.ScreenSize = new Vector2(Viewer.DisplaySize.X, Viewer.DisplaySize.Y);
 
             graphicsDevice.RasterizerState = RasterizerState.CullNone;

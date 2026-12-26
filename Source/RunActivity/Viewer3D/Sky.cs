@@ -346,6 +346,7 @@ namespace Orts.Viewer3D
         readonly IEnumerator<EffectPass> ShaderPassesSky;
         readonly IEnumerator<EffectPass> ShaderPassesMoon;
         readonly IEnumerator<EffectPass> ShaderPassesClouds;
+        readonly EffectTechnique _techSky, _techMoon, _techClouds; // opt/05: cached technique handles
 
         public SkyMaterial(Viewer viewer)
            : base(viewer, null)
@@ -363,6 +364,11 @@ namespace Orts.Viewer3D
             ShaderPassesSky = SkyShader.Techniques["Sky"].Passes.GetEnumerator();
             ShaderPassesMoon = SkyShader.Techniques["Moon"].Passes.GetEnumerator();
             ShaderPassesClouds = SkyShader.Techniques["Clouds"].Passes.GetEnumerator();
+
+            // opt/05: cache technique handles once (were per-frame string lookups in Render)
+            _techSky = SkyShader.Techniques["Sky"];
+            _techMoon = SkyShader.Techniques["Moon"];
+            _techClouds = SkyShader.Techniques["Clouds"];
 
             SkyShader.SkyMapTexture = SkyTexture;
             SkyShader.StarMapTexture = StarTextureN;
@@ -398,7 +404,7 @@ namespace Orts.Viewer3D
             SkyShader.SetViewMatrix(ref XNAViewMatrix);
 
             // Sky dome
-            SkyShader.CurrentTechnique = SkyShader.Techniques["Sky"];
+            TechniqueCache.Apply(SkyShader, _techSky);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Sky;
             graphicsDevice.BlendState = BlendState.Opaque;
             graphicsDevice.DepthStencilState = DepthStencilState.None;
@@ -416,7 +422,7 @@ namespace Orts.Viewer3D
             }
 
             // Moon
-            SkyShader.CurrentTechnique = SkyShader.Techniques["Moon"];
+            TechniqueCache.Apply(SkyShader, _techMoon);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Moon;
             graphicsDevice.BlendState = BlendState.NonPremultiplied;
             graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
@@ -434,7 +440,7 @@ namespace Orts.Viewer3D
             }
 
             // Clouds
-            SkyShader.CurrentTechnique = SkyShader.Techniques["Clouds"];
+            TechniqueCache.Apply(SkyShader, _techClouds);
             Viewer.World.Sky.Primitive.Element = SkyPrimitive.SkyElement.Clouds;
             graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
 

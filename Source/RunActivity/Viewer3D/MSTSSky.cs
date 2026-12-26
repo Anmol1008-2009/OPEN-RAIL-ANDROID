@@ -485,6 +485,7 @@ namespace Orts.Viewer3D
         IEnumerator<EffectPass> ShaderPassesSky;
         IEnumerator<EffectPass> ShaderPassesMoon;
         List<IEnumerator<EffectPass>>ShaderPassesClouds = new List<IEnumerator<EffectPass>>();
+        EffectTechnique _techSky, _techMoon, _techClouds; // opt/05: cached technique handles
         private float mstsskytexturex;
         private float mstsskytexturey;
         private float mstscloudtexturex;
@@ -572,6 +573,14 @@ namespace Orts.Viewer3D
         }
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
         {
+            // opt/05: one-time technique handle caching (were per-frame string lookups below)
+            if (_techSky == null)
+            {
+                _techSky = MSTSSkyShader.Techniques["Sky"];
+                _techMoon = MSTSSkyShader.Techniques["Moon"];
+                _techClouds = MSTSSkyShader.Techniques["Clouds"];
+            }
+
             // Adjust Fog color for day-night conditions and overcast
             FogDay2Night(
                 Viewer.World.MSTSSky.mstsskysolarDirection.Y,
@@ -597,7 +606,7 @@ namespace Orts.Viewer3D
             graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
             Matrix viewXNASkyProj = XNAViewMatrix * Camera.XNASkyProjection;
 
-            MSTSSkyShader.CurrentTechnique = MSTSSkyShader.Techniques["Sky"];
+            TechniqueCache.Apply(MSTSSkyShader, _techSky);
             Viewer.World.MSTSSky.MSTSSkyMesh.drawIndex = 1;
             MSTSSkyShader.SetViewMatrix(ref XNAViewMatrix);
             ShaderPassesSky.Reset();
@@ -611,7 +620,7 @@ namespace Orts.Viewer3D
                     item.RenderPrimitive.Draw(graphicsDevice);
                 }
             }
-            MSTSSkyShader.CurrentTechnique = MSTSSkyShader.Techniques["Moon"];
+            TechniqueCache.Apply(MSTSSkyShader, _techMoon);
             Viewer.World.MSTSSky.MSTSSkyMesh.drawIndex = 2;
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;
@@ -639,7 +648,7 @@ namespace Orts.Viewer3D
                 if (i == 0)
                 {
 
-                    MSTSSkyShader.CurrentTechnique = MSTSSkyShader.Techniques["Clouds"];
+                    TechniqueCache.Apply(MSTSSkyShader, _techClouds);
                     Viewer.World.MSTSSky.MSTSSkyMesh.drawIndex = 3;
 
                     graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;

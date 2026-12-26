@@ -703,16 +703,19 @@ namespace Orts.Viewer3D
         readonly SceneryShader SceneryShader;
         readonly Texture2D Texture;
 
+        EffectTechnique _techSignalLight; // opt/05: cached technique handle
+
         public SignalLightMaterial(Viewer viewer, string textureName)
             : base(viewer, textureName)
         {
             SceneryShader = Viewer.MaterialManager.SceneryShader;
             Texture = Viewer.TextureManager.Get(textureName, true);
+            _techSignalLight = SceneryShader.Techniques["SignalLight"];
         }
 
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
-            SceneryShader.CurrentTechnique = Viewer.MaterialManager.SceneryShader.Techniques["SignalLight"];
+            TechniqueCache.Apply(SceneryShader, _techSignalLight);
             SceneryShader.ImageTexture = Texture;
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;
@@ -751,16 +754,19 @@ namespace Orts.Viewer3D
 
         float NightEffect;
 
+        EffectTechnique _techSignalLightGlow; // opt/05: cached technique handle
+
         public SignalLightGlowMaterial(Viewer viewer)
             : base(viewer, null)
         {
             SceneryShader = Viewer.MaterialManager.SceneryShader;
             Texture = SharedTextureManager.LoadInternal(Viewer.GraphicsDevice, Path.Combine(Viewer.ContentPath, "SignalLightGlow.png"));
+            _techSignalLightGlow = SceneryShader.Techniques["SignalLightGlow"];
         }
 
         public override void SetState(GraphicsDevice graphicsDevice, Material previousMaterial)
         {
-            SceneryShader.CurrentTechnique = Viewer.MaterialManager.SceneryShader.Techniques["SignalLightGlow"];
+            TechniqueCache.Apply(SceneryShader, _techSignalLightGlow);
             SceneryShader.ImageTexture = Texture;
 
             graphicsDevice.BlendState = BlendState.NonPremultiplied;

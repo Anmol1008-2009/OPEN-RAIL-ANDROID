@@ -152,6 +152,7 @@ namespace Orts.Viewer3D
     {
         readonly Texture2D Texture;
         IEnumerator<EffectPass> ShaderPasses;
+        EffectTechnique _techTransferL9_1, _techTransferL9_3; // opt/05: cached technique handles
         readonly SamplerState TransferSamplerState;
 
         public TransferMaterial(Viewer viewer, string textureName)
@@ -170,7 +171,12 @@ namespace Orts.Viewer3D
         {
             var shader = Viewer.MaterialManager.SceneryShader;
             var level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
-            shader.CurrentTechnique = shader.Techniques[level9_3 ? "TransferLevel9_3" : "TransferLevel9_1"];
+            if (_techTransferL9_3 == null)
+            {
+                _techTransferL9_1 = shader.Techniques["TransferLevel9_1"];
+                _techTransferL9_3 = shader.Techniques["TransferLevel9_3"];
+            }
+            TechniqueCache.Apply(shader, level9_3 ? _techTransferL9_3 : _techTransferL9_1);
             if (ShaderPasses == null) ShaderPasses = shader.CurrentTechnique.Passes.GetEnumerator();
             shader.ImageTexture = Texture;
             shader.ReferenceAlpha = 10;
