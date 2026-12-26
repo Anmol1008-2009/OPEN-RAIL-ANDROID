@@ -1604,14 +1604,14 @@ namespace Orts.Viewer3D.Processes
                     loadingScreen = loadingScreenWide == null ? loadingScreen : loadingScreenWide;
                 }
                 loadingScreen = loadingScreen == null ? defaultScreen : loadingScreen;
-                var path = Path.Combine(Simulator.RoutePath, loadingScreen);
+                var path = FileSystemCompat.ResolvePath(Path.Combine(Simulator.RoutePath, loadingScreen)); // opt/fix: mixed-case loading-screen names on case-sensitive storage
                 if (Path.GetExtension(path) == ".dds" && File.Exists(path))
                 {
                     DDSLib.DDSFromFile(path, gd, true, out texture);
                 }
                 else if (Path.GetExtension(path) == ".ace")
                 {
-                    var alternativeTexture = Path.ChangeExtension(path, ".dds");
+                    var alternativeTexture = FileSystemCompat.ResolvePath(Path.ChangeExtension(path, ".dds")); // opt/fix
 
                     if (File.Exists(alternativeTexture))
                     {
@@ -1623,7 +1623,7 @@ namespace Orts.Viewer3D.Processes
                     }
                     else
                     {
-                        path = Path.Combine(Simulator.RoutePath, defaultScreen);
+                        path = FileSystemCompat.ResolvePath(Path.Combine(Simulator.RoutePath, defaultScreen)); // opt/fix
                         if (File.Exists(path))
                         {
                             texture = Orts.Formats.Msts.AceFile.Texture2DFromFile(gd, path);

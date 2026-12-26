@@ -30,13 +30,14 @@ namespace Orts.Common
         //<CJComment> Cleaner to use GetFileFromFolders() instead, but not sure how to test this. </CJComment>
         public static string FindTrainCarPlugin( string initialFolder, string filename )
         {
-            string dllPath = initialFolder + "/" + filename;  // search in trainset folder
+            // opt/fix: case-insensitive resolution for mixed-case MSTS installs on case-sensitive storage
+            string dllPath = FileSystemCompat.ResolvePath(initialFolder + "/" + filename);  // search in trainset folder
             if (File.Exists(dllPath))
                 return dllPath;
-            string rootFolder = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(initialFolder)))+ "/OpenRails";
+            string rootFolder = FileSystemCompat.ResolvePath(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(initialFolder))) + "/OpenRails");
             if( Directory.Exists( rootFolder ) )
             {
-                dllPath = rootFolder + "/" + filename;
+                dllPath = FileSystemCompat.ResolvePath(rootFolder + "/" + filename);
                 if (File.Exists(dllPath))
                     return dllPath;
             }

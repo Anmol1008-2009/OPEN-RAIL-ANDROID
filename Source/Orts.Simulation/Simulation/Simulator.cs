@@ -345,11 +345,13 @@ namespace Orts.Simulation
                 RDB = new RoadDatabaseFile(rdbFile);
             }
 
-            string carSpawnFile = RoutePath + @"/carspawn.dat";
+            // opt/fix: resolve through FileSystemCompat so mixed-case MSTS routes
+            // (CARSPAWN.DAT / SHAPES) load on case-sensitive Android storage.
+            string carSpawnFile = FileSystemCompat.ResolvePath(RoutePath + @"/carspawn.dat");
             if (File.Exists(carSpawnFile))
             {
                 CarSpawnerLists = new List<CarSpawnerList>();
-                CarSpawnerFile = new CarSpawnerFile(carSpawnFile, RoutePath + @"/shapes/", CarSpawnerLists);
+                CarSpawnerFile = new CarSpawnerFile(carSpawnFile, FileSystemCompat.ResolvePath(RoutePath + @"/shapes/"), CarSpawnerLists);
             }
 
             // Extended car spawner file
