@@ -1,422 +1,84 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using Android.Content;
-using ColorStateList = Android.Content.Res.ColorStateList;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
+using Android.Text;
 using Android.Views;
 using Android.Widget;
 using Microsoft.Xna.Framework.Input;
+using Orts.Android.Ui;
 using Orts.Simulation.RollingStocks;
 using Orts.Viewer3D;
 using ORTS.Common.Input;
 using ORTS.Scripting.Api;
+using Color = Android.Graphics.Color;
+using Orientation = Android.Widget.Orientation;
 
 namespace Orts.Android;
 
 /// <summary>
-/// Authentic Open Rails mobile cab console overlay (glassmorphic dark HUD) + translucent full PC keyboard:
-/// - Top-left: Open Rails Simulator HUDs (F1 Help, F4 Track Monitor, F5 Driving, F8 Switch, F9 Ops, F10 Station)
-/// - Top-center: Pause / Esc / Enter controls (exit pause, toggle pause menu, confirm dialogs)
-/// - Top-right: Cameras (CAB, EXT, REAR, TRK, PASS), Cab Systems drawer (SYS), Keyboard toggle (KB), HUD toggle
-/// - Bottom-left: Throttle (+ / IDLE / -) & Reverser (REV F / REV B)
-/// - Bottom-right: Horn, Emergency Brake, Train Brake (+ / REL / -)
-/// - Translucent Keyboard Overlay: Full PC QWERTY + F1-F12 + sticky Shift/Ctrl/Alt + Numpad + Arrows
+/// Complete from-scratch mpvRx-styled in-game touch HUD with mobile train simulator ergonomics:
+/// - Top-left: Circular back/pause menu, optional Pause morph button, live tabular PlayerTitlePill telemetry, FPS sub-pill
+/// - Top-center: Clean unobstructed windshield (transient spring-animated alert pill only)
+/// - Top-right: Circular 42dp glass icon cluster (Camera, HUD, Systems, Keyboard, always-visible Eye toggle)
+/// - Bottom-left (or swapped): Reverser F/N/R pill, read-only Power readout bar, BUTTON-based THR+/IDLE/THR- (no slider!), optional DYN±
+/// - Bottom-right (or swapped): Symmetric BRK+/REL/BRK-, large circular HORN, EMER (optional hold guard), optional ENG±/BAIL, 4 morphing aux icons (LGT/SND/BEL/WPR)
+/// - Floating glass sheets for Camera, HUD Windows, and Cab Systems Control Center + translucent capsule PC Keyboard
 /// </summary>
 public sealed class TouchControlsOverlay : FrameLayout
 {
     private readonly FrameLayout _hudLayer;
-    private readonly LinearLayout _systemsDrawer;
+    private readonly LinearLayout _cameraSheet;
+    private readonly LinearLayout _hudSheet;
+    private readonly LinearLayout _systemsSheet;
     private readonly LinearLayout _keyboardOverlay;
-    private readonly Button _kbToggleBtn;
-    private bool _hudVisible = true;
-    private bool _systemsOpen = false;
-    private bool _keyboardVisible = false;
+    private readonly FrameLayout _eyeToggleBtn;
+    private readonly FrameLayout _camToggleBtn;
+    private readonly FrameLayout _hudToggleBtn;
+    private readonly FrameLayout _sysToggleBtn;
+    private readonly FrameLayout _kbToggleBtn;
+    private readonly FrameLayout? _pauseToggleBtn;
+    private readonly TextView? _alertPill;
 
-    private bool _shiftLatched = false;
-    private bool _ctrlLatched = false;
-    private bool _altLatched = false;
+    private bool _hudVisible = true;
+    private bool _camOpen;
+    private bool _hudSheetOpen;
+    private bool _systemsOpen;
+    private bool _keyboardVisible;
+
+    private bool _shiftLatched;
+    private bool _ctrlLatched;
+    private bool _altLatched;
     private readonly List<Button> _shiftButtons = new();
     private readonly List<Button> _ctrlButtons = new();
     private readonly List<Button> _altButtons = new();
+
     private readonly float _uiScale;
-    private readonly int _btnAlpha;
-    private readonly int _panelAlpha;
+    private readonly float _opacityLevel;
     private readonly AndroidPerformanceManager? _perfManager;
     private readonly Orts.Viewer3D.Processes.Game? _orGame;
+    private readonly MpvThemeEngine.Palette _pal;
+
     private readonly TextView? _telemetryPill;
     private readonly TextView? _driverPill;
     private readonly TextView? _sysHeaderMeta;
-    private readonly TextView? _thrBarLabel;
-    private readonly TextView? _revStateBadge;
-    private readonly Button? _revFwdBtn;
-    private readonly Button? _revRevBtn;
-    private readonly Button? _pauseBtn;
-    private readonly Button? _lightBtn;
-    private readonly Button? _sandBtn;
-    private readonly Button? _bellBtn;
-    private readonly Button? _wiperBtn;
-    private readonly Button? _pantoHeroBtn;
-    private readonly Button? _battHeroBtn;
+    private readonly TextView _powerReadoutText;
+    private readonly View _powerFillBar;
+    private readonly Button _revFwdBtn;
+    private readonly Button _revNeutBtn;
+    private readonly Button _revRevBtn;
+    private readonly FrameLayout? _lightBtn;
+    private readonly FrameLayout? _sandBtn;
+    private readonly FrameLayout? _bellBtn;
+    private readonly FrameLayout? _wiperBtn;
+    private readonly Button _pantoHeroBtn;
+    private readonly Button _battHeroBtn;
     private readonly Handler? _uiTickHandler;
-
-    public TouchControlsOverlay(Context context, float uiScale = 1.0f, int opacityPercent = 80, AndroidPerformanceManager? perfManager = null, Orts.Viewer3D.Processes.Game? orGame = null) : base(context)
-    {
-        _uiScale = Math.Clamp(uiScale, 0.7f, 1.45f);
-        int op = Math.Clamp(opacityPercent, 35, 100);
-        _btnAlpha = (int)Math.Round(op * 2.25);
-        _panelAlpha = (int)Math.Round(op * 2.05);
-        _perfManager = perfManager;
-        _orGame = orGame;
-        _hudLayer = new FrameLayout(context)
-        {
-            LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        AddView(_hudLayer);
-
-        int m = Dp(8);
-
-        // 1. Top-left: Compact Frosted HUD Pill
-        var hudBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        AddHoldButton(context, hudBar, "F1", UserCommand.DisplayHelpWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F4", UserCommand.DisplayTrackMonitorWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F5", UserCommand.DisplayTrainDrivingWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F8", UserCommand.DisplaySwitchWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F9", UserCommand.DisplayTrainOperationsWindow, "#1E2433", 32, 27);
-        AddHoldButton(context, hudBar, "F10", UserCommand.DisplayNextStationWindow, "#1E2433", 36, 27);
-        var tlLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
-        tlLp.SetMargins(m, m, m, m);
-        _hudLayer.AddView(hudBar, tlLp);
-
-        // 2. Top-center: Dynamic-Island Pause / Esc / Enter Pill
-        var navBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 14);
-        _pauseBtn = AddHoldButton(context, navBar, "PAUSE", UserCommand.GamePause, "#0F766E", 48, 27);
-        AddHoldButton(context, navBar, "ESC", UserCommand.GamePauseMenu, "#9A3412", 38, 27);
-        AddKeyHoldButton(context, navBar, "ENTER", Keys.Enter, "#0A84FF", 46, 27, _btnAlpha);
-        var tcLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
-        tcLp.SetMargins(m, m, Dp(86), m);
-        _hudLayer.AddView(navBar, tcLp);
-
-        // 3. Top-right: Camera Pills + Systems Control Center Toggle
-        var camBar = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        AddHoldButton(context, camBar, "CAB", UserCommand.CameraCab, "#1E2433", 36, 27);
-        AddHoldButton(context, camBar, "EXT", UserCommand.CameraOutsideFront, "#1E2433", 36, 27);
-        AddHoldButton(context, camBar, "REAR", UserCommand.CameraOutsideRear, "#1E2433", 40, 27);
-        AddHoldButton(context, camBar, "TRK", UserCommand.CameraTrackside, "#1E2433", 34, 27);
-        AddHoldButton(context, camBar, "PASS", UserCommand.CameraPassenger, "#1E2433", 40, 27);
-
-        var sysBtn = CreateGlassButton(context, "SYS ▾", "#0A84FF", 46, 27);
-        sysBtn.Click += (_, _) =>
-        {
-            _systemsOpen = !_systemsOpen;
-            _systemsDrawer.Visibility = _systemsOpen ? ViewStates.Visible : ViewStates.Gone;
-            sysBtn.Text = _systemsOpen ? "SYS ▴" : "SYS ▾";
-            UpdateTileGlow(sysBtn, _systemsOpen, "#38BDF8", "#0A84FF");
-        };
-        camBar.AddView(sysBtn);
-
-        var trLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
-        trLp.SetMargins(m, m, Dp(92), m);
-        _hudLayer.AddView(camBar, trLp);
-
-        // Always-visible top-rightmost KB & HUD toggle pill
-        var topRightFixed = CreateGlassPanel(context, Orientation.Horizontal, cornerDp: 13);
-        _kbToggleBtn = CreateGlassButton(context, "KB", "#FA2D48", 36, 27);
-        _kbToggleBtn.Click += (_, _) => ToggleKeyboard();
-        topRightFixed.AddView(_kbToggleBtn);
-
-        var hudToggle = CreateGlassButton(context, "HUD", "#1E2433", 38, 27);
-        hudToggle.Click += (_, _) =>
-        {
-            _hudVisible = !_hudVisible;
-            _hudLayer.Visibility = _hudVisible ? ViewStates.Visible : ViewStates.Gone;
-            UpdateTileGlow(hudToggle, !_hudVisible, "#38BDF8", "#1E2433");
-        };
-        topRightFixed.AddView(hudToggle);
-
-        var toggleLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
-        toggleLp.SetMargins(m, m, m, m);
-        AddView(topRightFixed, toggleLp);
-
-        // 4. Control-Center Systems Drawer (frosted card with hero Panto/Battery tiles + grouped subsystems)
-        _systemsDrawer = CreateGlassPanel(context, Orientation.Vertical, cornerDp: 18);
-        _systemsDrawer.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
-        _systemsDrawer.Visibility = ViewStates.Gone;
-
-        var sysHeader = CreateRow(context);
-        sysHeader.SetGravity(GravityFlags.CenterVertical);
-        sysHeader.SetPadding(Dp(4), 0, Dp(4), Dp(6));
-        var sysTitle = new TextView(context) { Text = "OPEN RAILS  •  CAB SYSTEMS", TextSize = 10.5f * _uiScale };
-        sysTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        sysTitle.SetTextColor(Color.ParseColor("#E2E8F0"));
-        sysTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(12) };
-        sysHeader.AddView(sysTitle);
-
-        _sysHeaderMeta = new TextView(context) { Text = "0 km/h • IDLE", TextSize = 10f * _uiScale };
-        _sysHeaderMeta.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _sysHeaderMeta.SetTextColor(Color.ParseColor("#38BDF8"));
-        sysHeader.AddView(_sysHeaderMeta);
-        _systemsDrawer.AddView(sysHeader);
-
-        // Hero Control-Center Tiles (like PANTO & BATTERY in Apple-style Control Center)
-        var heroRow = CreateRow(context);
-        heroRow.SetGravity(GravityFlags.CenterVertical);
-        _pantoHeroBtn = AddHoldButton(context, heroRow, "⇅\nPANTO 1", UserCommand.ControlPantograph1, "#1C2434", 82, 54);
-        _pantoHeroBtn.TextSize = 10.5f * _uiScale;
-        _battHeroBtn = AddHoldButton(context, heroRow, "±\nBATT +", UserCommand.ControlBatterySwitchClose, "#1C2434", 82, 54);
-        _battHeroBtn.TextSize = 10.5f * _uiScale;
-        var elecCol1 = CreateCol(context);
-        AddHoldButton(context, elecCol1, "PANTO 2", UserCommand.ControlPantograph2, "#1E293B", 60, 26);
-        AddHoldButton(context, elecCol1, "BATT -", UserCommand.ControlBatterySwitchOpen, "#1E293B", 60, 26);
-        heroRow.AddView(elecCol1);
-
-        var elecCol2 = CreateCol(context);
-        AddHoldButton(context, elecCol2, "⚡ BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, "#4C1D95", 58, 26);
-        AddHoldButton(context, elecCol2, "⚙ DIESEL", UserCommand.ControlDieselPlayer, "#0F766E", 58, 26);
-        heroRow.AddView(elecCol2);
-
-        var elecCol3 = CreateCol(context);
-        AddHoldButton(context, elecCol3, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, "#166534", 54, 26);
-        AddHoldButton(context, elecCol3, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, "#991B1B", 54, 26);
-        heroRow.AddView(elecCol3);
-
-        var elecCol4 = CreateCol(context);
-        AddHoldButton(context, elecCol4, "CAB SW", UserCommand.GameChangeCab, "#3730A3", 56, 26);
-        AddHoldButton(context, elecCol4, "3D CAB", UserCommand.CameraToggleThreeDimensionalCab, "#1D4ED8", 56, 26);
-        heroRow.AddView(elecCol4);
-        _systemsDrawer.AddView(heroRow);
-
-        var drawerScroll = new HorizontalScrollView(context)
-        {
-            HorizontalScrollBarEnabled = false
-        };
-        var drawerStack = CreateCol(context);
-
-        var locoRow = CreateRow(context);
-        AddHoldButton(context, locoRow, "GEAR +", UserCommand.ControlGearUp, "#1E3A5F", 50, 28);
-        AddHoldButton(context, locoRow, "GEAR -", UserCommand.ControlGearDown, "#1E293B", 50, 28);
-        AddHoldButton(context, locoRow, "INIT BRK", UserCommand.ControlInitializeBrakes, "#9A3412", 58, 28);
-        AddHoldButton(context, locoRow, "Q-REL", UserCommand.ControlBrakeQuickRelease, "#334155", 48, 28);
-        AddHoldButton(context, locoRow, "OVRCHG", UserCommand.ControlBrakeOvercharge, "#334155", 54, 28);
-        AddHoldButton(context, locoRow, "DOOR L", UserCommand.ControlDoorLeft, "#1E3A5F", 52, 28);
-        AddHoldButton(context, locoRow, "DOOR R", UserCommand.ControlDoorRight, "#1E3A5F", 52, 28);
-        AddHoldButton(context, locoRow, "ALERT", UserCommand.ControlAlerter, "#9A3412", 48, 28);
-        AddHoldButton(context, locoRow, "COCKS", UserCommand.ControlCylinderCocks, "#78350F", 48, 28);
-        AddHoldButton(context, locoRow, "BLOW +", UserCommand.ControlBlowerIncrease, "#78350F", 50, 28);
-        AddHoldButton(context, locoRow, "INJ 1", UserCommand.ControlInjector1, "#78350F", 44, 28);
-        AddHoldButton(context, locoRow, "FIRE", UserCommand.ControlFiring, "#9A3412", 42, 28);
-        drawerStack.AddView(locoRow);
-
-        var navExtraRow = CreateRow(context);
-        AddHoldButton(context, navExtraRow, "SW FWD", UserCommand.GameSwitchAhead, "#0F4C81", 52, 28);
-        AddHoldButton(context, navExtraRow, "SW REV", UserCommand.GameSwitchBehind, "#0F4C81", 52, 28);
-        AddHoldButton(context, navExtraRow, "SIG TAB", UserCommand.GameClearSignalForward, "#B45309", 54, 28);
-        AddHoldButton(context, navExtraRow, "MANUAL", UserCommand.GameSwitchManualMode, "#9A3412", 54, 28);
-        AddHoldButton(context, navExtraRow, "SAVE F2", UserCommand.GameSave, "#166534", 54, 28);
-        AddHoldButton(context, navExtraRow, "AUTO AI", UserCommand.GameAutopilotMode, "#6A1B9A", 54, 28);
-        AddHoldButton(context, navExtraRow, "STN F6", UserCommand.DisplayStationLabels, "#272732", 48, 28);
-        AddHoldButton(context, navExtraRow, "CAR F7", UserCommand.DisplayCarLabels, "#272732", 48, 28);
-        AddHoldButton(context, navExtraRow, "DPU", UserCommand.DisplayTrainDpuWindow, "#272732", 40, 28);
-        AddHoldButton(context, navExtraRow, "TRNS", UserCommand.DisplayTrainListWindow, "#272732", 44, 28);
-        AddHoldButton(context, navExtraRow, "FORCES", UserCommand.DisplayTrainForcesWindow, "#272732", 52, 28);
-        AddHoldButton(context, navExtraRow, "COMPASS", UserCommand.DisplayCompassWindow, "#272732", 58, 28);
-        AddHoldButton(context, navExtraRow, "WX CHG", UserCommand.DebugWeatherChange, "#1E3A5F", 50, 28);
-        AddHoldButton(context, navExtraRow, "TIME +", UserCommand.DebugClockForwards, "#1E3A5F", 48, 28);
-        AddHoldButton(context, navExtraRow, "TIME -", UserCommand.DebugClockBackwards, "#1E293B", 48, 28);
-        drawerStack.AddView(navExtraRow);
-
-        var dpuCamRow = CreateRow(context);
-        AddHoldButton(context, dpuCamRow, "CAR -", UserCommand.CameraCarPrevious, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "CAR +", UserCommand.CameraCarNext, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "HEADOUT", UserCommand.CameraHeadOutForward, "#0F4C81", 58, 28);
-        AddHoldButton(context, dpuCamRow, "CAB FIT", UserCommand.CameraToggleLetterboxCab, "#0F4C81", 52, 28);
-        AddHoldButton(context, dpuCamRow, "AI CAM", UserCommand.CameraJumpingTrains, "#1E3A5F", 50, 28);
-        AddHoldButton(context, dpuCamRow, "FREE", UserCommand.CameraFree, "#1E293B", 42, 28);
-        AddHoldButton(context, dpuCamRow, "CAM RST", UserCommand.CameraReset, "#0F4C81", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP +", UserCommand.ControlDPMoveToFront, "#1E3A5F", 44, 28);
-        AddHoldButton(context, dpuCamRow, "DP -", UserCommand.ControlDPMoveToBack, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "DP PWR+", UserCommand.ControlDPMore, "#166534", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP PWR-", UserCommand.ControlDPLess, "#14532D", 54, 28);
-        AddHoldButton(context, dpuCamRow, "DP TRN", UserCommand.ControlDPTraction, "#0F4C81", 50, 28);
-        AddHoldButton(context, dpuCamRow, "DP BRK", UserCommand.ControlDPBrake, "#991B1B", 50, 28);
-        AddHoldButton(context, dpuCamRow, "CC +", UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, "#1D4ED8", 44, 28);
-        AddHoldButton(context, dpuCamRow, "CC -", UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, "#1E293B", 44, 28);
-        AddHoldButton(context, dpuCamRow, "REFILL", UserCommand.ControlRefill, "#0F766E", 50, 28);
-        AddHoldButton(context, dpuCamRow, "ODO", UserCommand.ControlOdoMeterShowHide, "#272732", 42, 28);
-        AddHoldButton(context, dpuCamRow, "TT CW", UserCommand.ControlTurntableClockwise, "#334155", 46, 28);
-        AddHoldButton(context, dpuCamRow, "3D CAM+", UserCommand.CameraChange3DCabViewPoint, "#1E3A5F", 54, 28);
-        drawerStack.AddView(dpuCamRow);
-
-        drawerScroll.AddView(drawerStack);
-        _systemsDrawer.AddView(drawerScroll);
-
-        var drawerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
-        drawerLp.SetMargins(m, Dp(44), m, m);
-        _hudLayer.AddView(_systemsDrawer, drawerLp);
-
-        // 5. Bottom-left: Frosted Power Desk (Compact Reverser + Live Throttle Bar + Tall Ergonomic Lever)
-        var leftDesk = CreateGlassPanel(context, Orientation.Vertical, cornerDp: 16);
-        leftDesk.SetPadding(Dp(6), Dp(6), Dp(6), Dp(6));
-
-        var revRow = CreateRow(context);
-        revRow.SetGravity(GravityFlags.CenterVertical);
-        _revFwdBtn = AddHoldButton(context, revRow, "F", UserCommand.ControlForwards, "#1D4ED8", 30, 26);
-        _revStateBadge = new TextView(context)
-        {
-            Text = "N",
-            TextSize = 10.5f * _uiScale,
-            Gravity = GravityFlags.Center
-        };
-        _revStateBadge.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _revStateBadge.SetTextColor(Color.ParseColor("#E2E8F0"));
-        _revStateBadge.LayoutParameters = new LinearLayout.LayoutParams(Dp((int)Math.Round(24 * _uiScale)), Dp((int)Math.Round(26 * _uiScale)));
-        revRow.AddView(_revStateBadge);
-        _revRevBtn = AddHoldButton(context, revRow, "R", UserCommand.ControlBackwards, "#1E293B", 30, 26);
-        leftDesk.AddView(revRow);
-
-        // Digital Throttle / Dynamic Brake Readout Badge (not a slider)
-        var thrReadoutBox = new FrameLayout(context);
-        var trackBg = new GradientDrawable();
-        trackBg.SetColor(Color.Argb(170, 12, 16, 28));
-        trackBg.SetCornerRadius(Dp(8));
-        trackBg.SetStroke(Dp(1), Color.Argb(75, 245, 158, 11));
-        thrReadoutBox.Background = trackBg;
-        int barW = Dp((int)Math.Round(86 * _uiScale));
-        int barH = Dp((int)Math.Round(22 * _uiScale));
-        var barLp = new LinearLayout.LayoutParams(barW, barH);
-        barLp.SetMargins(Dp(2), Dp(3), Dp(2), Dp(3));
-        thrReadoutBox.LayoutParameters = barLp;
-
-        _thrBarLabel = new TextView(context)
-        {
-            Text = "IDLE",
-            TextSize = 10f * _uiScale,
-            Gravity = GravityFlags.Center
-        };
-        _thrBarLabel.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-        _thrBarLabel.SetTextColor(Color.ParseColor("#FBBF24"));
-        _thrBarLabel.LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
-        thrReadoutBox.AddView(_thrBarLabel);
-        leftDesk.AddView(thrReadoutBox);
-
-        var thrCol = CreateCol(context);
-        AddHoldButton(context, thrCol, "THR +", UserCommand.ControlThrottleIncrease, "#15803D", 86, 52);
-        AddHoldButton(context, thrCol, "IDLE", UserCommand.ControlThrottleZero, "#1E293B", 86, 24);
-        AddHoldButton(context, thrCol, "THR -", UserCommand.ControlThrottleDecrease, "#14532D", 86, 48);
-        leftDesk.AddView(thrCol);
-
-        var blLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left);
-        blLp.SetMargins(m, m, m, m);
-        _hudLayer.AddView(leftDesk, blLp);
-
-        // 6. Bottom-right: Proportional Brake Stand + Primary Horn/Emergency + Live Quick Aux Row
-        var rightDesk = CreateGlassPanel(context, Orientation.Vertical, cornerDp: 16);
-        rightDesk.SetPadding(Dp(6), Dp(6), Dp(6), Dp(6));
-
-        var rightTopRow = CreateRow(context);
-        rightTopRow.SetGravity(GravityFlags.Bottom);
-
-        var hornEmerCol = CreateCol(context);
-        AddHoldButton(context, hornEmerCol, "HORN", UserCommand.ControlHorn, "#D97706", 54, 48);
-        AddHoldButton(context, hornEmerCol, "EMER", UserCommand.ControlEmergencyPushButton, "#B91C1C", 54, 34);
-        rightTopRow.AddView(hornEmerCol);
-
-        var dynCol = CreateCol(context);
-        AddHoldButton(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, "#1D4ED8", 46, 41);
-        AddHoldButton(context, dynCol, "DYN -", UserCommand.ControlDynamicBrakeDecrease, "#1E293B", 46, 41);
-        rightTopRow.AddView(dynCol);
-
-        var engCol = CreateCol(context);
-        AddHoldButton(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, "#991B1B", 46, 32);
-        AddHoldButton(context, engCol, "BAIL", UserCommand.ControlBailOff, "#1E293B", 46, 22);
-        AddHoldButton(context, engCol, "ENG -", UserCommand.ControlEngineBrakeDecrease, "#334155", 46, 32);
-        rightTopRow.AddView(engCol);
-
-        var trnCol = CreateCol(context);
-        AddHoldButton(context, trnCol, "TRN +", UserCommand.ControlTrainBrakeIncrease, "#DC2626", 72, 48);
-        AddHoldButton(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, "#1E293B", 72, 24);
-        AddHoldButton(context, trnCol, "TRN -", UserCommand.ControlTrainBrakeDecrease, "#334155", 72, 48);
-        rightTopRow.AddView(trnCol);
-
-        rightDesk.AddView(rightTopRow);
-
-        // Quick-access Cab Aux Strip at bottom of right desk (Lights, Sand, Bell, Wiper — glow when active)
-        var quickAuxRow = CreateRow(context);
-        quickAuxRow.SetPadding(0, Dp(2), 0, 0);
-        _lightBtn = AddHoldButton(context, quickAuxRow, "☀ LGT", UserCommand.ControlHeadlightIncrease, "#1E2433", 54, 26);
-        _sandBtn = AddHoldButton(context, quickAuxRow, "❄ SND", UserCommand.ControlSanderToggle, "#1E2433", 54, 26);
-        _bellBtn = AddHoldButton(context, quickAuxRow, "🔔 BEL", UserCommand.ControlBellToggle, "#1E2433", 54, 26);
-        _wiperBtn = AddHoldButton(context, quickAuxRow, "▤ WPR", UserCommand.ControlWiper, "#1E2433", 54, 26);
-        rightDesk.AddView(quickAuxRow);
-
-        var brLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Right);
-        brLp.SetMargins(m, m, m, m);
-        _hudLayer.AddView(rightDesk, brLp);
-
-        // 7. Translucent Full PC Keyboard Overlay (toggled by KB button)
-        _keyboardOverlay = BuildTranslucentKeyboard(context);
-        _keyboardOverlay.Visibility = ViewStates.Gone;
-        var kbLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.CenterHorizontal);
-        kbLp.SetMargins(m, m, m, m);
-        AddView(_keyboardOverlay, kbLp);
-
-        // 8. Live Telemetry + Live Train Driver Readout Pills below top-left HUD bar
-        if (Looper.MainLooper != null)
-        {
-            int topOffsetDp = 46;
-            if (_perfManager != null)
-            {
-                _telemetryPill = new TextView(context)
-                {
-                    Text = "-- FPS",
-                    TextSize = 10f
-                };
-                _telemetryPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-                _telemetryPill.SetTextColor(Color.ParseColor("#86EFAC"));
-                _telemetryPill.SetPadding(Dp(7), Dp(3), Dp(7), Dp(3));
-                var tBg = new GradientDrawable();
-                tBg.SetColor(Color.Argb(165, 9, 14, 23));
-                tBg.SetCornerRadius(Dp(7));
-                tBg.SetStroke(Dp(1), Color.Argb(75, 56, 189, 248));
-                _telemetryPill.Background = tBg;
-                _telemetryPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayHUD);
-
-                var telLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
-                telLp.SetMargins(m, Dp(topOffsetDp), m, m);
-                _hudLayer.AddView(_telemetryPill, telLp);
-                topOffsetDp += 24;
-            }
-
-            if (_orGame != null)
-            {
-                _driverPill = new TextView(context)
-                {
-                    Text = "Loading route...",
-                    TextSize = 10.5f
-                };
-                _driverPill.SetTypeface(Typeface.Monospace, TypefaceStyle.Bold);
-                _driverPill.SetTextColor(Color.ParseColor("#E2E8F0"));
-                _driverPill.SetPadding(Dp(8), Dp(3), Dp(8), Dp(3));
-                var dBg = new GradientDrawable();
-                dBg.SetColor(Color.Argb(175, 15, 23, 42));
-                dBg.SetCornerRadius(Dp(7));
-                dBg.SetStroke(Dp(1), Color.Argb(80, 250, 45, 72));
-                _driverPill.Background = dBg;
-                _driverPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayTrainDrivingWindow);
-
-                var drvLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
-                drvLp.SetMargins(m, Dp(topOffsetDp), m, m);
-                _hudLayer.AddView(_driverPill, drvLp);
-            }
-
-            if (_telemetryPill != null || _driverPill != null)
-            {
-                _uiTickHandler = new Handler(Looper.MainLooper);
-                ScheduleTelemetryTick();
-            }
-        }
-    }
 
     private bool _lastPausedState;
     private int _lastRevDir = -99;
@@ -428,12 +90,580 @@ public sealed class TouchControlsOverlay : FrameLayout
     private bool _lastBattState;
     private float _lastPowerVal = -1f;
     private bool _lastPowerIsDyn;
+    private string _lastAlertText = string.Empty;
+
+    private readonly int _emerHoldMs = 350;
+    private bool _emerHoldActive;
+    private Handler? _emerHandler;
+    private Java.Lang.Runnable? _emerRunnable;
+
+    public TouchControlsOverlay(
+        Context context,
+        float uiScale = 1.0f,
+        int opacityPercent = 80,
+        AndroidPerformanceManager? perfManager = null,
+        Orts.Viewer3D.Processes.Game? orGame = null) : base(context)
+    {
+        MpvThemeEngine.EnsureFonts(context);
+        _pal = MpvThemeEngine.Current;
+        _uiScale = Math.Clamp(uiScale, 0.72f, 1.38f);
+        _opacityLevel = Math.Clamp(opacityPercent / 100f, 0.30f, 1.0f);
+        _perfManager = perfManager;
+        _orGame = orGame;
+
+        _hudLayer = new FrameLayout(context)
+        {
+            LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        AddView(_hudLayer);
+
+        int m = Dp(10);
+
+        // ===================================================================
+        // 1. TOP-LEFT: mpvRx PlayerControlsLandscape Cluster
+        // ===================================================================
+        var topLeftCol = CreateCol(context);
+        var topLeftRow = CreateRow(context);
+        topLeftRow.SetGravity(GravityFlags.CenterVertical);
+
+        var backMenuBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_back, 42, 20, _pal.OnSurface);
+        AttachHoldCommand(backMenuBtn, UserCommand.GamePauseMenu);
+        AddGapRight(backMenuBtn, 6);
+        topLeftRow.AddView(backMenuBtn);
+
+        if (ControlLayoutPreferences.ShowPausePill)
+        {
+            _pauseToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_pause, 42, 20, _pal.OnSurface);
+            AttachHoldCommand(_pauseToggleBtn, UserCommand.GamePause);
+            AddGapRight(_pauseToggleBtn, 6);
+            topLeftRow.AddView(_pauseToggleBtn);
+        }
+
+        // PlayerTitlePill equivalent showing live speed / limit / reverser / brake pipe
+        if (_orGame != null)
+        {
+            var titlePill = new LinearLayout(context)
+            {
+                Orientation = Orientation.Horizontal,
+                Clickable = true,
+                Focusable = true
+            };
+            titlePill.SetGravity(GravityFlags.CenterVertical);
+            titlePill.SetMinimumHeight(DpS(40));
+            titlePill.SetPadding(Dp(14), Dp(4), Dp(14), Dp(4));
+            titlePill.Background = MakeGlassPillBg(context, null, 999f);
+
+            var trainIcon = MpvComponents.MakeIcon(context, Resource.Drawable.ic_mpvrx_train, 16, _pal.Primary);
+            if (trainIcon.LayoutParameters is LinearLayout.LayoutParams tilp) tilp.RightMargin = Dp(7);
+            titlePill.AddView(trainIcon);
+
+            _driverPill = MpvComponents.MakeText(context, "Loading route…", 11.5f * _uiScale, _pal.OnSurface, MpvThemeEngine.BodyBold, tabular: true);
+            _driverPill.SetSingleLine(true);
+            _driverPill.Ellipsize = TextUtils.TruncateAt.End;
+            titlePill.AddView(_driverPill);
+            MpvMotion.AttachPressFeedback(titlePill, 0.96f, haptics: true);
+            titlePill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayTrainDrivingWindow);
+            topLeftRow.AddView(titlePill);
+        }
+        topLeftCol.AddView(topLeftRow);
+
+        if (_perfManager != null)
+        {
+            _telemetryPill = MpvComponents.MakeText(context, "-- FPS", 9.8f * _uiScale, _pal.Success, MpvThemeEngine.BodyBold, tabular: true);
+            _telemetryPill.SetPadding(Dp(10), Dp(3), Dp(10), Dp(3));
+            _telemetryPill.Background = MakeGlassPillBg(context, MpvThemeEngine.WithAlpha(_pal.SurfaceContainerLowest, 0.62f * _opacityLevel), 999f);
+            _telemetryPill.Clickable = true;
+            _telemetryPill.Click += (_, _) => UserInput.PulseTouchCommand(UserCommand.DisplayHUD);
+            var telLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Dp(5) };
+            _telemetryPill.LayoutParameters = telLp;
+            topLeftCol.AddView(_telemetryPill);
+        }
+
+        var tlLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left);
+        tlLp.SetMargins(m, m, m, m);
+        _hudLayer.AddView(topLeftCol, tlLp);
+
+        // ===================================================================
+        // 2. TOP-CENTER: Transient Alert Pill ONLY (unobstructed windshield)
+        // ===================================================================
+        _alertPill = MpvComponents.MakeText(context, "", 11.5f * _uiScale, _pal.OnPrimary, MpvThemeEngine.DisplayBold, tabular: true);
+        _alertPill.SetPadding(Dp(16), Dp(6), Dp(16), Dp(6));
+        _alertPill.Background = MpvShapes.Rounded(context, _pal.Warning, MpvShapes.PillDp);
+        _alertPill.Visibility = ViewStates.Gone;
+        var alertLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
+        alertLp.SetMargins(m, Dp(12), m, m);
+        _hudLayer.AddView(_alertPill, alertLp);
+
+        // ===================================================================
+        // 3. TOP-RIGHT: Circular Glass Icon Cluster (Camera, HUD, Systems, KB) + Fixed Eye Toggle
+        // ===================================================================
+        var trRow = CreateRow(context);
+        trRow.SetGravity(GravityFlags.CenterVertical);
+
+        _camToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_camera, 42, 20, _pal.OnSurface);
+        _camToggleBtn.Click += (_, _) => ToggleExclusiveSheet(SheetKind.Camera);
+        AddGapRight(_camToggleBtn, 6);
+        trRow.AddView(_camToggleBtn);
+
+        _hudToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_hud, 42, 19, _pal.OnSurface);
+        _hudToggleBtn.Click += (_, _) => ToggleExclusiveSheet(SheetKind.Hud);
+        AddGapRight(_hudToggleBtn, 6);
+        trRow.AddView(_hudToggleBtn);
+
+        _sysToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_tune, 42, 20, _pal.OnSurface);
+        _sysToggleBtn.Click += (_, _) => ToggleExclusiveSheet(SheetKind.Systems);
+        AddGapRight(_sysToggleBtn, 6);
+        trRow.AddView(_sysToggleBtn);
+
+        _kbToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_keyboard, 42, 20, _pal.OnSurface);
+        _kbToggleBtn.Click += (_, _) => ToggleKeyboard();
+        trRow.AddView(_kbToggleBtn);
+
+        var trLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
+        trLp.SetMargins(m, m, m + DpS(48), m);
+        _hudLayer.AddView(trRow, trLp);
+
+        // Always-visible Eye Hide/Show HUD button
+        _eyeToggleBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_eye, 42, 20, _pal.OnSurface);
+        _eyeToggleBtn.Click += (_, _) =>
+        {
+            _hudVisible = !_hudVisible;
+            MpvMotion.AnimateVisibility(_hudLayer, _hudVisible, offsetDpY: 10f, durationMs: 260);
+            if (_eyeToggleBtn.GetChildAt(0) is ImageView iv)
+                iv.SetImageResource(_hudVisible ? Resource.Drawable.ic_mpvrx_eye : Resource.Drawable.ic_mpvrx_eye_off);
+            UpdateMorphCircle(_eyeToggleBtn, !_hudVisible, _pal.Primary);
+        };
+        var eyeLp = new LayoutParams(DpS(42), DpS(42), GravityFlags.Top | GravityFlags.Right);
+        eyeLp.SetMargins(m, m, m, m);
+        AddView(_eyeToggleBtn, eyeLp);
+
+        // ===================================================================
+        // 4. FLOATING SHEETS (Camera, HUD Windows, Cab Systems Control Center)
+        // ===================================================================
+        _cameraSheet = BuildCameraSheet(context);
+        _cameraSheet.Visibility = ViewStates.Gone;
+        var camSheetLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
+        camSheetLp.SetMargins(m, DpS(58), m, m);
+        _hudLayer.AddView(_cameraSheet, camSheetLp);
+
+        _hudSheet = BuildHudSheet(context);
+        _hudSheet.Visibility = ViewStates.Gone;
+        var hudSheetLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Right);
+        hudSheetLp.SetMargins(m, DpS(58), m, m);
+        _hudLayer.AddView(_hudSheet, hudSheetLp);
+
+        _systemsSheet = BuildSystemsSheet(context, out _sysHeaderMeta, out _pantoHeroBtn, out _battHeroBtn);
+        _systemsSheet.Visibility = ViewStates.Gone;
+        var sysSheetLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.CenterHorizontal);
+        sysSheetLp.SetMargins(m, DpS(58), m, m);
+        _hudLayer.AddView(_systemsSheet, sysSheetLp);
+
+        // ===================================================================
+        // 5. POWER DESK (BUTTONS ONLY — NO THROTTLE SLIDER!)
+        // ===================================================================
+        var powerDesk = CreateGlassContainer(context, Orientation.Horizontal, 24f);
+        powerDesk.SetPadding(Dp(7), Dp(7), Dp(7), Dp(7));
+        powerDesk.SetGravity(GravityFlags.Bottom);
+
+        if (ControlLayoutPreferences.ShowDynamicBrake)
+        {
+            var dynCol = CreateCol(context);
+            dynCol.SetGravity(GravityFlags.CenterHorizontal);
+            dynCol.SetPadding(0, 0, Dp(5), 0);
+            var dynUp = AddHoldPill(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, _pal.Info, 50, 56, 10.5f, isTinted: true);
+            AddGapBottom(dynUp, 4);
+            AddHoldPill(context, dynCol, "DYN −", UserCommand.ControlDynamicBrakeDecrease, _pal.SurfaceContainerHighest, 50, 56, 10.5f);
+            powerDesk.AddView(dynCol);
+        }
+
+        var mainPowerCol = CreateCol(context);
+        mainPowerCol.SetGravity(GravityFlags.CenterHorizontal);
+
+        // Segmented Reverser F / N / R Pill
+        var revPill = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+        revPill.SetGravity(GravityFlags.CenterVertical);
+        revPill.SetPadding(Dp(2), Dp(2), Dp(2), Dp(2));
+        revPill.Background = MakeGlassPillBg(context, MpvThemeEngine.WithAlpha(_pal.SurfaceContainerLowest, 0.65f * _opacityLevel), 999f);
+        AddGapBottom(revPill, 5);
+        _revFwdBtn = CreateHoldPill(context, "F", UserCommand.ControlForwards, _pal.Info, 28, 28, 11f, false);
+        _revNeutBtn = CreateHoldPill(context, "N", UserCommand.ControlThrottleZero, _pal.SurfaceContainerHighest, 24, 28, 11f, false);
+        _revRevBtn = CreateHoldPill(context, "R", UserCommand.ControlBackwards, _pal.Warning, 28, 28, 11f, false);
+        revPill.AddView(_revFwdBtn);
+        revPill.AddView(_revNeutBtn);
+        revPill.AddView(_revRevBtn);
+        mainPowerCol.AddView(revPill);
+
+        // Read-only digital Power level display (NOT a slider!)
+        var readoutHost = new FrameLayout(context)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(DpS(84), DpS(24)) { BottomMargin = Dp(5) }
+        };
+        readoutHost.Background = MpvShapes.Rounded(context, MpvThemeEngine.WithAlpha(_pal.SurfaceContainerLowest, 0.72f), MpvShapes.PillDp, MpvThemeEngine.WithAlpha(_pal.Warning, 0.40f), 1f);
+        _powerFillBar = new View(context)
+        {
+            LayoutParameters = new LayoutParams(0, ViewGroup.LayoutParams.MatchParent, GravityFlags.Left)
+        };
+        _powerFillBar.Background = MpvShapes.Rounded(context, MpvThemeEngine.WithAlpha(_pal.Success, 0.42f), MpvShapes.PillDp);
+        readoutHost.AddView(_powerFillBar);
+
+        _powerReadoutText = MpvComponents.MakeText(context, "IDLE", 10f * _uiScale, _pal.Warning, MpvThemeEngine.DisplayBold, tabular: true);
+        _powerReadoutText.Gravity = GravityFlags.Center;
+        _powerReadoutText.LayoutParameters = new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
+        readoutHost.AddView(_powerReadoutText);
+        mainPowerCol.AddView(readoutHost);
+
+        // Big ergonomic Throttle buttons (button-based, no slider)
+        var thrUp = AddHoldPill(context, mainPowerCol, "THR +", UserCommand.ControlThrottleIncrease, _pal.Success, 84, 52, 12.5f, isTinted: true);
+        AddGapBottom(thrUp, 4);
+        var thrIdle = AddHoldPill(context, mainPowerCol, "IDLE", UserCommand.ControlThrottleZero, _pal.SurfaceContainerHighest, 84, 28, 10.5f);
+        AddGapBottom(thrIdle, 4);
+        AddHoldPill(context, mainPowerCol, "THR −", UserCommand.ControlThrottleDecrease, MpvThemeEngine.Darken(_pal.Success, 0.25f), 84, 48, 12f, isTinted: true);
+        powerDesk.AddView(mainPowerCol);
+
+        // ===================================================================
+        // 6. BRAKE, HORN & AUX DESK (symmetric mirror of Power Desk)
+        // ===================================================================
+        var rightCluster = CreateCol(context);
+        rightCluster.SetGravity(GravityFlags.Right | GravityFlags.Bottom);
+
+        // Floating 4-icon Aux Strip above brake desk (morphing circle↔squircle buttons)
+        if (ControlLayoutPreferences.ShowAuxStrip)
+        {
+            var auxBar = CreateGlassContainer(context, Orientation.Horizontal, 999f);
+            auxBar.SetPadding(Dp(5), Dp(5), Dp(5), Dp(5));
+            var auxLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(7) };
+            auxBar.LayoutParameters = auxLp;
+
+            _lightBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_light, 38, 19, _pal.OnSurface);
+            AttachHoldCommand(_lightBtn, UserCommand.ControlHeadlightIncrease);
+            AddGapRight(_lightBtn, 4);
+            auxBar.AddView(_lightBtn);
+
+            _sandBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_sand, 38, 19, _pal.OnSurface);
+            AttachHoldCommand(_sandBtn, UserCommand.ControlSanderToggle);
+            AddGapRight(_sandBtn, 4);
+            auxBar.AddView(_sandBtn);
+
+            _bellBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_bell, 38, 19, _pal.OnSurface);
+            AttachHoldCommand(_bellBtn, UserCommand.ControlBellToggle);
+            AddGapRight(_bellBtn, 4);
+            auxBar.AddView(_bellBtn);
+
+            _wiperBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_wiper, 38, 19, _pal.OnSurface);
+            AttachHoldCommand(_wiperBtn, UserCommand.ControlWiper);
+            auxBar.AddView(_wiperBtn);
+            rightCluster.AddView(auxBar);
+        }
+
+        var brakeDesk = CreateGlassContainer(context, Orientation.Horizontal, 24f);
+        brakeDesk.SetPadding(Dp(7), Dp(7), Dp(7), Dp(7));
+        brakeDesk.SetGravity(GravityFlags.Bottom);
+
+        // Horn (big unmistakable amber circle) + Emergency Brake (optional hold guard)
+        var actionCol = CreateCol(context);
+        actionCol.SetGravity(GravityFlags.CenterHorizontal);
+        actionCol.SetPadding(0, 0, Dp(5), 0);
+
+        var hornBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_horn, 58, 26, _pal.OnPrimary, MpvThemeEngine.WithAlpha(_pal.Warning, 0.85f * _opacityLevel));
+        AttachHoldCommand(hornBtn, UserCommand.ControlHorn);
+        AddGapBottom(hornBtn, 6);
+        actionCol.AddView(hornBtn);
+
+        var emerBtn = CreateEmerButton(context);
+        actionCol.AddView(emerBtn);
+        brakeDesk.AddView(actionCol);
+
+        // Optional independent Engine Brake column
+        if (ControlLayoutPreferences.ShowEngineBrake)
+        {
+            var engCol = CreateCol(context);
+            engCol.SetGravity(GravityFlags.CenterHorizontal);
+            engCol.SetPadding(0, 0, Dp(5), 0);
+            var engUp = AddHoldPill(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, _pal.Danger, 52, 42, 10f, isTinted: true);
+            AddGapBottom(engUp, 4);
+            var bail = AddHoldPill(context, engCol, "BAIL", UserCommand.ControlBailOff, _pal.SurfaceContainerHighest, 52, 28, 9.5f);
+            AddGapBottom(bail, 4);
+            AddHoldPill(context, engCol, "ENG −", UserCommand.ControlEngineBrakeDecrease, _pal.SurfaceContainerHigh, 52, 42, 10f);
+            brakeDesk.AddView(engCol);
+        }
+
+        // Primary Train Brake column (mirrors Throttle on left)
+        var trnCol = CreateCol(context);
+        trnCol.SetGravity(GravityFlags.CenterHorizontal);
+        var trnUp = AddHoldPill(context, trnCol, "BRK +", UserCommand.ControlTrainBrakeIncrease, _pal.Danger, 84, 52, 12.5f, isTinted: true);
+        AddGapBottom(trnUp, 4);
+        var trnRel = AddHoldPill(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, _pal.SurfaceContainerHighest, 84, 28, 10.5f);
+        AddGapBottom(trnRel, 4);
+        AddHoldPill(context, trnCol, "BRK −", UserCommand.ControlTrainBrakeDecrease, MpvThemeEngine.Darken(_pal.Danger, 0.25f), 84, 48, 12f, isTinted: true);
+        brakeDesk.AddView(trnCol);
+
+        rightCluster.AddView(brakeDesk);
+
+        // Respect SwapPowerBrakeSides preference
+        bool swap = ControlLayoutPreferences.SwapPowerBrakeSides;
+        var powerLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+            GravityFlags.Bottom | (swap ? GravityFlags.Right : GravityFlags.Left));
+        powerLp.SetMargins(m, m, m, m);
+        _hudLayer.AddView(powerDesk, powerLp);
+
+        var brakeLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+            GravityFlags.Bottom | (swap ? GravityFlags.Left : GravityFlags.Right));
+        brakeLp.SetMargins(m, m, m, m);
+        _hudLayer.AddView(rightCluster, brakeLp);
+
+        // ===================================================================
+        // 7. TRANSLUCENT CAPSULE FULL PC KEYBOARD OVERLAY
+        // ===================================================================
+        _keyboardOverlay = BuildTranslucentKeyboard(context);
+        _keyboardOverlay.Visibility = ViewStates.Gone;
+        var kbLp = new LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.CenterHorizontal);
+        kbLp.SetMargins(m, m, m, m);
+        AddView(_keyboardOverlay, kbLp);
+
+        // Live telemetry tick
+        if (Looper.MainLooper != null && (_telemetryPill != null || _driverPill != null))
+        {
+            _uiTickHandler = new Handler(Looper.MainLooper);
+            ScheduleTelemetryTick();
+        }
+    }
+
+    private enum SheetKind { Camera, Hud, Systems }
+
+    private void ToggleExclusiveSheet(SheetKind kind)
+    {
+        bool nextCam = kind == SheetKind.Camera && !_camOpen;
+        bool nextHud = kind == SheetKind.Hud && !_hudSheetOpen;
+        bool nextSys = kind == SheetKind.Systems && !_systemsOpen;
+
+        _camOpen = nextCam;
+        _hudSheetOpen = nextHud;
+        _systemsOpen = nextSys;
+
+        MpvMotion.AnimateVisibility(_cameraSheet, _camOpen, offsetDpY: -10f);
+        MpvMotion.AnimateVisibility(_hudSheet, _hudSheetOpen, offsetDpY: -10f);
+        MpvMotion.AnimateVisibility(_systemsSheet, _systemsOpen, offsetDpY: -12f);
+
+        UpdateMorphCircle(_camToggleBtn, _camOpen, _pal.Primary);
+        UpdateMorphCircle(_hudToggleBtn, _hudSheetOpen, _pal.Primary);
+        UpdateMorphCircle(_sysToggleBtn, _systemsOpen, _pal.Primary);
+    }
+
+    private void ToggleKeyboard()
+    {
+        _keyboardVisible = !_keyboardVisible;
+        MpvMotion.AnimateVisibility(_keyboardOverlay, _keyboardVisible, offsetDpY: 22f, durationMs: 260);
+        UpdateMorphCircle(_kbToggleBtn, _keyboardVisible, _pal.Primary);
+        if (!_keyboardVisible)
+            ReleaseAllStickyModifiers();
+    }
+
+    private LinearLayout BuildCameraSheet(Context ctx)
+    {
+        var sheet = CreateGlassContainer(ctx, Orientation.Vertical, 22f);
+        sheet.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+        sheet.AddView(MpvComponents.MakeText(ctx, "CAMERAS", 10.5f, _pal.Primary, MpvThemeEngine.DisplayBold));
+
+        var r1 = CreateRow(ctx);
+        r1.SetPadding(0, Dp(6), 0, Dp(4));
+        AddHoldPill(ctx, r1, "CAB", UserCommand.CameraCab, _pal.SurfaceContainerHigh, 56, 36, 11f); AddGapRight(r1.GetChildAt(r1.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r1, "3D CAB", UserCommand.CameraToggleThreeDimensionalCab, _pal.Primary, 66, 36, 10.5f, true); AddGapRight(r1.GetChildAt(r1.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r1, "EXT", UserCommand.CameraOutsideFront, _pal.SurfaceContainerHigh, 56, 36, 11f); AddGapRight(r1.GetChildAt(r1.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r1, "REAR", UserCommand.CameraOutsideRear, _pal.SurfaceContainerHigh, 58, 36, 11f);
+        sheet.AddView(r1);
+
+        var r2 = CreateRow(ctx);
+        r2.SetPadding(0, 0, 0, Dp(4));
+        AddHoldPill(ctx, r2, "TRACK", UserCommand.CameraTrackside, _pal.SurfaceContainerHigh, 60, 34, 10.5f); AddGapRight(r2.GetChildAt(r2.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r2, "PASS", UserCommand.CameraPassenger, _pal.SurfaceContainerHigh, 56, 34, 10.5f); AddGapRight(r2.GetChildAt(r2.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r2, "HEAD", UserCommand.CameraHeadOutForward, _pal.SurfaceContainerHigh, 58, 34, 10.5f); AddGapRight(r2.GetChildAt(r2.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r2, "FREE", UserCommand.CameraFree, _pal.SurfaceContainerHigh, 54, 34, 10.5f);
+        sheet.AddView(r2);
+
+        var r3 = CreateRow(ctx);
+        AddHoldPill(ctx, r3, "CAR −", UserCommand.CameraCarPrevious, _pal.SurfaceContainerHigh, 58, 32, 10.5f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "CAR +", UserCommand.CameraCarNext, _pal.SurfaceContainerHigh, 58, 32, 10.5f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "AI", UserCommand.CameraJumpingTrains, _pal.SurfaceContainerHigh, 42, 32, 10.5f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "FIT", UserCommand.CameraToggleLetterboxCab, _pal.SurfaceContainerHigh, 42, 32, 10.5f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "RST", UserCommand.CameraReset, _pal.SurfaceContainerHigh, 44, 32, 10.5f);
+        sheet.AddView(r3);
+        return sheet;
+    }
+
+    private LinearLayout BuildHudSheet(Context ctx)
+    {
+        var sheet = CreateGlassContainer(ctx, Orientation.Vertical, 22f);
+        sheet.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+        sheet.AddView(MpvComponents.MakeText(ctx, "SIMULATOR WINDOWS", 10.5f, _pal.Primary, MpvThemeEngine.DisplayBold));
+
+        var r1 = CreateRow(ctx);
+        r1.SetPadding(0, Dp(6), 0, Dp(4));
+        AddHoldPill(ctx, r1, "F1 Help", UserCommand.DisplayHelpWindow, _pal.SurfaceContainerHigh, 72, 36, 11f); AddGapRight(r1.GetChildAt(r1.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r1, "F4 Track", UserCommand.DisplayTrackMonitorWindow, _pal.Primary, 76, 36, 11f, true); AddGapRight(r1.GetChildAt(r1.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r1, "F5 Drive", UserCommand.DisplayTrainDrivingWindow, _pal.Primary, 74, 36, 11f, true);
+        sheet.AddView(r1);
+
+        var r2 = CreateRow(ctx);
+        r2.SetPadding(0, 0, 0, Dp(4));
+        AddHoldPill(ctx, r2, "F8 Switch", UserCommand.DisplaySwitchWindow, _pal.SurfaceContainerHigh, 78, 34, 10.5f); AddGapRight(r2.GetChildAt(r2.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r2, "F9 Ops", UserCommand.DisplayTrainOperationsWindow, _pal.SurfaceContainerHigh, 68, 34, 10.5f); AddGapRight(r2.GetChildAt(r2.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r2, "F10 Next", UserCommand.DisplayNextStationWindow, _pal.SurfaceContainerHigh, 76, 34, 10.5f);
+        sheet.AddView(r2);
+
+        var r3 = CreateRow(ctx);
+        AddHoldPill(ctx, r3, "STN F6", UserCommand.DisplayStationLabels, _pal.SurfaceContainerHigh, 64, 32, 10f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "CAR F7", UserCommand.DisplayCarLabels, _pal.SurfaceContainerHigh, 64, 32, 10f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "FORCES", UserCommand.DisplayTrainForcesWindow, _pal.SurfaceContainerHigh, 64, 32, 10f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r3, "ENTER", Keys.Enter, _pal.Info, 60, 32, 10f);
+        sheet.AddView(r3);
+        return sheet;
+    }
+
+    private LinearLayout BuildSystemsSheet(Context ctx, out TextView headerMeta, out Button pantoHero, out Button battHero)
+    {
+        var drawer = CreateGlassContainer(ctx, Orientation.Vertical, 24f);
+        drawer.SetPadding(Dp(14), Dp(10), Dp(14), Dp(12));
+
+        var hdr = CreateRow(ctx);
+        hdr.SetGravity(GravityFlags.CenterVertical);
+        hdr.SetPadding(0, 0, 0, Dp(8));
+        var title = MpvComponents.MakeText(ctx, "CAB SYSTEMS", 11.5f * _uiScale, _pal.OnSurface, MpvThemeEngine.DisplayBold);
+        title.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(16) };
+        hdr.AddView(title);
+        headerMeta = MpvComponents.MakeText(ctx, "0 km/h · IDLE", 10.5f * _uiScale, _pal.Primary, MpvThemeEngine.BodyBold, tabular: true);
+        hdr.AddView(headerMeta);
+        drawer.AddView(hdr);
+
+        // Hero Control-Center Tiles
+        var heroRow = CreateRow(ctx);
+        heroRow.SetGravity(GravityFlags.CenterVertical);
+        pantoHero = AddHoldPill(ctx, heroRow, "PANTO 1", UserCommand.ControlPantograph1, _pal.SurfaceContainerHigh, 84, 54, 11f);
+        AddGapRight(pantoHero, 5);
+        battHero = AddHoldPill(ctx, heroRow, "BATT +", UserCommand.ControlBatterySwitchClose, _pal.SurfaceContainerHigh, 84, 54, 11f);
+        AddGapRight(battHero, 6);
+
+        var c1 = CreateCol(ctx);
+        var p2 = AddHoldPill(ctx, c1, "PANTO 2", UserCommand.ControlPantograph2, _pal.SurfaceContainerHigh, 66, 26, 9.5f); AddGapBottom(p2, 3);
+        AddHoldPill(ctx, c1, "BATT −", UserCommand.ControlBatterySwitchOpen, _pal.SurfaceContainerHigh, 66, 26, 9.5f);
+        AddGapRight(c1, 4);
+        heroRow.AddView(c1);
+
+        var c2 = CreateCol(ctx);
+        var bldj = AddHoldPill(ctx, c2, "BLDJ", UserCommand.ControlCircuitBreakerClosingAuthorization, _pal.Secondary, 60, 26, 9.5f, true); AddGapBottom(bldj, 3);
+        AddHoldPill(ctx, c2, "DIESEL", UserCommand.ControlDieselPlayer, _pal.Success, 60, 26, 9.5f, true);
+        AddGapRight(c2, 4);
+        heroRow.AddView(c2);
+
+        var c3 = CreateCol(ctx);
+        var cbC = AddHoldPill(ctx, c3, "CB CLS", UserCommand.ControlCircuitBreakerClosingOrder, _pal.Success, 60, 26, 9.5f, true); AddGapBottom(cbC, 3);
+        AddHoldPill(ctx, c3, "CB OPN", UserCommand.ControlCircuitBreakerOpeningOrder, _pal.Danger, 60, 26, 9.5f, true);
+        AddGapRight(c3, 4);
+        heroRow.AddView(c3);
+
+        var c4 = CreateCol(ctx);
+        var cabSw = AddHoldPill(ctx, c4, "CAB SW", UserCommand.GameChangeCab, _pal.Info, 62, 26, 9.5f, true); AddGapBottom(cabSw, 3);
+        AddHoldPill(ctx, c4, "3D CAM+", UserCommand.CameraChange3DCabViewPoint, _pal.SurfaceContainerHigh, 62, 26, 9.5f);
+        heroRow.AddView(c4);
+        drawer.AddView(heroRow);
+
+        var scroll = new HorizontalScrollView(ctx) { HorizontalScrollBarEnabled = false };
+        scroll.SetPadding(0, Dp(6), 0, 0);
+        var stack = CreateCol(ctx);
+
+        void AddCmdPair(LinearLayout row, string lbl, UserCommand cmd, Color tint, int w = 56)
+        {
+            var b = AddHoldPill(ctx, row, lbl, cmd, tint, w, 30, 9.8f);
+            AddGapRight(b, 4);
+        }
+
+        var locoRow = CreateRow(ctx);
+        locoRow.SetPadding(0, 0, 0, Dp(4));
+        AddCmdPair(locoRow, "GEAR +", UserCommand.ControlGearUp, _pal.Info, 56);
+        AddCmdPair(locoRow, "GEAR −", UserCommand.ControlGearDown, _pal.SurfaceContainerHigh, 56);
+        AddCmdPair(locoRow, "INIT BRK", UserCommand.ControlInitializeBrakes, _pal.Warning, 66);
+        AddCmdPair(locoRow, "Q-REL", UserCommand.ControlBrakeQuickRelease, _pal.SurfaceContainerHigh, 54);
+        AddCmdPair(locoRow, "OVRCHG", UserCommand.ControlBrakeOvercharge, _pal.SurfaceContainerHigh, 60);
+        AddCmdPair(locoRow, "DOOR L", UserCommand.ControlDoorLeft, _pal.Info, 58);
+        AddCmdPair(locoRow, "DOOR R", UserCommand.ControlDoorRight, _pal.Info, 58);
+        AddCmdPair(locoRow, "ALERT", UserCommand.ControlAlerter, _pal.Warning, 52);
+        AddCmdPair(locoRow, "COCKS", UserCommand.ControlCylinderCocks, _pal.SurfaceContainerHigh, 54);
+        AddCmdPair(locoRow, "BLOW +", UserCommand.ControlBlowerIncrease, _pal.SurfaceContainerHigh, 56);
+        AddCmdPair(locoRow, "INJ 1", UserCommand.ControlInjector1, _pal.SurfaceContainerHigh, 50);
+        AddCmdPair(locoRow, "FIRE", UserCommand.ControlFiring, _pal.Danger, 46);
+        stack.AddView(locoRow);
+
+        var navRow = CreateRow(ctx);
+        AddCmdPair(navRow, "SW FWD", UserCommand.GameSwitchAhead, _pal.Info, 58);
+        AddCmdPair(navRow, "SW REV", UserCommand.GameSwitchBehind, _pal.Info, 58);
+        AddCmdPair(navRow, "SIG TAB", UserCommand.GameClearSignalForward, _pal.Warning, 60);
+        AddCmdPair(navRow, "MANUAL", UserCommand.GameSwitchManualMode, _pal.Warning, 60);
+        AddCmdPair(navRow, "SAVE F2", UserCommand.GameSave, _pal.Success, 60);
+        AddCmdPair(navRow, "AUTO AI", UserCommand.GameAutopilotMode, _pal.Secondary, 60);
+        AddCmdPair(navRow, "WX CHG", UserCommand.DebugWeatherChange, _pal.SurfaceContainerHigh, 56);
+        AddCmdPair(navRow, "TIME +", UserCommand.DebugClockForwards, _pal.SurfaceContainerHigh, 54);
+        AddCmdPair(navRow, "TIME −", UserCommand.DebugClockBackwards, _pal.SurfaceContainerHigh, 54);
+        AddCmdPair(navRow, "DPU", UserCommand.DisplayTrainDpuWindow, _pal.SurfaceContainerHigh, 44);
+        AddCmdPair(navRow, "TRNS", UserCommand.DisplayTrainListWindow, _pal.SurfaceContainerHigh, 48);
+        AddCmdPair(navRow, "CMPS", UserCommand.DisplayCompassWindow, _pal.SurfaceContainerHigh, 48);
+        AddCmdPair(navRow, "CC +", UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, _pal.Info, 48);
+        AddCmdPair(navRow, "CC −", UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, _pal.SurfaceContainerHigh, 48);
+        AddCmdPair(navRow, "REFILL", UserCommand.ControlRefill, _pal.Success, 54);
+        AddCmdPair(navRow, "ODO", UserCommand.ControlOdoMeterShowHide, _pal.SurfaceContainerHigh, 46);
+        AddCmdPair(navRow, "TT CW", UserCommand.ControlTurntableClockwise, _pal.SurfaceContainerHigh, 50);
+        stack.AddView(navRow);
+
+        scroll.AddView(stack);
+        drawer.AddView(scroll);
+        return drawer;
+    }
+
+    private Button CreateEmerButton(Context ctx)
+    {
+        var btn = CreateStyledButton(ctx, "EMER", _pal.Danger, 58, 36, 10.5f, isTinted: true);
+        btn.Touch += (_, e) =>
+        {
+            var action = e.Event?.ActionMasked;
+            if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
+            {
+                MpvMotion.AnimatePressDown(btn, 0.91f);
+                try { btn.PerformHapticFeedback(FeedbackConstants.LongPress); } catch { }
+                if (!ControlLayoutPreferences.EmerHoldToTrigger)
+                {
+                    UserInput.SetTouchCommand(UserCommand.ControlEmergencyPushButton, true);
+                    UserInput.PulseTouchCommand(UserCommand.ControlEmergencyPushButton);
+                }
+                else
+                {
+                    _emerHoldActive = true;
+                    ShowAlert("HOLD EMER…", _pal.Danger, Color.White);
+                    _emerHandler ??= Looper.MainLooper != null ? new Handler(Looper.MainLooper) : null;
+                    _emerRunnable = new Java.Lang.Runnable(() =>
+                    {
+                        if (_emerHoldActive)
+                        {
+                            UserInput.SetTouchCommand(UserCommand.ControlEmergencyPushButton, true);
+                            UserInput.PulseTouchCommand(UserCommand.ControlEmergencyPushButton);
+                            ShowAlert("EMERGENCY BRAKE", _pal.Danger, Color.White);
+                        }
+                    });
+                    _emerHandler?.PostDelayed(_emerRunnable, _emerHoldMs);
+                }
+            }
+            else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
+            {
+                _emerHoldActive = false;
+                if (_emerRunnable != null) _emerHandler?.RemoveCallbacks(_emerRunnable);
+                UserInput.SetTouchCommand(UserCommand.ControlEmergencyPushButton, false);
+                MpvMotion.AnimatePressRelease(btn);
+            }
+            e.Handled = true;
+        };
+        return btn;
+    }
 
     private void ScheduleTelemetryTick()
     {
-        if (_uiTickHandler == null)
-            return;
-
+        if (_uiTickHandler == null) return;
         _uiTickHandler.PostDelayed(() =>
         {
             if (IsAttachedToWindow)
@@ -445,9 +675,9 @@ public sealed class TouchControlsOverlay : FrameLayout
                     long ramMb = AndroidPerformanceManager.GetProcessRamMb();
                     long vramMb = AndroidPerformanceManager.GetTextureVramMb();
                     string thermal = _perfManager.GetThermalLabel();
-                    string memLabel = vramMb > 0 ? $"{ramMb}MB • TEX {vramMb}MB" : $"{ramMb}MB";
-                    _telemetryPill.Text = $"{fps:F0} FPS • {ms:F1}ms • {memLabel} • {thermal}";
-                    _telemetryPill.SetTextColor(Color.ParseColor(fps >= 28f ? "#86EFAC" : (fps >= 18f ? "#FCD34D" : "#FCA5A5")));
+                    string memLabel = vramMb > 0 ? $"{ramMb}MB · {vramMb}MB" : $"{ramMb}MB";
+                    _telemetryPill.Text = $"{fps:F0} FPS · {ms:F1}ms · {memLabel} · {thermal}";
+                    _telemetryPill.SetTextColor(fps >= 28f ? _pal.Success : (fps >= 18f ? _pal.Warning : _pal.Danger));
                 }
 
                 if (_orGame != null && _driverPill != null)
@@ -464,81 +694,103 @@ public sealed class TouchControlsOverlay : FrameLayout
                             float spd = Math.Abs(loco.SpeedMpS) * factor;
                             var train = viewer.PlayerTrain;
                             float lim = train != null && train.AllowedMaxSpeedMpS > 0 && train.AllowedMaxSpeedMpS < 200f
-                                ? train.AllowedMaxSpeedMpS * factor
-                                : 0f;
+                                ? train.AllowedMaxSpeedMpS * factor : 0f;
                             string rev = loco.Direction == ORTS.Common.Direction.Forward ? "FWD"
                                 : loco.Direction == ORTS.Common.Direction.Reverse ? "REV" : "N";
                             float thr = Math.Clamp(loco.ThrottlePercent, 0f, 100f);
                             float dyn = Math.Clamp(loco.DynamicBrakePercent, 0f, 100f);
-                            string powerStr = dyn > 0.5f ? $"DYN {dyn:F0}%" : $"THR {thr:F0}%";
+                            string powerStr = dyn > 0.5f ? $"DYN {dyn:F0}%" : (thr > 0.5f ? $"THR {thr:F0}%" : "IDLE");
                             string limStr = lim > 0f ? $"/{lim:F0}" : "";
                             string brkStr = loco.BrakeSystem != null
-                                ? $" • BP {loco.BrakeSystem.BrakeLine1PressurePSI:F0} BC {loco.BrakeSystem.GetCylPressurePSI():F0}"
+                                ? $" · BP {loco.BrakeSystem.BrakeLine1PressurePSI:F0} BC {loco.BrakeSystem.GetCylPressurePSI():F0}"
                                 : "";
                             float grad = -loco.CurrentElevationPercent;
-                            string gradStr = Math.Abs(grad) >= 0.1f ? $" • {grad:+0.0;-0.0}%" : "";
-                            string alert = viewer.Simulator.Paused ? " • PAUSED" : (loco.WheelSlip ? " • SLIP!" : (loco.WheelSlipWarning ? " • SLIP?" : ""));
-                            _driverPill.Text = $"{spd:F1}{limStr} {unit} • {rev} • {powerStr}{brkStr}{gradStr}{alert}";
-                            _driverPill.SetTextColor(Color.ParseColor(
-                                (loco.WheelSlip || loco.WheelSlipWarning) ? "#FCD34D" : (lim > 0f && spd > lim + 2f ? "#FCA5A5" : "#E2E8F0")));
+                            string gradStr = Math.Abs(grad) >= 0.1f ? $" · {grad:+0.0;-0.0}%" : "";
+
+                            _driverPill.Text = $"{spd:F1}{limStr} {unit} · {rev}{brkStr}{gradStr}";
+                            bool speeding = lim > 0f && spd > lim + 2f;
+                            _driverPill.SetTextColor((loco.WheelSlip || loco.WheelSlipWarning) ? _pal.Warning : (speeding ? _pal.Danger : _pal.OnSurface));
 
                             if (_sysHeaderMeta != null)
-                                _sysHeaderMeta.Text = $"{spd:F0} {unit} • {powerStr}";
+                                _sysHeaderMeta.Text = $"{spd:F0} {unit} · {powerStr}";
 
+                            // Transient alert pill in open windshield
+                            if (!_emerHoldActive)
+                            {
+                                string nextAlert = viewer.Simulator.Paused ? "PAUSED"
+                                    : loco.WheelSlip ? "WHEEL SLIP!"
+                                    : loco.WheelSlipWarning ? "SLIP WARNING"
+                                    : speeding ? $"OVER LIMIT ({lim:F0})"
+                                    : string.Empty;
+                                if (nextAlert != _lastAlertText)
+                                {
+                                    _lastAlertText = nextAlert;
+                                    if (string.IsNullOrEmpty(nextAlert))
+                                        HideAlert();
+                                    else
+                                        ShowAlert(nextAlert, speeding || loco.WheelSlip ? _pal.Danger : _pal.Warning, Color.ParseColor("#161217"));
+                                }
+                            }
+
+                            // Update read-only Power display bar (NOT a slider)
                             bool isDyn = dyn > 0.5f;
                             float pct = isDyn ? dyn : thr;
-                            if (_thrBarLabel != null &&
-                                (Math.Abs(pct - _lastPowerVal) >= 0.5f || isDyn != _lastPowerIsDyn))
+                            if (Math.Abs(pct - _lastPowerVal) >= 0.5f || isDyn != _lastPowerIsDyn)
                             {
                                 _lastPowerVal = pct;
                                 _lastPowerIsDyn = isDyn;
-                                _thrBarLabel.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
-                                _thrBarLabel.SetTextColor(Color.ParseColor(pct < 0.5f ? "#94A3B8" : (isDyn ? "#38BDF8" : "#FBBF24")));
+                                _powerReadoutText.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
+                                _powerReadoutText.SetTextColor(pct < 0.5f ? _pal.OnSurfaceVariant : (isDyn ? _pal.Info : _pal.Warning));
+                                if (_powerFillBar.Parent is View pHost && _powerFillBar.LayoutParameters is LayoutParams flp)
+                                {
+                                    int targetW = (int)Math.Round(pHost.Width * (pct / 100f));
+                                    flp.Width = targetW;
+                                    _powerFillBar.LayoutParameters = flp;
+                                    _powerFillBar.Background = MpvShapes.Rounded(Context!, MpvThemeEngine.WithAlpha(isDyn ? _pal.Info : _pal.Success, 0.45f), MpvShapes.PillDp);
+                                }
                             }
 
                             int dir = (int)loco.Direction;
                             if (dir != _lastRevDir)
                             {
                                 _lastRevDir = dir;
-                                if (_revStateBadge != null)
-                                {
-                                    _revStateBadge.Text = loco.Direction == ORTS.Common.Direction.Forward ? "F"
-                                        : loco.Direction == ORTS.Common.Direction.Reverse ? "R" : "N";
-                                    _revStateBadge.SetTextColor(Color.ParseColor(
-                                        loco.Direction == ORTS.Common.Direction.Forward ? "#60A5FA"
-                                        : loco.Direction == ORTS.Common.Direction.Reverse ? "#FBBF24" : "#E2E8F0"));
-                                }
-                                UpdateTileGlow(_revFwdBtn, loco.Direction == ORTS.Common.Direction.Forward, "#60A5FA", "#1E2433");
-                                UpdateTileGlow(_revRevBtn, loco.Direction == ORTS.Common.Direction.Reverse, "#FBBF24", "#1E2433");
+                                StyleButton(_revFwdBtn, _pal.Info, loco.Direction == ORTS.Common.Direction.Forward);
+                                StyleButton(_revNeutBtn, _pal.SurfaceContainerHighest, loco.Direction == ORTS.Common.Direction.N);
+                                StyleButton(_revRevBtn, _pal.Warning, loco.Direction == ORTS.Common.Direction.Reverse);
                             }
 
                             bool paused = viewer.Simulator.Paused;
                             if (paused != _lastPausedState)
                             {
                                 _lastPausedState = paused;
-                                UpdateTileGlow(_pauseBtn, paused, "#FBBF24", "#0F766E");
+                                if (_pauseToggleBtn != null)
+                                {
+                                    if (_pauseToggleBtn.GetChildAt(0) is ImageView piv)
+                                        piv.SetImageResource(paused ? Resource.Drawable.ic_mpvrx_play : Resource.Drawable.ic_mpvrx_pause);
+                                    UpdateMorphCircle(_pauseToggleBtn, paused, _pal.Warning);
+                                }
                             }
 
                             bool lgt = loco.Headlight > 0;
-                            if (lgt != _lastLightState) { _lastLightState = lgt; UpdateTileGlow(_lightBtn, lgt, "#FBBF24", "#1E2433"); }
+                            if (lgt != _lastLightState) { _lastLightState = lgt; if (_lightBtn != null) UpdateMorphCircle(_lightBtn, lgt, _pal.Warning); }
 
                             if (loco is MSTSLocomotive mstsLoco)
                             {
                                 bool snd = mstsLoco.Sander;
-                                if (snd != _lastSandState) { _lastSandState = snd; UpdateTileGlow(_sandBtn, snd, "#38BDF8", "#1E2433"); }
+                                if (snd != _lastSandState) { _lastSandState = snd; if (_sandBtn != null) UpdateMorphCircle(_sandBtn, snd, _pal.Info); }
 
                                 bool bel = mstsLoco.Bell;
-                                if (bel != _lastBellState) { _lastBellState = bel; UpdateTileGlow(_bellBtn, bel, "#F59E0B", "#1E2433"); }
+                                if (bel != _lastBellState) { _lastBellState = bel; if (_bellBtn != null) UpdateMorphCircle(_bellBtn, bel, _pal.Warning); }
 
                                 bool wpr = mstsLoco.Wiper;
-                                if (wpr != _lastWiperState) { _lastWiperState = wpr; UpdateTileGlow(_wiperBtn, wpr, "#38BDF8", "#1E2433"); }
+                                if (wpr != _lastWiperState) { _lastWiperState = wpr; if (_wiperBtn != null) UpdateMorphCircle(_wiperBtn, wpr, _pal.Info); }
 
                                 bool pantoUp = mstsLoco.Pantographs != null &&
                                     (mstsLoco.Pantographs.State == PantographState.Up || mstsLoco.Pantographs.State == PantographState.Raising);
-                                if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; UpdateTileGlow(_pantoHeroBtn, pantoUp, "#38BDF8", "#1C2434"); }
+                                if (pantoUp != _lastPantoState) { _lastPantoState = pantoUp; StyleButton(_pantoHeroBtn, _pal.Info, pantoUp); }
 
                                 bool battOn = mstsLoco.LocomotivePowerSupply?.BatterySwitch?.On ?? false;
-                                if (battOn != _lastBattState) { _lastBattState = battOn; UpdateTileGlow(_battHeroBtn, battOn, "#34D399", "#1C2434"); }
+                                if (battOn != _lastBattState) { _lastBattState = battOn; StyleButton(_battHeroBtn, _pal.Success, battOn); }
                             }
                         }
                     }
@@ -546,131 +798,148 @@ public sealed class TouchControlsOverlay : FrameLayout
                 }
                 ScheduleTelemetryTick();
             }
-        }, 300);
+        }, 250);
     }
 
-    private void ToggleKeyboard()
+    private void ShowAlert(string text, Color bg, Color fg)
     {
-        _keyboardVisible = !_keyboardVisible;
-        _keyboardOverlay.Visibility = _keyboardVisible ? ViewStates.Visible : ViewStates.Gone;
-        UpdateButtonBg(_kbToggleBtn, _keyboardVisible ? "#0A84FF" : "#FA2D48", _btnAlpha);
-        if (!_keyboardVisible)
-            ReleaseAllStickyModifiers();
+        if (_alertPill == null) return;
+        _alertPill.Text = text;
+        _alertPill.SetTextColor(fg);
+        _alertPill.Background = MpvShapes.Rounded(Context!, bg, MpvShapes.PillDp);
+        MpvMotion.AnimateVisibility(_alertPill, true, offsetDpY: -8f, durationMs: 220);
     }
+
+    private void HideAlert()
+    {
+        if (_alertPill == null) return;
+        MpvMotion.AnimateVisibility(_alertPill, false, offsetDpY: -8f);
+    }
+
+    // =======================================================================
+    // TRANSLUCENT CAPSULE FULL PC KEYBOARD (mpvRx styling)
+    // =======================================================================
 
     private LinearLayout BuildTranslucentKeyboard(Context ctx)
     {
-        var kb = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
-        int p = Dp(5);
+        var kb = CreateGlassContainer(ctx, Orientation.Vertical, 20f);
+        int p = Dp(7);
         kb.SetPadding(p, p, p, p);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(120, 8, 12, 22));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.Argb(90, 148, 163, 184));
-        kb.Background = bg;
-
-        const int alpha = 150;
         const int h = 32;
 
-        // Row 1: Function & System keys
-        var r1 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r1, "ESC", Keys.Escape, "#B45309", 36, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F1", Keys.F1, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F2", Keys.F2, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F3", Keys.F3, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F4", Keys.F4, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F5", Keys.F5, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F6", Keys.F6, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F7", Keys.F7, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F8", Keys.F8, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F9", Keys.F9, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F10", Keys.F10, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F11", Keys.F11, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "F12", Keys.F12, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "PRT", Keys.PrintScreen, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r1, "PAUSE", Keys.Pause, "#0F766E", 46, h, alpha);
-        AddKeyHoldButton(ctx, r1, "DEL", Keys.Delete, "#7F1D1D", 36, h, alpha);
+        void AddKey(LinearLayout row, string lbl, Keys key, Color? tint = null, int w = 34)
+        {
+            var btn = CreateStyledButton(ctx, lbl, tint ?? _pal.SurfaceContainerHigh, w, h, 9.5f, false);
+            btn.Touch += (_, e) =>
+            {
+                var act = e.Event?.ActionMasked;
+                if (act == MotionEventActions.Down || act == MotionEventActions.PointerDown)
+                {
+                    UserInput.SetVirtualKey(key, true);
+                    UserInput.PulseVirtualKey(key);
+                    MpvMotion.AnimatePressDown(btn, 0.90f);
+                }
+                else if (act == MotionEventActions.Up || act == MotionEventActions.PointerUp || act == MotionEventActions.Cancel)
+                {
+                    UserInput.SetVirtualKey(key, false);
+                    MpvMotion.AnimatePressRelease(btn);
+                    ReleaseAllStickyModifiers();
+                }
+                e.Handled = true;
+            };
+            AddGapRight(btn, 3);
+            row.AddView(btn);
+        }
+
+        void AddMod(LinearLayout row, string lbl, ModifierKind kind, int w)
+        {
+            var btn = CreateStyledButton(ctx, lbl, _pal.SurfaceContainerHighest, w, h, 9.2f, false);
+            switch (kind)
+            {
+                case ModifierKind.Shift: _shiftButtons.Add(btn); break;
+                case ModifierKind.Ctrl: _ctrlButtons.Add(btn); break;
+                case ModifierKind.Alt: _altButtons.Add(btn); break;
+            }
+            btn.Click += (_, _) =>
+            {
+                switch (kind)
+                {
+                    case ModifierKind.Shift:
+                        _shiftLatched = !_shiftLatched;
+                        UserInput.SetVirtualKey(Keys.LeftShift, _shiftLatched);
+                        foreach (var b in _shiftButtons) StyleButton(b, _pal.Primary, _shiftLatched);
+                        break;
+                    case ModifierKind.Ctrl:
+                        _ctrlLatched = !_ctrlLatched;
+                        UserInput.SetVirtualKey(Keys.LeftControl, _ctrlLatched);
+                        foreach (var b in _ctrlButtons) StyleButton(b, _pal.Primary, _ctrlLatched);
+                        break;
+                    case ModifierKind.Alt:
+                        _altLatched = !_altLatched;
+                        UserInput.SetVirtualKey(Keys.LeftAlt, _altLatched);
+                        foreach (var b in _altButtons) StyleButton(b, _pal.Primary, _altLatched);
+                        break;
+                }
+            };
+            AddGapRight(btn, 3);
+            row.AddView(btn);
+        }
+
+        var r1 = CreateRow(ctx); AddGapBottom(r1, 3);
+        AddKey(r1, "ESC", Keys.Escape, _pal.Warning, 36);
+        foreach (var (l, k) in new[] { ("F1", Keys.F1), ("F2", Keys.F2), ("F3", Keys.F3), ("F4", Keys.F4), ("F5", Keys.F5), ("F6", Keys.F6), ("F7", Keys.F7), ("F8", Keys.F8), ("F9", Keys.F9), ("F10", Keys.F10), ("F11", Keys.F11), ("F12", Keys.F12) })
+            AddKey(r1, l, k, null, 33);
+        AddKey(r1, "PAUSE", Keys.Pause, _pal.Success, 46);
+        AddKey(r1, "DEL", Keys.Delete, _pal.Danger, 36);
         kb.AddView(r1);
 
-        // Row 2: Numbers & Symbols
-        var r2 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r2, "`", Keys.OemTilde, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "1", Keys.D1, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "2", Keys.D2, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "3", Keys.D3, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "4", Keys.D4, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "5", Keys.D5, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "6", Keys.D6, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "7", Keys.D7, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "8", Keys.D8, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "9", Keys.D9, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "0", Keys.D0, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r2, "-", Keys.OemMinus, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "=", Keys.OemPlus, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r2, "BKSP", Keys.Back, "#334155", 48, h, alpha);
-        AddKeyHoldButton(ctx, r2, "HOME", Keys.Home, "#334155", 40, h, alpha);
-        AddKeyHoldButton(ctx, r2, "PGUP", Keys.PageUp, "#334155", 40, h, alpha);
+        var r2 = CreateRow(ctx); AddGapBottom(r2, 3);
+        AddKey(r2, "`", Keys.OemTilde, null, 30);
+        foreach (var (l, k) in new[] { ("1", Keys.D1), ("2", Keys.D2), ("3", Keys.D3), ("4", Keys.D4), ("5", Keys.D5), ("6", Keys.D6), ("7", Keys.D7), ("8", Keys.D8), ("9", Keys.D9), ("0", Keys.D0), ("-", Keys.OemMinus), ("=", Keys.OemPlus) })
+            AddKey(r2, l, k, null, 34);
+        AddKey(r2, "BKSP", Keys.Back, _pal.SurfaceContainerHighest, 48);
+        AddKey(r2, "HOME", Keys.Home, _pal.SurfaceContainerHighest, 42);
+        AddKey(r2, "PGUP", Keys.PageUp, _pal.SurfaceContainerHighest, 42);
         kb.AddView(r2);
 
-        // Row 3: QWERTY
-        var r3 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r3, "TAB", Keys.Tab, "#334155", 42, h, alpha);
-        foreach (var (lbl, key) in new[] {
-            ("Q", Keys.Q), ("W", Keys.W), ("E", Keys.E), ("R", Keys.R), ("T", Keys.T),
-            ("Y", Keys.Y), ("U", Keys.U), ("I", Keys.I), ("O", Keys.O), ("P", Keys.P) })
-            AddKeyHoldButton(ctx, r3, lbl, key, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r3, "[", Keys.OemOpenBrackets, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r3, "]", Keys.OemCloseBrackets, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r3, "\\", Keys.OemBackslash, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r3, "END", Keys.End, "#334155", 40, h, alpha);
-        AddKeyHoldButton(ctx, r3, "PGDN", Keys.PageDown, "#334155", 40, h, alpha);
+        var r3 = CreateRow(ctx); AddGapBottom(r3, 3);
+        AddKey(r3, "TAB", Keys.Tab, _pal.SurfaceContainerHighest, 42);
+        foreach (var (l, k) in new[] { ("Q", Keys.Q), ("W", Keys.W), ("E", Keys.E), ("R", Keys.R), ("T", Keys.T), ("Y", Keys.Y), ("U", Keys.U), ("I", Keys.I), ("O", Keys.O), ("P", Keys.P), ("[", Keys.OemOpenBrackets), ("]", Keys.OemCloseBrackets), ("\\", Keys.OemBackslash) })
+            AddKey(r3, l, k, null, 33);
+        AddKey(r3, "END", Keys.End, _pal.SurfaceContainerHighest, 40);
+        AddKey(r3, "PGDN", Keys.PageDown, _pal.SurfaceContainerHighest, 40);
         kb.AddView(r3);
 
-        // Row 4: ASDF
-        var r4 = CreateRow(ctx);
-        AddKeyHoldButton(ctx, r4, "CAPS", Keys.CapsLock, "#334155", 44, h, alpha);
-        foreach (var (lbl, key) in new[] {
-            ("A", Keys.A), ("S", Keys.S), ("D", Keys.D), ("F", Keys.F), ("G", Keys.G),
-            ("H", Keys.H), ("J", Keys.J), ("K", Keys.K), ("L", Keys.L) })
-            AddKeyHoldButton(ctx, r4, lbl, key, "#1E293B", 35, h, alpha);
-        AddKeyHoldButton(ctx, r4, ";", Keys.OemSemicolon, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r4, "'", Keys.OemQuotes, "#1E293B", 32, h, alpha);
-        AddKeyHoldButton(ctx, r4, "ENTER", Keys.Enter, "#1D4ED8", 54, h, alpha);
-        AddKeyHoldButton(ctx, r4, "INS", Keys.Insert, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r4, "↑", Keys.Up, "#0F4C81", 36, h, alpha);
+        var r4 = CreateRow(ctx); AddGapBottom(r4, 3);
+        AddKey(r4, "CAPS", Keys.CapsLock, _pal.SurfaceContainerHighest, 44);
+        foreach (var (l, k) in new[] { ("A", Keys.A), ("S", Keys.S), ("D", Keys.D), ("F", Keys.F), ("G", Keys.G), ("H", Keys.H), ("J", Keys.J), ("K", Keys.K), ("L", Keys.L), (";", Keys.OemSemicolon), ("'", Keys.OemQuotes) })
+            AddKey(r4, l, k, null, 34);
+        AddKey(r4, "ENTER", Keys.Enter, _pal.Info, 56);
+        AddKey(r4, "↑", Keys.Up, _pal.Primary, 36);
         kb.AddView(r4);
 
-        // Row 5: ZXCV + Sticky Shift + Arrows
-        var r5 = CreateRow(ctx);
-        AddModifierButton(ctx, r5, "SHIFT", ModifierKind.Shift, 54, h, alpha);
-        foreach (var (lbl, key) in new[] {
-            ("Z", Keys.Z), ("X", Keys.X), ("C", Keys.C), ("V", Keys.V),
-            ("B", Keys.B), ("N", Keys.N), ("M", Keys.M) })
-            AddKeyHoldButton(ctx, r5, lbl, key, "#1E293B", 35, h, alpha);
-        AddKeyHoldButton(ctx, r5, ",", Keys.OemComma, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r5, ".", Keys.OemPeriod, "#1E293B", 34, h, alpha);
-        AddKeyHoldButton(ctx, r5, "/", Keys.OemQuestion, "#1E293B", 34, h, alpha);
-        AddModifierButton(ctx, r5, "SHIFT", ModifierKind.Shift, 52, h, alpha);
-        AddKeyHoldButton(ctx, r5, "←", Keys.Left, "#0F4C81", 36, h, alpha);
-        AddKeyHoldButton(ctx, r5, "↓", Keys.Down, "#0F4C81", 36, h, alpha);
-        AddKeyHoldButton(ctx, r5, "→", Keys.Right, "#0F4C81", 36, h, alpha);
+        var r5 = CreateRow(ctx); AddGapBottom(r5, 3);
+        AddMod(r5, "SHIFT", ModifierKind.Shift, 54);
+        foreach (var (l, k) in new[] { ("Z", Keys.Z), ("X", Keys.X), ("C", Keys.C), ("V", Keys.V), ("B", Keys.B), ("N", Keys.N), ("M", Keys.M), (",", Keys.OemComma), (".", Keys.OemPeriod), ("/", Keys.OemQuestion) })
+            AddKey(r5, l, k, null, 34);
+        AddMod(r5, "SHIFT", ModifierKind.Shift, 50);
+        AddKey(r5, "←", Keys.Left, _pal.Primary, 36);
+        AddKey(r5, "↓", Keys.Down, _pal.Primary, 36);
+        AddKey(r5, "→", Keys.Right, _pal.Primary, 36);
         kb.AddView(r5);
 
-        // Row 6: Modifiers + Space + Numpad + Hide
         var r6 = CreateRow(ctx);
-        AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
-        AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
-        AddKeyHoldButton(ctx, r6, "SPACE", Keys.Space, "#1E293B", 136, h, alpha);
-        AddModifierButton(ctx, r6, "ALT", ModifierKind.Alt, 44, h, alpha);
-        AddModifierButton(ctx, r6, "CTRL", ModifierKind.Ctrl, 48, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP0", Keys.NumPad0, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP2", Keys.NumPad2, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP4", Keys.NumPad4, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP6", Keys.NumPad6, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP8", Keys.NumPad8, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP+", Keys.Add, "#334155", 34, h, alpha);
-        AddKeyHoldButton(ctx, r6, "NP-", Keys.Subtract, "#334155", 34, h, alpha);
-        var hideBtn = CreateGlassButton(ctx, "HIDE", "#7F1D1D", 44, h, alpha);
+        AddMod(r6, "CTRL", ModifierKind.Ctrl, 48);
+        AddMod(r6, "ALT", ModifierKind.Alt, 42);
+        AddKey(r6, "SPACE", Keys.Space, null, 138);
+        AddMod(r6, "ALT", ModifierKind.Alt, 42);
+        AddMod(r6, "CTRL", ModifierKind.Ctrl, 48);
+        AddKey(r6, "NP0", Keys.NumPad0, _pal.SurfaceContainerHighest, 34);
+        AddKey(r6, "NP2", Keys.NumPad2, _pal.SurfaceContainerHighest, 34);
+        AddKey(r6, "NP4", Keys.NumPad4, _pal.SurfaceContainerHighest, 34);
+        AddKey(r6, "NP6", Keys.NumPad6, _pal.SurfaceContainerHighest, 34);
+        AddKey(r6, "NP8", Keys.NumPad8, _pal.SurfaceContainerHighest, 34);
+        var hideBtn = CreateStyledButton(ctx, "HIDE", _pal.Danger, 48, h, 9.5f, true);
         hideBtn.Click += (_, _) => ToggleKeyboard();
         r6.AddView(hideBtn);
         kb.AddView(r6);
@@ -680,188 +949,169 @@ public sealed class TouchControlsOverlay : FrameLayout
 
     private enum ModifierKind { Shift, Ctrl, Alt }
 
-    private void AddModifierButton(Context ctx, LinearLayout parent, string label, ModifierKind kind, int widthDp, int heightDp, int alpha)
-    {
-        var btn = CreateGlassButton(ctx, label, "#334155", widthDp, heightDp, alpha);
-        switch (kind)
-        {
-            case ModifierKind.Shift: _shiftButtons.Add(btn); break;
-            case ModifierKind.Ctrl: _ctrlButtons.Add(btn); break;
-            case ModifierKind.Alt: _altButtons.Add(btn); break;
-        }
-        btn.Click += (_, _) =>
-        {
-            switch (kind)
-            {
-                case ModifierKind.Shift:
-                    _shiftLatched = !_shiftLatched;
-                    UserInput.SetVirtualKey(Keys.LeftShift, _shiftLatched);
-                    foreach (var b in _shiftButtons) UpdateButtonBg(b, _shiftLatched ? "#0EA5E9" : "#334155", alpha);
-                    break;
-                case ModifierKind.Ctrl:
-                    _ctrlLatched = !_ctrlLatched;
-                    UserInput.SetVirtualKey(Keys.LeftControl, _ctrlLatched);
-                    foreach (var b in _ctrlButtons) UpdateButtonBg(b, _ctrlLatched ? "#0EA5E9" : "#334155", alpha);
-                    break;
-                case ModifierKind.Alt:
-                    _altLatched = !_altLatched;
-                    UserInput.SetVirtualKey(Keys.LeftAlt, _altLatched);
-                    foreach (var b in _altButtons) UpdateButtonBg(b, _altLatched ? "#0EA5E9" : "#334155", alpha);
-                    break;
-            }
-        };
-        parent.AddView(btn);
-    }
-
     private void ReleaseAllStickyModifiers()
     {
-        if (_shiftLatched)
-        {
-            _shiftLatched = false;
-            UserInput.SetVirtualKey(Keys.LeftShift, false);
-            foreach (var b in _shiftButtons) UpdateButtonBg(b, "#334155", 150);
-        }
-        if (_ctrlLatched)
-        {
-            _ctrlLatched = false;
-            UserInput.SetVirtualKey(Keys.LeftControl, false);
-            foreach (var b in _ctrlButtons) UpdateButtonBg(b, "#334155", 150);
-        }
-        if (_altLatched)
-        {
-            _altLatched = false;
-            UserInput.SetVirtualKey(Keys.LeftAlt, false);
-            foreach (var b in _altButtons) UpdateButtonBg(b, "#334155", 150);
-        }
+        if (_shiftLatched) { _shiftLatched = false; UserInput.SetVirtualKey(Keys.LeftShift, false); foreach (var b in _shiftButtons) StyleButton(b, _pal.SurfaceContainerHighest, false); }
+        if (_ctrlLatched) { _ctrlLatched = false; UserInput.SetVirtualKey(Keys.LeftControl, false); foreach (var b in _ctrlButtons) StyleButton(b, _pal.SurfaceContainerHighest, false); }
+        if (_altLatched) { _altLatched = false; UserInput.SetVirtualKey(Keys.LeftAlt, false); foreach (var b in _altButtons) StyleButton(b, _pal.SurfaceContainerHighest, false); }
     }
 
-    private LinearLayout CreateGlassPanel(Context ctx, Orientation orientation, int cornerDp = 16)
+    // =======================================================================
+    // GLASS / MORPHING COMPONENT FACTORIES
+    // =======================================================================
+
+    private LinearLayout CreateGlassContainer(Context ctx, Orientation orientation, float cornerDp)
     {
-        var panel = new LinearLayout(ctx) { Orientation = orientation };
-        int p = Dp(4);
-        panel.SetPadding(p, p, p, p);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(_panelAlpha, 18, 19, 25));
-        bg.SetCornerRadius(Dp(cornerDp));
-        bg.SetStroke(Dp(1), Color.Argb(34, 255, 255, 255));
-        panel.Background = bg;
-        return panel;
+        var box = new LinearLayout(ctx) { Orientation = orientation };
+        box.Background = MakeGlassPillBg(ctx, null, cornerDp);
+        return box;
     }
 
-    private LinearLayout CreateRow(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
-    private LinearLayout CreateCol(Context ctx) => new LinearLayout(ctx) { Orientation = Orientation.Vertical };
-
-    private Button CreateGlassButton(Context ctx, string label, string hexColor, int widthDp, int heightDp, int alpha = -1)
+    private Drawable MakeGlassPillBg(Context ctx, Color? tintOverride, float cornerDp)
     {
-        int effectiveAlpha = alpha >= 0 ? alpha : _btnAlpha;
+        Color tint = tintOverride ?? MpvThemeEngine.WithAlpha(_pal.SurfaceContainer, MpvThemeEngine.GlassEnabled ? 0.56f * _opacityLevel : 0.78f * _opacityLevel);
+        return MpvShapes.GlassSurface(ctx, cornerDp, tint, _opacityLevel, forceBorder: true);
+    }
+
+    private FrameLayout CreateGlassCircleIcon(Context ctx, int iconResId, int sizeDp, int iconDp, Color iconTint, Color? containerOverride = null)
+    {
+        var box = new FrameLayout(ctx)
+        {
+            Clickable = true,
+            Focusable = true
+        };
+        int px = DpS(sizeDp);
+        box.LayoutParameters = new LinearLayout.LayoutParams(px, px);
+        Color fill = containerOverride ?? MpvThemeEngine.WithAlpha(_pal.SurfaceContainerHigh, (MpvThemeEngine.GlassEnabled ? 0.58f : 0.78f) * _opacityLevel);
+        Color border = MpvThemeEngine.WithAlpha(Color.White, MpvThemeEngine.GlassBorderEnabled ? 0.22f : 0f);
+        var morph = new MpvShapes.MorphingControlDrawable(ctx, fill, border, 0.50f, 1f, MpvThemeEngine.GlassEnabled);
+        box.Background = MpvShapes.WithRipple(morph, MpvThemeEngine.WithAlpha(_pal.Primary, 0.28f));
+        box.Tag = morph;
+
+        var iv = new ImageView(ctx);
+        iv.SetImageResource(iconResId);
+        iv.ImageTintList = ColorStateList.ValueOf(iconTint);
+        int ipx = DpS(iconDp);
+        iv.LayoutParameters = new LayoutParams(ipx, ipx, GravityFlags.Center);
+        box.AddView(iv);
+
+        MpvMotion.AttachPressFeedback(box, 0.92f, haptics: true);
+        return box;
+    }
+
+    private void UpdateMorphCircle(FrameLayout box, bool active, Color activeAccent)
+    {
+        Color activeFill = MpvThemeEngine.WithAlpha(activeAccent, 0.34f + 0.30f * _opacityLevel);
+        Color idleFill = MpvThemeEngine.WithAlpha(_pal.SurfaceContainerHigh, (MpvThemeEngine.GlassEnabled ? 0.58f : 0.78f) * _opacityLevel);
+        MpvComponents.SetMorphButtonActive(box, active, activeFill, activeAccent, idleFill, _pal.OnSurface, MpvThemeEngine.GlassEnabled);
+    }
+
+    private Button CreateStyledButton(Context ctx, string label, Color accent, int widthDp, int heightDp, float textSp, bool isTinted)
+    {
         var btn = new Button(ctx)
         {
             Text = label,
-            TextSize = 10f * _uiScale
+            TextSize = textSp * _uiScale
         };
-        btn.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        btn.SetTextColor(Color.White);
+        btn.Typeface = MpvThemeEngine.DisplayBold;
         btn.SetAllCaps(false);
+        btn.SetIncludeFontPadding(false);
         btn.SetMinWidth(0);
         btn.SetMinHeight(0);
         btn.SetMinimumWidth(0);
         btn.SetMinimumHeight(0);
-        btn.SetPadding(Dp(2), Dp(1), Dp(2), Dp(1));
-        UpdateButtonBg(btn, hexColor, effectiveAlpha);
-
-        var lp = new LinearLayout.LayoutParams(Dp((int)Math.Round(widthDp * _uiScale)), Dp((int)Math.Round(heightDp * _uiScale)));
-        int gap = Dp(2);
-        lp.SetMargins(gap, gap, gap, gap);
-        btn.LayoutParameters = lp;
+        btn.SetPadding(Dp(2), 0, Dp(2), 0);
+        btn.LayoutParameters = new LinearLayout.LayoutParams(DpS(widthDp), DpS(heightDp));
+        StyleButton(btn, accent, isTinted);
         return btn;
     }
 
-    private void UpdateButtonBg(Button btn, string hexColor, int alpha)
+    private void StyleButton(Button btn, Color accent, bool active)
     {
-        var baseColor = Color.ParseColor(hexColor);
-        var bg = new GradientDrawable();
-        bg.SetColor(Color.Argb(alpha, baseColor.R, baseColor.G, baseColor.B));
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(1), Color.Argb(54, 255, 255, 255));
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-        {
-            var ripple = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(90, 255, 255, 255)), bg, null);
-            btn.Background = ripple;
-        }
-        else
-        {
-            btn.Background = bg;
-        }
+        Color fill = active
+            ? MpvThemeEngine.WithAlpha(accent, Math.Clamp(0.45f + 0.38f * _opacityLevel, 0.4f, 0.92f))
+            : MpvThemeEngine.WithAlpha(_pal.SurfaceContainerHigh, Math.Clamp(0.62f * _opacityLevel, 0.25f, 0.85f));
+        Color stroke = active
+            ? MpvThemeEngine.WithAlpha(MpvThemeEngine.Lighten(accent, 0.25f), 0.75f)
+            : MpvThemeEngine.WithAlpha(Color.White, 0.16f);
+        float radius = active ? 15f : 18f;
+        var bg = MpvShapes.Rounded(Context!, fill, radius, stroke, active ? 1.5f : 1f);
+        btn.Background = MpvShapes.WithRipple(bg, MpvThemeEngine.WithAlpha(Color.White, 0.28f));
+        btn.SetTextColor(active ? MpvThemeEngine.AccessibleContentColor(fill) : _pal.OnSurface);
     }
 
-    private void UpdateTileGlow(Button? btn, bool active, string glowHex, string baseHex)
+    private Button CreateHoldPill(Context ctx, string label, UserCommand command, Color accent, int widthDp, int heightDp, float textSp, bool isTinted)
     {
-        if (btn == null) return;
-        if (!active)
-        {
-            UpdateButtonBg(btn, baseHex, _btnAlpha);
-            return;
-        }
-        var glow = Color.ParseColor(glowHex);
-        var bg = new GradientDrawable(
-            GradientDrawable.Orientation.TlBr,
-            new[] { Color.Argb(175, glow.R, glow.G, glow.B).ToArgb(), Color.Argb(115, glow.R / 2, glow.G / 2, glow.B / 2).ToArgb() });
-        bg.SetCornerRadius(Dp(12));
-        bg.SetStroke(Dp(2), Color.Argb(245, glow.R, glow.G, glow.B));
-        if (OperatingSystem.IsAndroidVersionAtLeast(21))
-            btn.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(100, 255, 255, 255)), bg, null);
-        else
-            btn.Background = bg;
+        var btn = CreateStyledButton(ctx, label, accent, widthDp, heightDp, textSp, isTinted);
+        AttachHoldCommand(btn, command);
+        return btn;
     }
 
-    private Button AddHoldButton(Context ctx, LinearLayout parent, string label, UserCommand command, string hexColor, int widthDp, int heightDp)
+    private Button AddHoldPill(Context ctx, LinearLayout parent, string label, UserCommand command, Color accent, int widthDp, int heightDp, float textSp, bool isTinted = false)
     {
-        var btn = CreateGlassButton(ctx, label, hexColor, widthDp, heightDp);
+        var btn = CreateHoldPill(ctx, label, command, accent, widthDp, heightDp, textSp, isTinted);
+        parent.AddView(btn);
+        return btn;
+    }
+
+    private void AddHoldPill(Context ctx, LinearLayout parent, string label, Keys key, Color accent, int widthDp, int heightDp, float textSp)
+    {
+        var btn = CreateStyledButton(ctx, label, accent, widthDp, heightDp, textSp, true);
         btn.Touch += (_, e) =>
+        {
+            var act = e.Event?.ActionMasked;
+            if (act == MotionEventActions.Down || act == MotionEventActions.PointerDown)
+            {
+                UserInput.SetVirtualKey(key, true);
+                UserInput.PulseVirtualKey(key);
+                MpvMotion.AnimatePressDown(btn, 0.92f);
+            }
+            else if (act == MotionEventActions.Up || act == MotionEventActions.PointerUp || act == MotionEventActions.Cancel)
+            {
+                UserInput.SetVirtualKey(key, false);
+                MpvMotion.AnimatePressRelease(btn);
+            }
+            e.Handled = true;
+        };
+        parent.AddView(btn);
+    }
+
+    private void AttachHoldCommand(View view, UserCommand command)
+    {
+        view.Touch += (_, e) =>
         {
             var action = e.Event?.ActionMasked;
             if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
             {
                 UserInput.SetTouchCommand(command, true);
                 UserInput.PulseTouchCommand(command);
-                try { btn.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
-                btn.Alpha = 0.6f;
+                try { view.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } catch { }
+                MpvMotion.AnimatePressDown(view, 0.92f);
             }
             else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
             {
                 UserInput.SetTouchCommand(command, false);
-                btn.Alpha = 1.0f;
+                MpvMotion.AnimatePressRelease(view);
             }
             e.Handled = true;
         };
-
-        parent.AddView(btn);
-        return btn;
     }
 
-    private void AddKeyHoldButton(Context ctx, LinearLayout parent, string label, Keys key, string hexColor, int widthDp, int heightDp, int alpha)
+    private static LinearLayout CreateRow(Context ctx) => new(ctx) { Orientation = Orientation.Horizontal };
+    private static LinearLayout CreateCol(Context ctx) => new(ctx) { Orientation = Orientation.Vertical };
+
+    private void AddGapRight(View v, int dp)
     {
-        var btn = CreateGlassButton(ctx, label, hexColor, widthDp, heightDp, alpha);
-        btn.Touch += (_, e) =>
-        {
-            var action = e.Event?.ActionMasked;
-            if (action == MotionEventActions.Down || action == MotionEventActions.PointerDown)
-            {
-                UserInput.SetVirtualKey(key, true);
-                UserInput.PulseVirtualKey(key);
-                btn.Alpha = 0.55f;
-            }
-            else if (action == MotionEventActions.Up || action == MotionEventActions.PointerUp || action == MotionEventActions.Cancel)
-            {
-                UserInput.SetVirtualKey(key, false);
-                btn.Alpha = 1.0f;
-                ReleaseAllStickyModifiers();
-            }
-            e.Handled = true;
-        };
-
-        parent.AddView(btn);
+        if (v.LayoutParameters is LinearLayout.LayoutParams lp) lp.RightMargin = Dp(dp);
+        else v.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = Dp(dp) };
     }
 
-    private int Dp(int dp) => (int)(dp * (Resources?.DisplayMetrics?.Density ?? 2f));
+    private void AddGapBottom(View v, int dp)
+    {
+        if (v.LayoutParameters is LinearLayout.LayoutParams lp) lp.BottomMargin = Dp(dp);
+        else v.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(dp) };
+    }
+
+    private int Dp(int dp) => MpvThemeEngine.Dp(Context!, dp);
+    private int DpS(int dp) => MpvThemeEngine.Dp(Context!, (int)Math.Round(dp * _uiScale));
 }

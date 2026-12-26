@@ -242,6 +242,8 @@ public class MainActivity : AndroidGameActivity
         {
             if (mode == "runactivity")
             {
+                Orts.Android.Ui.MpvThemeEngine.Init(this);
+                Orts.Android.Ui.ControlLayoutPreferences.Load(this);
                 float overlayScale = Intent?.GetFloatExtra("overlayScale", 1.0f) ?? 1.0f;
                 int overlayOpacity = Intent?.GetIntExtra("overlayOpacity", 80) ?? 80;
                 bool showTelemetry = Intent?.GetBooleanExtra("showTelemetry", true) ?? true;

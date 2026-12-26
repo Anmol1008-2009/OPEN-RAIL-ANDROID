@@ -308,8 +308,10 @@ public class LauncherActivity : AndroidGameActivity
     {
         base.OnCreate(savedInstanceState);
         ORTS.Common.CrashLogger.Install();
-        Window?.SetStatusBarColor(Color.ParseColor(LauncherTheme.BgRootTop));
-        Window?.SetNavigationBarColor(Color.ParseColor(LauncherTheme.BgRail));
+        MpvThemeEngine.Init(this);
+        ControlLayoutPreferences.Load(this);
+        Window?.SetStatusBarColor(MpvThemeEngine.Current.Background);
+        Window?.SetNavigationBarColor(MpvThemeEngine.Current.Background);
         LoadPrefs();
         _hadAllFilesAccess = AndroidStorageHelper.HasAllFilesAccess();
         try
@@ -671,105 +673,43 @@ public class LauncherActivity : AndroidGameActivity
 
     private void BuildUi()
     {
-        var root = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        root.Background = LauncherTheme.CreateRootCanvasDrawable();
+        // Clear dynamic widget collections so live radial theme rebuilds never duplicate entries.
+        _tabPanels.Clear();
+        _driveModeButtons.Clear();
+        _dayChips.Clear();
+        _timeChips.Clear();
+        _seasonChips.Clear();
+        _weatherChips.Clear();
+        _routeFilterButtons.Clear();
+        _navTabBoxes.Clear();
+        _navTabLabels.Clear();
+        _navIndicators.Clear();
 
-        // 1. Left Dark Navigation Rail
-        var rail = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        rail.SetBackgroundColor(Color.ParseColor(LauncherTheme.BgRail));
-        rail.SetPadding(Dp(12), Dp(14), Dp(12), Dp(12));
-        rail.LayoutParameters = new LinearLayout.LayoutParams(Dp(208), ViewGroup.LayoutParams.MatchParent);
+        var p = MpvThemeEngine.Current;
+        Window?.SetStatusBarColor(p.Background);
+        Window?.SetNavigationBarColor(p.Background);
 
-        var brandRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        brandRow.SetGravity(GravityFlags.CenterVertical);
-        brandRow.SetPadding(Dp(4), 0, 0, Dp(14));
+        _rootHost = new FrameLayout(this);
+        _rootHost.Background = LauncherTheme.CreateRootCanvasDrawable();
 
-        var logoTile = new TextView(this)
+        var stage = new LinearLayout(this)
         {
-            Text = "OR",
-            TextSize = 14f,
-            Gravity = GravityFlags.Center
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
-        logoTile.SetTextColor(Color.ParseColor("#081018"));
-        logoTile.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        var logoBg = new GradientDrawable(
-            GradientDrawable.Orientation.TlBr,
-            new[] { Color.ParseColor(LauncherTheme.AccentAmberSoft).ToArgb(), Color.ParseColor(LauncherTheme.AccentAmber).ToArgb() });
-        logoBg.SetCornerRadius(Dp(10));
-        logoTile.Background = logoBg;
-        logoTile.LayoutParameters = new LinearLayout.LayoutParams(Dp(38), Dp(38)) { RightMargin = Dp(10) };
-        brandRow.AddView(logoTile);
-
-        var brandCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var brandTitle = new TextView(this) { Text = "OPEN RAILS", TextSize = 16f };
-        brandTitle.SetTextColor(Color.ParseColor(LauncherTheme.TextPrimary));
-        brandTitle.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        brandCol.AddView(brandTitle);
-
-        var brandSub = new TextView(this) { Text = "MOBILE CAB DESK", TextSize = 10f };
-        brandSub.SetTextColor(Color.ParseColor(LauncherTheme.AccentCyan));
-        brandSub.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        brandCol.AddView(brandSub);
-        brandRow.AddView(brandCol);
-        rail.AddView(brandRow);
-
-        AddNavItem(rail, "Drive", "Activity / Explore", 0);
-        AddNavItem(rail, "Consist Studio", "3D Preview & Builder", 1);
-        AddNavItem(rail, "Routes", "Catalog & Folders", 2);
-        AddNavItem(rail, "Settings", "Presets, HUD & Sim", 3);
-
-        rail.AddView(new View(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
-        });
-
-        _routeCountBadge = CreateRailPill("0 routes • 0 consists", LauncherTheme.TextSecondary);
-        rail.AddView(_routeCountBadge);
-
-        _storageBadge = CreateRailPill("Checking storage...", LauncherTheme.TextSecondary);
-        _storageBadge.Clickable = true;
-        _storageBadge.Click += (_, _) =>
-        {
-            if (!AndroidStorageHelper.HasAllFilesAccess())
-                AndroidStorageHelper.RequestAllFilesAccess(this);
-            else
-            {
-                SelectTab(2);
-                ToggleRoutesSubView(showStorage: true);
-            }
-        };
-        ((LinearLayout.LayoutParams)_storageBadge.LayoutParameters!).TopMargin = Dp(6);
-        rail.AddView(_storageBadge);
-
-        var ramBadge = CreateRailPill(GetDeviceRamText(), LauncherTheme.TextMuted);
-        ((LinearLayout.LayoutParams)ramBadge.LayoutParameters!).TopMargin = Dp(6);
-        rail.AddView(ramBadge);
-
-        root.AddView(rail);
-
-        var divider = new View(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(Dp(1), ViewGroup.LayoutParams.MatchParent)
-        };
-        divider.SetBackgroundColor(Color.ParseColor(LauncherTheme.BorderSubtle));
-        root.AddView(divider);
-
-        // 2. Right Stage: Top Status Bar + Active Panel Stack
-        var stage = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        stage.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
-        stage.SetPadding(Dp(16), Dp(10), Dp(16), Dp(10));
+        stage.SetPadding(Dp(16), Dp(10), Dp(16), 0);
 
         BuildTopStatusBar(stage);
 
-        _statusBanner = new TextView(this)
-        {
-            Text = "Ready — choose your route, path, and consist.",
-            TextSize = 12f
-        };
+        _statusBanner = MpvComponents.MakeText(
+            this,
+            "Ready — select your route, path, and consist.",
+            11.5f,
+            p.OnSurfaceVariant,
+            MpvThemeEngine.BodyMedium);
         _statusBanner.SetSingleLine(true);
         _statusBanner.Ellipsize = TextUtils.TruncateAt.End;
-        _statusBanner.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
-        _statusBanner.SetPadding(Dp(2), Dp(4), Dp(2), Dp(8));
+        _statusBanner.SetPadding(Dp(4), Dp(4), Dp(4), Dp(6));
         stage.AddView(_statusBanner);
 
         var panelStack = new FrameLayout(this)
@@ -777,134 +717,336 @@ public class LauncherActivity : AndroidGameActivity
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
 
+        // Tab 0: Unified Drive (Route + Path + Consist + Activity/Timetable/Explore/Resume + Env)
         panelStack.AddView(BuildDriveTab());
+
+        // Tab 1: Consist Studio (3D Preview + Builder)
         panelStack.AddView(BuildConsistStudioTab());
-        panelStack.AddView(BuildRoutesTab());
+
+        // Tab 2: Settings (Presets, Appearance/Themes, In-Game Controls, Rendering, Physics)
         panelStack.AddView(BuildSettingsTab());
 
-        stage.AddView(panelStack);
-        root.AddView(stage);
-        SetContentView(root);
+        // Tab 3: About (Exact mpvRx About layout + Storage & Logs diagnostics)
+        var aboutView = MpvAboutView.Build(
+            this,
+            onOpenThemes: () => MpvThemePickerSheet.Show(this, _rootHost!, RebuildUiAfterThemeChange),
+            onOpenStorage: OpenStorageToolsSheet,
+            onOpenLastError: () =>
+            {
+                CheckLastDebugLogError();
+                if (_statusBanner != null) ShowToast(_statusBanner.Text ?? "Log checked.");
+            });
+        aboutView.LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
+        _tabPanels.Add(aboutView);
+        panelStack.AddView(aboutView);
 
-        SelectTab(0);
+        stage.AddView(panelStack);
+        _rootHost.AddView(stage);
+
+        // Signature mpvRx Floating Translucent Pill Bottom Navigation Bar
+        var navItems = new[]
+        {
+            new MpvFloatingNavBar.NavItem("Drive", Resource.Drawable.ic_mpvrx_train),
+            new MpvFloatingNavBar.NavItem("Studio", Resource.Drawable.ic_mpvrx_layers),
+            new MpvFloatingNavBar.NavItem("Settings", Resource.Drawable.ic_mpvrx_tune),
+            new MpvFloatingNavBar.NavItem("About", Resource.Drawable.ic_mpvrx_info),
+        };
+        _floatingNavBar = new MpvFloatingNavBar(this, navItems, _selectedTab, SelectTab);
+        var navLp = new FrameLayout.LayoutParams(
+            Math.Min(Dp(460), (Resources?.DisplayMetrics?.WidthPixels ?? 1280) - Dp(28)),
+            Dp(56),
+            GravityFlags.Bottom | GravityFlags.CenterHorizontal)
+        {
+            BottomMargin = Dp(12)
+        };
+        _rootHost.AddView(_floatingNavBar, navLp);
+
+        SetContentView(_rootHost);
+        SelectTab(Math.Clamp(_selectedTab, 0, Math.Max(0, _tabPanels.Count - 1)));
+    }
+
+    private void RebuildUiAfterThemeChange()
+    {
+        int prevTab = _selectedTab;
+        DetachBuilderPreview();
+        BuildUi();
+        _selectedTab = Math.Clamp(prevTab, 0, Math.Max(0, _tabPanels.Count - 1));
+        SelectTab(_selectedTab);
+        RefreshStorageStatus();
+        RefreshDriveModeUi();
+        RefreshEnvAndDayChips();
+        UpdateAllStatusDisplays();
     }
 
     private void BuildTopStatusBar(LinearLayout stage)
     {
-        var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        bar.Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.BgStatusBar, LauncherTheme.BorderSubtle, 14, 1);
-        bar.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
-        bar.SetGravity(GravityFlags.CenterVertical);
-        bar.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        var p = MpvThemeEngine.Current;
+        var topRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        topRow.SetGravity(GravityFlags.CenterVertical);
+        topRow.SetPadding(0, Dp(2), 0, Dp(6));
+        topRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
 
-        LinearLayout MakeTelemetrySlot(string label, out TextView valView, float weight, string valColor, Action? onTap = null)
+        // Brand Wordmark (exact mpvRx BrowserTopBar feel)
+        var iconTile = new FrameLayout(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(38), Dp(38)) { RightMargin = Dp(10) }
+        };
+        iconTile.Background = MpvShapes.Rounded(this, p.PrimaryContainer, 12f, MpvThemeEngine.WithAlpha(p.Primary, 0.35f), 1f);
+        var logoIcon = new ImageView(this);
+        logoIcon.SetImageResource(Resource.Drawable.ic_launcher);
+        logoIcon.SetScaleType(ImageView.ScaleType.CenterCrop);
+        logoIcon.LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
+        iconTile.AddView(logoIcon);
+        topRow.AddView(iconTile);
+
+        var brandCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        brandCol.SetPadding(0, 0, Dp(12), 0);
+        var wordmark = MpvComponents.MakeText(this, "OpenRails", 20f, p.Primary, MpvThemeEngine.DisplayBlack);
+        brandCol.AddView(wordmark);
+        _routeCountBadge = MpvComponents.MakeText(this, "0 routes · 0 consists", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyMedium, tabular: true);
+        brandCol.AddView(_routeCountBadge);
+        topRow.AddView(brandCol);
+
+        // Live active route/consist compact pill bar (center)
+        var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        bar.Background = MpvShapes.Rounded(this, p.SurfaceContainer, MpvShapes.PillDp, MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.28f), 1f);
+        bar.SetPadding(Dp(12), Dp(5), Dp(12), Dp(5));
+        bar.SetGravity(GravityFlags.CenterVertical);
+        bar.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(42), 1f) { RightMargin = Dp(10) };
+
+        LinearLayout MakeSlot(string label, out TextView valView, float weight, Color valColor, Action? onTap = null)
         {
             var col = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            col.SetMinimumHeight(Dp(40));
             col.SetGravity(GravityFlags.CenterVertical);
-            col.SetPadding(Dp(8), Dp(2), Dp(8), Dp(2));
+            col.SetPadding(Dp(6), 0, Dp(6), 0);
             col.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, weight);
-
-            var lbl = new TextView(this) { Text = label, TextSize = 9.5f };
-            lbl.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
-            lbl.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-            col.AddView(lbl);
-
-            valView = new TextView(this) { Text = "—", TextSize = 13f };
-            valView.SetTextColor(Color.ParseColor(valColor));
-            valView.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+            col.AddView(MpvComponents.MakeText(this, label, 8.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyBold));
+            valView = MpvComponents.MakeText(this, "—", 11.5f, valColor, MpvThemeEngine.BodySemiBold, tabular: true);
             valView.SetSingleLine(true);
             valView.Ellipsize = TextUtils.TruncateAt.End;
             col.AddView(valView);
-
             if (onTap != null)
             {
                 col.Clickable = true;
                 col.Focusable = true;
-                col.Background = LauncherTheme.MakeRippleBg(this, new ColorDrawable(Color.Transparent));
                 col.Click += (_, _) => onTap();
             }
             return col;
         }
 
-        View MakeSlotSep()
+        View MakeSep()
         {
-            var v = new View(this)
-            {
-                LayoutParameters = new LinearLayout.LayoutParams(Dp(1), Dp(28)) { LeftMargin = Dp(4), RightMargin = Dp(4) }
-            };
-            v.SetBackgroundColor(Color.ParseColor(LauncherTheme.BorderSubtle));
+            var v = new View(this) { LayoutParameters = new LinearLayout.LayoutParams(Math.Max(1, Dp(1)), Dp(20)) };
+            v.SetBackgroundColor(MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.28f));
             return v;
         }
 
-        bar.AddView(MakeTelemetrySlot("ROUTE", out _topRouteValue, 1.3f, LauncherTheme.TextPrimary, () => SelectTab(2)));
-        bar.AddView(MakeSlotSep());
-        bar.AddView(MakeTelemetrySlot("ACTIVE CONSIST", out _topConsistValue, 1.4f, LauncherTheme.AccentAmberSoft, () => SelectTab(1)));
-        bar.AddView(MakeSlotSep());
-        bar.AddView(MakeTelemetrySlot("VEHICLES", out _topVehiclesValue, 0.9f, LauncherTheme.AccentCyan));
-        bar.AddView(MakeSlotSep());
-        bar.AddView(MakeTelemetrySlot("LENGTH • MASS", out _topSpecValue, 1.0f, LauncherTheme.AccentGreen));
+        bar.AddView(MakeSlot("ROUTE", out _topRouteValue, 1.25f, p.OnSurface, () => OpenRoutesCatalogSheet()));
+        bar.AddView(MakeSep());
+        bar.AddView(MakeSlot("CONSIST", out _topConsistValue, 1.35f, p.Primary, () => SelectTab(1)));
+        bar.AddView(MakeSep());
+        bar.AddView(MakeSlot("STOCK", out _topVehiclesValue, 0.75f, p.Secondary));
+        bar.AddView(MakeSep());
+        bar.AddView(MakeSlot("SPEC", out _topSpecValue, 0.85f, p.Success));
+        topRow.AddView(bar);
 
-        stage.AddView(bar);
+        // Trailing Circular mpvRx Action Icons
+        var themeBtn = MpvComponents.MakeCircleIconButton(this, Resource.Drawable.ic_mpvrx_palette, 40, 20, glass: true, p.Primary, null, () =>
+            MpvThemePickerSheet.Show(this, _rootHost!, RebuildUiAfterThemeChange));
+        if (themeBtn.LayoutParameters is LinearLayout.LayoutParams tlp) tlp.RightMargin = Dp(6);
+        topRow.AddView(themeBtn);
+
+        var folderBtn = MpvComponents.MakeCircleIconButton(this, Resource.Drawable.ic_mpvrx_folder, 40, 19, glass: true, p.OnSurface, null, OpenStorageToolsSheet);
+        if (folderBtn.LayoutParameters is LinearLayout.LayoutParams flp) flp.RightMargin = Dp(6);
+        topRow.AddView(folderBtn);
+
+        var scanBtn = MpvComponents.MakeCircleIconButton(this, Resource.Drawable.ic_mpvrx_refresh, 40, 20, glass: true, p.OnSurface, null, () =>
+        {
+            RefreshStorageStatus();
+            ScanContent();
+            ShowToast("Rescanned routes & consists");
+        });
+        if (scanBtn.LayoutParameters is LinearLayout.LayoutParams slp) slp.RightMargin = Dp(6);
+        topRow.AddView(scanBtn);
+
+        var gearBtn = MpvComponents.MakeCircleIconButton(this, Resource.Drawable.ic_mpvrx_settings, 40, 20, glass: true, p.OnSurface, null, () => SelectTab(2));
+        topRow.AddView(gearBtn);
+
+        // Keep _storageBadge initialized invisibly so existing RefreshStorageStatus updates it safely
+        _storageBadge = MpvComponents.MakeText(this, "Checking storage...", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyMedium);
+
+        stage.AddView(topRow);
     }
 
-    private void AddNavItem(LinearLayout rail, string title, string subtitle, int index)
+    private void OpenRoutesCatalogSheet()
     {
-        var box = new LinearLayout(this)
+        if (_routes.Count == 0)
         {
-            Orientation = Orientation.Horizontal,
-            Clickable = true,
-            Focusable = true
-        };
-        box.SetGravity(GravityFlags.CenterVertical);
-        box.SetMinimumHeight(Dp(54));
-        box.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            OpenStorageToolsSheet();
+            return;
+        }
+        var p = MpvThemeEngine.Current;
+        var container = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        Dialog? dlg = null;
+
+        var searchPill = MpvComponents.MakeSearchPill(this, "Search routes (Mumbai, Delhi, Konkan...)", out var search);
+        container.AddView(searchPill);
+
+        var filterRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        filterRow.SetPadding(0, 0, 0, Dp(8));
+        var filterChips = new List<(Button Btn, int Val)>();
+        var list = new List<RouteEntry>();
+        var listView = new global::Android.Widget.ListView(this)
         {
-            BottomMargin = Dp(6)
+            DividerHeight = Dp(6),
+            Divider = new ColorDrawable(Color.Transparent),
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(260))
         };
-        box.LayoutParameters = lp;
 
-        var indicator = new View(this)
+        void ReloadList()
         {
-            LayoutParameters = new LinearLayout.LayoutParams(Dp(4), Dp(28)) { RightMargin = Dp(10) }
+            string q = search.Text?.Trim() ?? string.Empty;
+            list.Clear();
+            foreach (var r in _routes)
+            {
+                bool matchFilter = _routeElectrifiedFilter == 0 ||
+                    (_routeElectrifiedFilter == 1 && r.IsElectrified) ||
+                    (_routeElectrifiedFilter == 2 && !r.IsElectrified);
+                bool matchQ = string.IsNullOrEmpty(q) || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || r.Description.Contains(q, StringComparison.OrdinalIgnoreCase);
+                if (matchFilter && matchQ) list.Add(r);
+            }
+            listView.Adapter = new RouteCatalogSheetAdapter(this, list, _selectedRouteIdx >= 0 && _selectedRouteIdx < _routes.Count ? _routes[_selectedRouteIdx] : null);
+        }
+
+        foreach (var (lbl, val) in new[] { ("All", 0), ("Electrified", 1), ("Diesel / Non-AC", 2) })
+        {
+            int cap = val;
+            var btn = LauncherTheme.MakeChipButton(this, lbl, _routeElectrifiedFilter == cap, LauncherTheme.AccentCyan, 38);
+            filterChips.Add((btn, cap));
+            btn.Click += (_, _) =>
+            {
+                _routeElectrifiedFilter = cap;
+                foreach (var (b, v) in filterChips)
+                    LauncherTheme.StyleChipButton(this, b, _routeElectrifiedFilter == v, LauncherTheme.AccentCyan);
+                ReloadList();
+            };
+            filterRow.AddView(btn);
+        }
+        container.AddView(filterRow);
+        container.AddView(listView);
+
+        search.TextChanged += (_, _) => ReloadList();
+        listView.ItemClick += (_, e) =>
+        {
+            if (e.Position >= 0 && e.Position < list.Count)
+            {
+                int orig = _routes.IndexOf(list[e.Position]);
+                if (orig >= 0) SelectRouteIndex(orig);
+                dlg?.Dismiss();
+            }
         };
-        box.AddView(indicator);
 
-        var textCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        textCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
-
-        var titleTv = new TextView(this) { Text = title, TextSize = 14.5f };
-        titleTv.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
-        textCol.AddView(titleTv);
-
-        var subTv = new TextView(this) { Text = subtitle, TextSize = 11f };
-        subTv.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
-        textCol.AddView(subTv);
-
-        box.AddView(textCol);
-        box.Click += (_, _) => SelectTab(index);
-
-        _navTabBoxes.Add(box);
-        _navTabLabels.Add(titleTv);
-        _navIndicators.Add(indicator);
-        rail.AddView(box);
+        ReloadList();
+        dlg = MpvComponents.ShowExpressiveSheet(this, "Route Catalog", container, $"{_routes.Count} installed routes", maxHeightPercent: 86);
     }
 
-    private TextView CreateRailPill(string text, string fgHex)
+    private sealed class RouteCatalogSheetAdapter : BaseAdapter<RouteEntry>
     {
-        var tv = new TextView(this) { Text = text, TextSize = 11.5f };
-        tv.SetTextColor(Color.ParseColor(fgHex));
-        tv.SetMinimumHeight(Dp(34));
-        tv.Gravity = GravityFlags.CenterVertical;
-        tv.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
-        tv.Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.BgControl, LauncherTheme.BorderSubtle, 10, 1);
-        tv.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        return tv;
+        private readonly Context _ctx;
+        private readonly List<RouteEntry> _items;
+        private readonly RouteEntry? _active;
+        public RouteCatalogSheetAdapter(Context ctx, List<RouteEntry> items, RouteEntry? active)
+        {
+            _ctx = ctx; _items = items; _active = active;
+        }
+        public override int Count => _items.Count;
+        public override RouteEntry this[int position] => _items[position];
+        public override long GetItemId(int position) => position;
+        public override View GetView(int position, View? convertView, ViewGroup? parent)
+        {
+            var p = MpvThemeEngine.Current;
+            var r = _items[position];
+            bool selected = _active != null && r.RouteDir == _active.RouteDir;
+            var row = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetPadding(MpvThemeEngine.Dp(_ctx, 14), MpvThemeEngine.Dp(_ctx, 10), MpvThemeEngine.Dp(_ctx, 14), MpvThemeEngine.Dp(_ctx, 10));
+            row.Background = MpvShapes.Rounded(_ctx, selected ? MpvThemeEngine.WithAlpha(p.Primary, 0.18f) : p.SurfaceContainer, 18f,
+                selected ? p.Primary : MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.25f), selected ? 1.5f : 1f);
+
+            var mono = MpvComponents.MakeText(_ctx, ConsistMetricsCache.GetRouteMonogram(r.Name), 13f, Color.White, MpvThemeEngine.DisplayBold);
+            mono.Gravity = GravityFlags.Center;
+            mono.Background = ConsistMetricsCache.CreateRouteBadgeDrawable(_ctx, r.Name, r.IsElectrified);
+            mono.LayoutParameters = new LinearLayout.LayoutParams(MpvThemeEngine.Dp(_ctx, 44), MpvThemeEngine.Dp(_ctx, 44)) { RightMargin = MpvThemeEngine.Dp(_ctx, 12) };
+            row.AddView(mono);
+
+            var col = new LinearLayout(_ctx) { Orientation = Orientation.Vertical };
+            col.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            col.AddView(MpvComponents.MakeText(_ctx, r.Name, 14f, selected ? p.Primary : p.OnSurface, MpvThemeEngine.BodyBold));
+            col.AddView(MpvComponents.MakeText(_ctx, $"{(r.IsElectrified ? "Electrified" : "Non-Electrified")} · {r.PathCount} paths · {r.ActivityCount} activities", 11.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular));
+            row.AddView(col);
+            if (selected) row.AddView(MpvComponents.MakeIcon(_ctx, Resource.Drawable.ic_mpvrx_check, 20, p.Primary));
+            return row;
+        }
+    }
+
+    private void OpenStorageToolsSheet()
+    {
+        var p = MpvThemeEngine.Current;
+        var scroll = new ScrollView(this) { FillViewport = true };
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+
+        var group = MpvComponents.MakeConnectedGroup(this);
+        string accessStatus = AndroidStorageHelper.HasAllFilesAccess() ? "Granted — full access to /OpenRails" : "Required to scan routes & consists";
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_folder, "All Files Access", accessStatus, out _, showChevron: true,
+            onClick: () => AndroidStorageHelper.RequestAllFilesAccess(this)));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_add, "Add Content Folder", "Pick an MSTS / Open Rails Train Simulation directory", out _, showChevron: true,
+            onClick: () => AndroidStorageHelper.OpenFolderPicker(this)));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_refresh, "Rescan Content", "Reload routes, consists, activities & timetables", out _, showChevron: true,
+            onClick: () => { RefreshStorageStatus(); ScanContent(); ShowToast("Content rescanned"); }));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_delete, "Clear Texture Cache", "Free disk space used by cached .ace/.dds textures", out _, showChevron: true,
+            onClick: () =>
+            {
+                try
+                {
+                    var cacheDir = IOPath.Combine(CacheDir?.AbsolutePath ?? string.Empty, "tex_cache");
+                    if (!string.IsNullOrEmpty(cacheDir) && Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
+                    ShowToast("Texture disk cache cleared.");
+                }
+                catch { }
+            }));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_warning, "Clear Debug Log", "Truncate android_debug.log", out _, showChevron: true,
+            onClick: () =>
+            {
+                try
+                {
+                    const string logPath = "/storage/emulated/0/OpenRails/android_debug.log";
+                    if (File.Exists(logPath)) File.WriteAllText(logPath, string.Empty);
+                    ShowToast("Debug log cleared.");
+                }
+                catch { }
+            }));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_speed, "60 FPS GL Test", "Run lightweight blank MonoGame render benchmark", out _, showChevron: true,
+            onClick: LaunchBlankTest));
+        MpvComponents.ApplyConnectedCorners(this, group);
+        body.AddView(group);
+
+        var folders = AndroidStorageHelper.GetSavedContentFolders(this);
+        if (folders.Count > 0)
+        {
+            body.AddView(MpvComponents.MakeSectionHeader(this, "Active Content Folders", $"{folders.Count}", topMarginDp: 10));
+            var fGroup = MpvComponents.MakeConnectedGroup(this);
+            foreach (var f in folders)
+                fGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_route, f, Directory.Exists(f) ? "Available" : "Missing", out _, showChevron: false));
+            MpvComponents.ApplyConnectedCorners(this, fGroup);
+            body.AddView(fGroup);
+        }
+
+        scroll.AddView(body);
+        MpvComponents.ShowExpressiveSheet(this, "Storage & Tools", scroll, GetDeviceRamText(), maxHeightPercent: 84);
     }
 
     // -----------------------------------------------------------------------
-    // TAB 0: DRIVE (Hero + Mode Bar + Mission Cards + Quick Environment Chips)
+    // TAB 0: DRIVE (Unified Official-Open-Rails Style: Route + Consist + Mode + Env + Hero)
     // -----------------------------------------------------------------------
 
     private View BuildDriveTab()
@@ -999,7 +1141,7 @@ public class LauncherActivity : AndroidGameActivity
         _heroPresetPill = LauncherTheme.MakeChipButton(this, _graphicsProfile, true, LauncherTheme.AccentAmber, 48, 184);
         ((LinearLayout.LayoutParams)_heroPresetPill.LayoutParameters!).RightMargin = 0;
         ((LinearLayout.LayoutParams)_heroPresetPill.LayoutParameters!).TopMargin = Dp(8);
-        _heroPresetPill.Click += (_, _) => SelectTab(3);
+        _heroPresetPill.Click += (_, _) => SelectTab(2);
         heroRight.AddView(_heroPresetPill);
 
         hero.AddView(heroRight);
@@ -1046,6 +1188,16 @@ public class LauncherActivity : AndroidGameActivity
         _driveRouteDescView.SetMaxLines(2);
         _driveRouteDescView.Ellipsize = TextUtils.TruncateAt.End;
         _driveRouteDescView.Visibility = ViewStates.Gone;
+
+        var routeToolsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        routeToolsRow.SetPadding(0, Dp(2), 0, Dp(6));
+        var browseCatalogBtn = LauncherTheme.MakeChipButton(this, "Browse All Routes", false, LauncherTheme.AccentCyan, 40);
+        browseCatalogBtn.Click += (_, _) => OpenRoutesCatalogSheet();
+        routeToolsRow.AddView(browseCatalogBtn);
+        var foldersQuickBtn = LauncherTheme.MakeChipButton(this, "Folders & Storage", false, LauncherTheme.AccentAmber, 40);
+        foldersQuickBtn.Click += (_, _) => OpenStorageToolsSheet();
+        routeToolsRow.AddView(foldersQuickBtn);
+        routePathCard.AddView(routeToolsRow);
 
         var pathPickerRow = LauncherTheme.MakeTouchSelectorRow(this, "START PATH (.pat)", "Choose Path", out _drivePathValue);
         pathPickerRow.Click += (_, _) => OpenPathPickerDialog();
@@ -1261,6 +1413,7 @@ public class LauncherActivity : AndroidGameActivity
             WeightSum = 2f,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
+        splitRoot.SetPadding(0, 0, 0, Dp(78));
 
         // Left Half: 3D Preview + Quick Consists Browser
         var leftCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -2245,27 +2398,27 @@ public class LauncherActivity : AndroidGameActivity
 
     private void SelectTab(int index)
     {
+        if (_tabPanels.Count == 0) return;
+        int prev = _selectedTab;
+        index = Math.Clamp(index, 0, _tabPanels.Count - 1);
         _selectedTab = index;
         SyncBuilderPreviewLifecycle();
         for (int i = 0; i < _tabPanels.Count; i++)
-            _tabPanels[i].Visibility = i == index ? ViewStates.Visible : ViewStates.Gone;
-
-        for (int i = 0; i < _navTabBoxes.Count; i++)
         {
-            bool active = i == index;
-            var bg = LauncherTheme.MakeRoundedBg(
-                this,
-                active ? LauncherTheme.BgSelected : LauncherTheme.BgRail,
-                active ? LauncherTheme.AccentCyan : LauncherTheme.BgRail,
-                12,
-                active ? 1 : 0);
-            _navTabBoxes[i].Background = LauncherTheme.MakeRippleBg(this, bg);
-            _navTabLabels[i].SetTextColor(Color.ParseColor(active ? LauncherTheme.TextPrimary : LauncherTheme.TextSecondary));
-            if (active)
-                _navIndicators[i].Background = LauncherTheme.MakeRoundedBg(this, LauncherTheme.AccentAmber, LauncherTheme.AccentAmber, 2, 0);
+            bool show = i == index;
+            if (show)
+            {
+                bool wasHidden = _tabPanels[i].Visibility != ViewStates.Visible;
+                _tabPanels[i].Visibility = ViewStates.Visible;
+                if (wasHidden && prev != index)
+                    MpvMotion.AnimateTabSwap(_tabPanels[i], slideRight: index > prev);
+            }
             else
-                _navIndicators[i].SetBackgroundColor(Color.Transparent);
+            {
+                _tabPanels[i].Visibility = ViewStates.Gone;
+            }
         }
+        _floatingNavBar?.SetSelected(index, animated: prev != index);
     }
 
     private void SyncBuilderPreviewLifecycle()
@@ -2427,9 +2580,8 @@ public class LauncherActivity : AndroidGameActivity
     {
         if (_routes.Count == 0)
         {
-            SetStatusBanner("No routes found. Add a content folder in Routes › Folders & Tools.", LauncherTheme.AccentAmber);
-            SelectTab(2);
-            ToggleRoutesSubView(showStorage: true);
+            SetStatusBanner("No routes found. Add a content folder in Storage & Tools.", LauncherTheme.AccentAmber);
+            OpenStorageToolsSheet();
             return;
         }
         var labels = _routes.Select(r => r.Name).ToList();
@@ -3965,8 +4117,7 @@ public class LauncherActivity : AndroidGameActivity
             {
                 SetStatusBanner("Select a valid content folder in Routes › Folders & Tools with ROUTES, PATHS & CONSISTS.", LauncherTheme.AccentAmber);
                 ShowToast("Select a route, path, and consist before driving.");
-                SelectTab(2);
-                ToggleRoutesSubView(showStorage: true);
+                OpenStorageToolsSheet();
                 return;
             }
 
