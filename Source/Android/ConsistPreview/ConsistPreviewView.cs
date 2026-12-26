@@ -360,6 +360,7 @@ public sealed class ConsistPreviewView : FrameLayout
         Task? teardown;
         lock (_sync)
         {
+            _pendingAttach = false;
             if (_stopping) return;
             _stopping = true;
 
@@ -381,6 +382,7 @@ public sealed class ConsistPreviewView : FrameLayout
         Task? teardown;
         lock (_sync)
         {
+            _pendingAttach = false;
             _stopping = true;
             teardown = BeginTeardownLocked();
         }
@@ -401,6 +403,7 @@ public sealed class ConsistPreviewView : FrameLayout
 
         // Cancel any in-flight ApplyCarsLocked metadata work.
         _applyCarsCts?.Cancel();
+        _applyCarsCts = null;
 
         var game = _game;
         var gameView = _gameView;
@@ -414,6 +417,10 @@ public sealed class ConsistPreviewView : FrameLayout
 
         // Mark the game as stopping so no further uploads are queued.
         game.StopRendering();
+
+        // CRITICAL: Explicitly pause the MonoGame Android view so its 60Hz render loop
+        // thread stops immediately instead of leaking into MainActivity and causing stutters.
+        try { gameView?.Pause(); } catch { }
 
         // Remove the game view from the hierarchy immediately.
         if (gameView != null)
@@ -430,7 +437,14 @@ public sealed class ConsistPreviewView : FrameLayout
             // DisposeAsync handles: stop render loop → dispose GPU buffers/textures
             // on the render thread → await render task → dispose texture cache →
             // dispose Game → dispose AndroidGameWindow (which disposes GameView).
-            await game.DisposeAsync().ConfigureAwait(false);
+            // Guard with a short timeout because Pause() already stopped the loop;
+            // if Update() won't tick again, fall back to safe state cleanup.
+            var disposeTask = game.DisposeAsync();
+            await Task.WhenAny(disposeTask, Task.Delay(TimeSpan.FromMilliseconds(350))).ConfigureAwait(false);
+            if (!disposeTask.IsCompleted)
+            {
+                try { game.ForceDisposeAfterPause(); } catch { }
+            }
         }
         catch (Exception ex)
         {
@@ -443,39 +457,8 @@ public sealed class ConsistPreviewView : FrameLayout
                 RestoreCapturedStateLocked();
                 _game = null;
                 _gameView = null;
-                if (_pendingAttach)
-                {
-                    _pendingAttach = false;
-                    _teardownTask = null;
-                    // Reattach now that teardown has completed.
-                    var activity = Context as AndroidGameActivity;
-                    if (activity != null)
-                    {
-                        _capturedActivityGame = ActivityGameProperty?.GetValue(activity) as Game;
-                        _capturedStaticActivity = StaticActivityProperty?.GetValue(null) as AndroidGameActivity;
-                        StaticActivityProperty?.SetValue(null, activity);
-                        var newGame = new PreviewGame(Context);
-                        var newGameView = newGame.GameView;
-                        if (newGameView == null)
-                            newGameView = newGame.Services.GetService(typeof(View)) as View;
-                        if (newGameView != null)
-                        {
-                            _game = newGame;
-                            _gameView = newGameView as MonoGameAndroidGameView;
-                            AddView(newGameView, new LayoutParams(
-                                ViewGroup.LayoutParams.MatchParent,
-                                ViewGroup.LayoutParams.MatchParent));
-                            newGameView.SetOnTouchListener(new PreviewTouchListener(this));
-                            newGame.StatusChanged = msg => StatusChanged?.Invoke(msg);
-                            newGame.Run();
-                            try { _gameView?.Resume(); } catch { }
-                            if (_singleCarMode)
-                                newGame.SetSingleVehicle(_singleCar);
-                            else
-                                ApplyCarsLocked();
-                        }
-                    }
-                }
+                _pendingAttach = false;
+                _teardownTask = null;
             }
         }
     }

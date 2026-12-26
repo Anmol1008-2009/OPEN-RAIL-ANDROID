@@ -357,6 +357,13 @@ public class LauncherActivity : AndroidGameActivity
         SavePrefs();
     }
 
+    protected override void OnStop()
+    {
+        _activityResumed = false;
+        DetachBuilderPreview();
+        base.OnStop();
+    }
+
     protected override void OnResume()
     {
         base.OnResume();
@@ -1489,7 +1496,6 @@ public class LauncherActivity : AndroidGameActivity
         var previewCard = new FrameLayout(this)
         {
             Background = MpvShapes.Rounded(this, Color.ParseColor("#121620"), 22f, MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.36f), 1f),
-            ClipToOutline = true,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 2.2f) { BottomMargin = Dp(10) }
         };
 
@@ -2760,6 +2766,7 @@ public class LauncherActivity : AndroidGameActivity
             {
                 _builderPreview?.Attach();
                 _previewAttached = true;
+                SyncBuilderPreview();
             }
         }
         else
@@ -3916,7 +3923,7 @@ public class LauncherActivity : AndroidGameActivity
 
     private void PreviewSelectedStockItem()
     {
-        if (_builderPreview == null) return;
+        if (_builderPreview == null || _selectedTab != 1 || !_previewAttached) return;
         if (_selectedStockIdx < 0 || _selectedStockIdx >= _filteredStock.Count) return;
         var st = _filteredStock[_selectedStockIdx];
         string path = IOPath.Combine(st.RootDir, "TRAINS", "TRAINSET", st.FolderName, st.BaseName + (st.IsEngine ? ".eng" : ".wag"));
@@ -4071,7 +4078,7 @@ public class LauncherActivity : AndroidGameActivity
     {
         if (_selectedBuilderCarId == null || !_builderCars.Any(c => c.PreviewId == _selectedBuilderCarId))
             _selectedBuilderCarId = _builderCars.FirstOrDefault()?.PreviewId;
-        if (_builderPreview == null) return;
+        if (_builderPreview == null || _selectedTab != 1 || !_previewAttached) return;
 
         var selectedCar = _builderCars.FirstOrDefault(c => c.PreviewId == _selectedBuilderCarId);
         if (selectedCar != null)

@@ -161,6 +161,22 @@ namespace Orts.Android.ConsistPreview
                 return;
             }
 
+            lock (_consistLock)
+            {
+                if (_cars.Count == 1 &&
+                    string.Equals(_cars[0].Id, car.Id, StringComparison.Ordinal) &&
+                    string.Equals(_cars[0].WagonFilePath, car.WagonFilePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Same vehicle: only update flip animation without re-reading MSTS shape from storage!
+                    _cars = new[] { car };
+                    if (_flipAnimations.TryGetValue(car.Id, out var anim))
+                        anim.SetAuthoritative(car.Flipped, animate: true);
+                    if (_instances.TryGetValue(car.Id, out var existing))
+                        existing.UpdateFromCar(car);
+                    return;
+                }
+            }
+
             StatusChanged?.Invoke($"Loading {car.DisplayName}…");
             var layout = ConsistPreviewLayout.Create(new[]
             {
@@ -333,7 +349,8 @@ namespace Orts.Android.ConsistPreview
         public void StopRendering()
         {
             _stopping = true;
-            _generationCts?.Cancel();
+            try { _generationCts?.Cancel(); } catch { }
+            while (_renderThreadActions.TryDequeue(out _)) { }
         }
 
         /// <summary>Disposes all resources asynchronously. Must be called from UI thread.</summary>
@@ -347,6 +364,15 @@ namespace Orts.Android.ConsistPreview
             // Do NOT call Exit() - it moves the host Activity to background.
             // The render thread will call Dispose() when it processes _disposeRequested in Update.
             return _disposeTcs.Task;
+        }
+
+        /// <summary>Fallback cleanup when Pause() stops the render loop before Update() processes _disposeRequested.</summary>
+        internal void ForceDisposeAfterPause()
+        {
+            StopRendering();
+            try { _generationCts?.Dispose(); } catch { }
+            _generationCts = null;
+            _disposeTcs?.TrySetResult(true);
         }
 
         // --------------------------------------------------------------------------
@@ -470,7 +496,11 @@ namespace Orts.Android.ConsistPreview
             if (_effect == null || _textureCache == null) return;
 
             var viewport = GraphicsDevice.Viewport;
-            var aspectRatio = (float)viewport.Width / viewport.Height;
+            var aspectRatio = viewport.Height > 0 ? (float)viewport.Width / viewport.Height : 16f / 9f;
+
+            GraphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsDevice.RasterizerState = RasterizerState.CullNone;
+            GraphicsDevice.BlendState = BlendState.AlphaBlend;
 
             // Camera matrices
             var cameraPos = CalculateCameraPosition();
@@ -505,8 +535,8 @@ namespace Orts.Android.ConsistPreview
         {
             if (disposing)
             {
-                // Wait for all pending uploads to complete before disposing semaphore
-                if (!_allUploadsDone.Wait(TimeSpan.FromSeconds(5)))
+                // Avoid blocking route launch or UI teardown for 5 seconds when stopping.
+                if (!_allUploadsDone.Wait(TimeSpan.FromMilliseconds(150)))
                 {
                     global::Android.Util.Log.Warn("ConsistPreview", "Timed out waiting for uploads to complete during dispose");
                 }
