@@ -446,8 +446,8 @@ namespace Orts.Viewer3D
                     ShadowMapRenderTarget = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                     {
-                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
-                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.PreserveContents);
+                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
                     }
                 }
 
@@ -956,12 +956,14 @@ namespace Orts.Viewer3D
             if (Processes.RenderProcess.AndroidUpscaleMode == 2 && FsrIntermediateSurface != null && RenderSurface.Width < backW)
             {
                 gd.SetRenderTarget(FsrIntermediateSurface);
+                gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                 FsrShader.SetEasu(RenderSurface);
                 FsrShader.CurrentTechnique.Passes[0].Apply();
                 gd.SamplerStates[0] = SamplerState.LinearClamp;
                 gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
 
                 gd.SetRenderTarget(null);
+                gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                 FsrShader.SetRcas(FsrIntermediateSurface, backW, backH, sharpness);
                 FsrShader.CurrentTechnique.Passes[0].Apply();
                 gd.SamplerStates[0] = SamplerState.LinearClamp;
@@ -970,6 +972,7 @@ namespace Orts.Viewer3D
             else
             {
                 gd.SetRenderTarget(null);
+                gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                 FsrShader.SetRcas(RenderSurface, RenderSurface.Width, RenderSurface.Height, sharpness);
                 FsrShader.CurrentTechnique.Passes[0].Apply();
                 gd.SamplerStates[0] = SamplerState.LinearClamp;
@@ -991,6 +994,7 @@ namespace Orts.Viewer3D
             gd.DepthStencilState = DepthStencilState.None;
             gd.BlendState = BlendState.Opaque;
             gd.SetRenderTarget(null); // Render directly to back buffer
+            gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
 
             FsrShader.SetEasuRcas(RenderSurface, sharpness);
             FsrShader.CurrentTechnique.Passes[0].Apply();

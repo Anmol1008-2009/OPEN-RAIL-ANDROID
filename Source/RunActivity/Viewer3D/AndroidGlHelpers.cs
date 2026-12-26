@@ -12,6 +12,7 @@ namespace Orts.Viewer3D
     /// </summary>
     internal static class AndroidGlHelpers
     {
+        const int GL_VERSION = 0x1F02;
         const int GL_DRAW_FRAMEBUFFER = 0x8CA9;
         const int GL_DRAW_FRAMEBUFFER_BINDING = 0x8CA6;
         const int GL_DEPTH = 0x1801;
@@ -24,9 +25,13 @@ namespace Orts.Viewer3D
         static readonly int[] FboDepthStencil = { GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT };
         static readonly int[] FboDepthOnly = { GL_DEPTH_ATTACHMENT };
 
+        static bool _checkedGles3;
         static bool _disabled;
         static bool _loggedFboZero;
         static bool _loggedOffscreen;
+
+        [DllImport("libGLESv3.so", EntryPoint = "glGetString")]
+        static extern IntPtr glGetString(int name);
 
         [DllImport("libGLESv3.so", EntryPoint = "glGetIntegerv")]
         static extern void glGetIntegerv(int pname, out int data);
@@ -37,9 +42,41 @@ namespace Orts.Viewer3D
         [DllImport("libGLESv3.so", EntryPoint = "glGetError")]
         static extern int glGetError();
 
+        static bool EnsureGles3Supported()
+        {
+            if (_checkedGles3) return !_disabled;
+            _checkedGles3 = true;
+
+            try
+            {
+                IntPtr ptr = glGetString(GL_VERSION);
+                string version = ptr != IntPtr.Zero ? (Marshal.PtrToStringAnsi(ptr) ?? string.Empty) : string.Empty;
+                // GLES version string is e.g. "OpenGL ES 3.2 v1.r32p1..."
+                bool isGles3 = version.Contains("OpenGL ES 3.", StringComparison.OrdinalIgnoreCase)
+                    || version.Contains("OpenGL ES 4.", StringComparison.OrdinalIgnoreCase);
+                if (!isGles3)
+                {
+                    _disabled = true;
+                    var msg = string.Format("Android glInvalidateFramebuffer disabled: unsupported GL version '{0}'", version);
+                    Trace.TraceInformation(msg);
+                    Console.WriteLine(msg);
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _disabled = true;
+                var msg = string.Format("Android glInvalidateFramebuffer disabled during GLES3 check: {0}", ex.Message);
+                Trace.TraceWarning(msg);
+                Console.WriteLine(msg);
+                return false;
+            }
+        }
+
         public static void InvalidateCurrentDepthStencil(bool depthOnly = false)
         {
-            if (_disabled) return;
+            if (_disabled || !EnsureGles3Supported()) return;
             try
             {
                 glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, out int fbo);
@@ -59,7 +96,16 @@ namespace Orts.Viewer3D
                     if (fbo == 0) _loggedFboZero = true;
                     else _loggedOffscreen = true;
                     var msg = string.Format("Android GLES3 glInvalidateFramebuffer(fbo={0}, depthOnly={1}) err=0x{2:X}", fbo, depthOnly, err);
-                    Trace.TraceInformation(msg);
+                    if (err != 0)
+                    {
+                        _disabled = true;
+                        msg += " — auto-disabled";
+                        Trace.TraceWarning(msg);
+                    }
+                    else
+                    {
+                        Trace.TraceInformation(msg);
+                    }
                     Console.WriteLine(msg);
                 }
             }
