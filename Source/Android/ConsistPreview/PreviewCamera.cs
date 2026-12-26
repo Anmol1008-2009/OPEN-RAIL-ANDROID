@@ -48,9 +48,9 @@ public sealed class PreviewCamera
     public const float MaxPitchDegrees = 75f;
     public const float MinDistanceMeters = 4f;
     public const float MaxDistanceMeters = 80f;
-    public const float DefaultPitchDegrees = 35f;
-    public const float DefaultAzimuthDegrees = 35f;
-    public const float DefaultDistanceMeters = 28f;
+    public const float DefaultPitchDegrees = 18f;
+    public const float DefaultAzimuthDegrees = 40f;
+    public const float DefaultDistanceMeters = 22f;
     public const float TransitionDurationSeconds = 0.35f;
 
     private float _currentAzimuthDegrees;

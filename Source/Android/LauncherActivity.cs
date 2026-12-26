@@ -129,9 +129,12 @@ public class LauncherActivity : AndroidGameActivity
     private EditText? _builderStockSearch;
     private TextView? _builderStockValue;
     private TextView? _builderSummaryView;
+    private TextView? _builderPreviewStatusView;
     private LinearLayout? _builderItemsContainer;
     private string? _selectedBuilderCarId;
     private int _builderTypeFilter = 0; // 0 = All, 1 = Locos, 2 = Wagons
+    private bool _builderAddFlipped;
+    private bool _builderPreviewMaximized;
 
     // Routes tab views
     private EditText? _routeSearchInput;
@@ -1469,59 +1472,160 @@ public class LauncherActivity : AndroidGameActivity
 
     private View BuildConsistStudioTab()
     {
+        var p = MpvThemeEngine.Current;
         var splitRoot = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
-            WeightSum = 2f,
+            WeightSum = 2.18f,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
-        splitRoot.SetPadding(0, 0, 0, Dp(78));
+        splitRoot.SetPadding(0, 0, 0, Dp(86));
 
-        // Left Half: 3D Preview + Quick Consists Browser
+        // Left Column: Large 3D Single-Vehicle Preview + Compact Consists Library
         var leftCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f) { RightMargin = Dp(8) };
+        leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1.18f) { RightMargin = Dp(10) };
 
-        var previewCard = LauncherTheme.MakeCard(this, leftCol, "3D CONSIST PREVIEW", LauncherTheme.AccentCyan, 10);
-        previewCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1.05f) { BottomMargin = Dp(10) };
-
-        var previewSurface = new FrameLayout(this)
+        // 3D Preview Card
+        var previewCard = new FrameLayout(this)
         {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
+            Background = MpvShapes.Rounded(this, Color.ParseColor("#121620"), 22f, MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.36f), 1f),
+            ClipToOutline = true,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 2.2f) { BottomMargin = Dp(10) }
         };
+
         _builderPreview = new ConsistPreviewView(this)
         {
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
-        _builderPreview.SetBackgroundColor(Color.ParseColor("#0F1B2B"));
+        _builderPreview.SetBackgroundColor(Color.ParseColor("#121620"));
         _builderPreview.CarTapped += id => SelectBuilderCar(id);
         _builderPreview.CarFlipRequested += FlipBuilderCar;
-        previewSurface.AddView(_builderPreview);
+        _builderPreview.StatusChanged += msg => RunOnUiThread(() =>
+        {
+            if (_builderPreviewStatusView != null && !IsFinishing && !IsDestroyed)
+                _builderPreviewStatusView.Text = msg;
+        });
+        previewCard.AddView(_builderPreview);
 
-        var overlay = new LinearLayout(this)
+        // Top-Left Overlay: Single Preview Badge + Live Vehicle Status Pill
+        var topLeftOverlay = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+                GravityFlags.Top | GravityFlags.Left)
+            { TopMargin = Dp(10), LeftMargin = Dp(10) }
+        };
+        var modeBadge = MpvComponents.MakeBadgePill(
+            this,
+            "SINGLE PREVIEW",
+            MpvThemeEngine.WithAlpha(p.Primary, 0.85f),
+            MpvThemeEngine.AccessibleContentColor(p.Primary));
+        modeBadge.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
+        topLeftOverlay.AddView(modeBadge);
+
+        _builderPreviewStatusView = MpvComponents.MakeText(
+            this,
+            "Select a loco or coach",
+            11.5f,
+            Color.White,
+            MpvThemeEngine.BodyMedium,
+            tabular: true);
+        _builderPreviewStatusView.SetSingleLine(true);
+        _builderPreviewStatusView.Ellipsize = TextUtils.TruncateAt.End;
+        _builderPreviewStatusView.SetMaxWidth(Dp(230));
+        _builderPreviewStatusView.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
+        _builderPreviewStatusView.Background = MpvShapes.GlassSurface(this, MpvShapes.PillDp, Color.ParseColor("#10141D"), 0.72f);
+        topLeftOverlay.AddView(_builderPreviewStatusView);
+        previewCard.AddView(topLeftOverlay);
+
+        // Top-Right Overlay: Compact Floating Glass Toolbar (Flip, 180°, Reset, Maximize/Minimize)
+        var topRightOverlay = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
             LayoutParameters = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
                 GravityFlags.Top | GravityFlags.Right)
-            { TopMargin = Dp(8), RightMargin = Dp(8) }
+            { TopMargin = Dp(10), RightMargin = Dp(10) }
         };
-        var oppBtn = LauncherTheme.MakeChipButton(this, "180°", false, LauncherTheme.AccentCyan);
-        oppBtn.Click += (_, _) => _builderPreview?.Opposite();
-        overlay.AddView(oppBtn);
-        var rstBtn = LauncherTheme.MakeChipButton(this, "Reset", false, LauncherTheme.AccentCyan);
-        rstBtn.Click += (_, _) => _builderPreview?.Reset();
-        overlay.AddView(rstBtn);
-        var flpBtn = LauncherTheme.MakeChipButton(this, "Flip Car", false, LauncherTheme.AccentAmber);
-        ((LinearLayout.LayoutParams)flpBtn.LayoutParameters!).RightMargin = 0;
-        flpBtn.Click += (_, _) => _builderPreview?.Flip();
-        overlay.AddView(flpBtn);
-        previewSurface.AddView(overlay);
-        previewCard.AddView(previewSurface);
+        topRightOverlay.SetGravity(GravityFlags.CenterVertical);
 
-        var libCard = LauncherTheme.MakeCard(this, leftCol, "CONSISTS LIBRARY (.con)", LauncherTheme.AccentAmber, 0);
+        var flipViewBtn = MpvComponents.MakePillButton(
+            this, "Flip", Resource.Drawable.ic_mpvrx_swap,
+            glass: true, contentOverride: Color.ParseColor("#FFD08A"),
+            heightDp: 34, horizontalPadDp: 11, textSizeSp: 11.5f,
+            onClick: () =>
+            {
+                if (_selectedBuilderCarId != null)
+                    FlipBuilderCar(_selectedBuilderCarId);
+                else
+                    _builderPreview?.Flip();
+            });
+        ((LinearLayout.LayoutParams)flipViewBtn.LayoutParameters!).RightMargin = Dp(5);
+        topRightOverlay.AddView(flipViewBtn);
+
+        var oppBtn = MpvComponents.MakePillButton(
+            this, "180°",
+            glass: true, contentOverride: Color.White,
+            heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
+            onClick: () => _builderPreview?.Opposite());
+        ((LinearLayout.LayoutParams)oppBtn.LayoutParameters!).RightMargin = Dp(5);
+        topRightOverlay.AddView(oppBtn);
+
+        var rstBtn = MpvComponents.MakePillButton(
+            this, "Reset", Resource.Drawable.ic_mpvrx_refresh,
+            glass: true, contentOverride: Color.White,
+            heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
+            onClick: () => _builderPreview?.Reset());
+        ((LinearLayout.LayoutParams)rstBtn.LayoutParameters!).RightMargin = Dp(5);
+        topRightOverlay.AddView(rstBtn);
+
+        var maxLabel = new TextView(this);
+        var maxBtn = MpvComponents.MakePillButton(
+            this, _builderPreviewMaximized ? "Minimize" : "Maximize",
+            primary: false, glass: true,
+            fillOverride: MpvThemeEngine.WithAlpha(p.PrimaryContainer, 0.88f),
+            contentOverride: p.OnPrimaryContainer,
+            heightDp: 34, horizontalPadDp: 12, textSizeSp: 11.5f);
+        // Grab the TextView inside the pill so we can update its label cleanly.
+        for (int ci = 0; ci < maxBtn.ChildCount; ci++)
+        {
+            if (maxBtn.GetChildAt(ci) is TextView childTv) { maxLabel = childTv; break; }
+        }
+        topRightOverlay.AddView(maxBtn);
+        previewCard.AddView(topRightOverlay);
+
+        // Bottom-Left Subtle Gesture Hint
+        var hintTv = MpvComponents.MakeText(
+            this,
+            "Drag to orbit  ·  Pinch to zoom",
+            10.5f,
+            MpvThemeEngine.WithAlpha(Color.White, 0.65f),
+            MpvThemeEngine.BodyRegular);
+        hintTv.SetPadding(Dp(10), Dp(3), Dp(10), Dp(3));
+        hintTv.Background = MpvShapes.GlassSurface(this, MpvShapes.PillDp, Color.ParseColor("#10141D"), 0.45f, forceBorder: false);
+        hintTv.LayoutParameters = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
+            GravityFlags.Bottom | GravityFlags.Left)
+        { BottomMargin = Dp(8), LeftMargin = Dp(10) };
+        previewCard.AddView(hintTv);
+
+        // Compact Consists Library Card (.con)
+        var libCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 12, padV: 10);
         libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
 
-        _studioConsistSearch = LauncherTheme.MakeSearchBox(this, "Search Indian Railways consists (WAP7, WDP4, LHB, BOXN)...");
+        var libHeader = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        libHeader.SetGravity(GravityFlags.CenterVertical);
+        libHeader.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
+        var libTitle = MpvComponents.MakeText(this, "Consists Library (.con)", 12.5f, p.Primary, MpvThemeEngine.BodyBold);
+        libTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        libHeader.AddView(libTitle);
+        var libHint = MpvComponents.MakeText(this, "Tap to load", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
+        libHeader.AddView(libHint);
+        libCard.AddView(libHeader);
+
+        var studioSearchPill = MpvComponents.MakeSearchPill(this, "Search consists (WAP7, Rajdhani, LHB)…", out _studioConsistSearch);
+        studioSearchPill.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40)) { BottomMargin = Dp(6) };
         _studioConsistSearch.TextChanged += (_, _) =>
         {
             if (_syncingConsistSearch) return;
@@ -1531,11 +1635,11 @@ public class LauncherActivity : AndroidGameActivity
             _syncingConsistSearch = false;
             ApplyConsistFilter(_studioConsistSearch.Text);
         };
-        libCard.AddView(_studioConsistSearch);
+        libCard.AddView(studioSearchPill);
 
         _studioConsistListView = new global::Android.Widget.ListView(this)
         {
-            DividerHeight = Dp(6),
+            DividerHeight = Dp(4),
             Divider = new ColorDrawable(Color.Transparent),
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
@@ -1551,90 +1655,254 @@ public class LauncherActivity : AndroidGameActivity
         };
         libCard.AddView(_studioConsistListView);
 
-        // Right Half: Scrollable Consist Editor & Stock Picker
+        leftCol.AddView(previewCard);
+        leftCol.AddView(libCard);
+
+        // Right Column: Scrollable Consist Builder & TSRE5 Stock Adder
         var rightScroll = new ScrollView(this)
         {
             FillViewport = true,
-            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f) { LeftMargin = Dp(6) }
+            VerticalScrollBarEnabled = false,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f)
         };
         var rightCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        var creatorCard = LauncherTheme.MakeCard(this, rightCol, "CUSTOM CONSIST CREATOR", LauncherTheme.AccentGreen, 10);
-        _builderNameInput = LauncherTheme.MakeSearchBox(this, "Consist Name (e.g. 12951 Mumbai Rajdhani)");
-        _builderNameInput.Text = "Custom Consist";
-        creatorCard.AddView(_builderNameInput);
+        // Wire Maximize / Minimize toggle now that libCard & rightScroll exist
+        void ApplyPreviewMaximizeState()
+        {
+            if (_builderPreviewMaximized)
+            {
+                libCard.Visibility = ViewStates.Gone;
+                rightScroll.Visibility = ViewStates.Gone;
+                if (leftCol.LayoutParameters is LinearLayout.LayoutParams llp)
+                {
+                    llp.Weight = 2.18f;
+                    llp.RightMargin = 0;
+                    leftCol.LayoutParameters = llp;
+                }
+                if (previewCard.LayoutParameters is LinearLayout.LayoutParams plp)
+                {
+                    plp.BottomMargin = 0;
+                    previewCard.LayoutParameters = plp;
+                }
+                maxLabel.Text = "Minimize";
+            }
+            else
+            {
+                libCard.Visibility = ViewStates.Visible;
+                rightScroll.Visibility = ViewStates.Visible;
+                if (leftCol.LayoutParameters is LinearLayout.LayoutParams llp)
+                {
+                    llp.Weight = 1.18f;
+                    llp.RightMargin = Dp(10);
+                    leftCol.LayoutParameters = llp;
+                }
+                if (previewCard.LayoutParameters is LinearLayout.LayoutParams plp)
+                {
+                    plp.BottomMargin = Dp(10);
+                    previewCard.LayoutParameters = plp;
+                }
+                maxLabel.Text = "Maximize";
+            }
+        }
+        maxBtn.Click += (_, _) =>
+        {
+            _builderPreviewMaximized = !_builderPreviewMaximized;
+            ApplyPreviewMaximizeState();
+        };
 
-        var bldBtnScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        // CARD 1: Consist Name & Actions
+        var creatorCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        creatorCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) };
+
+        var creatorHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        creatorHead.SetGravity(GravityFlags.CenterVertical);
+        creatorHead.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        var creatorTitle = MpvComponents.MakeText(this, "CONSIST BUILDER", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        creatorTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        creatorHead.AddView(creatorTitle);
+        _builderSummaryView = MpvComponents.MakeBadgePill(this, "0 Locos • 0 Wagons", p.SurfaceContainerHigh, p.OnSurfaceVariant);
+        creatorHead.AddView(_builderSummaryView);
+        creatorCard.AddView(creatorHead);
+
+        var namePill = MpvComponents.MakeSearchPill(this, "Consist name (e.g. 12951 Rajdhani)", out _builderNameInput);
+        namePill.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(42)) { BottomMargin = Dp(8) };
+        _builderNameInput.Text = "Custom Consist";
+        creatorCard.AddView(namePill);
+
         var bldBtnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var bldSaveBtn = LauncherTheme.MakeChipButton(this, "Save .con & Use", true, LauncherTheme.AccentGreen);
-        LauncherTheme.StyleChipButton(this, bldSaveBtn, true, LauncherTheme.AccentGreen, filledActive: true);
-        bldSaveBtn.Click += (_, _) => SaveCustomConsist();
+        bldBtnRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+
+        var bldSaveBtn = MpvComponents.MakePillButton(
+            this, "Save & Use", Resource.Drawable.ic_mpvrx_save,
+            primary: true, heightDp: 38, horizontalPadDp: 14, textSizeSp: 12f,
+            onClick: () => SaveCustomConsist());
+        bldSaveBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(38), 1.35f) { RightMargin = Dp(6) };
         bldBtnRow.AddView(bldSaveBtn);
 
-        var bldLoadBtn = LauncherTheme.MakeChipButton(this, "Load Active .con", false, LauncherTheme.AccentCyan);
-        bldLoadBtn.Click += (_, _) => LoadSelectedConsistIntoBuilder();
+        var bldLoadBtn = MpvComponents.MakePillButton(
+            this, "Load", Resource.Drawable.ic_mpvrx_folder,
+            heightDp: 38, horizontalPadDp: 12, textSizeSp: 12f,
+            onClick: () => LoadSelectedConsistIntoBuilder());
+        bldLoadBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(38), 0.9f) { RightMargin = Dp(6) };
         bldBtnRow.AddView(bldLoadBtn);
 
-        var bldClearBtn = LauncherTheme.MakeChipButton(this, "Clear", false, LauncherTheme.AccentRed);
-        bldClearBtn.Click += (_, _) => { _builderCars.Clear(); RefreshBuilderListUi(); };
+        var bldClearBtn = MpvComponents.MakePillButton(
+            this, "Clear", Resource.Drawable.ic_mpvrx_delete,
+            fillOverride: MpvThemeEngine.WithAlpha(p.Error, 0.14f),
+            contentOverride: p.Error,
+            heightDp: 38, horizontalPadDp: 12, textSizeSp: 12f,
+            onClick: () => { _builderCars.Clear(); _selectedBuilderCarId = null; RefreshBuilderListUi(); });
+        bldClearBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(38), 0.9f);
         bldBtnRow.AddView(bldClearBtn);
-        bldBtnScroll.AddView(bldBtnRow);
-        creatorCard.AddView(bldBtnScroll);
+        creatorCard.AddView(bldBtnRow);
+        rightCol.AddView(creatorCard);
 
-        _builderSummaryView = LauncherTheme.MakeLabel(this, creatorCard, "0 Locos • 0 Wagons — add rolling stock below.", LauncherTheme.AccentCyan, 12.5f, true);
+        // CARD 2: Add Rolling Stock (TSRE5 Front / Back Style)
+        var stockCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        stockCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) };
 
-        var stockCard = LauncherTheme.MakeCard(this, rightCol, "ADD ROLLING STOCK (.eng / .wag)", LauncherTheme.AccentCyan, 10);
-        var typeScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+        var stockTitle = MpvComponents.MakeText(this, "ADD ROLLING STOCK (.eng / .wag)", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        stockTitle.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        stockCard.AddView(stockTitle);
+
+        // Segmented Filter Chips (All / Locos / Wagons)
         var typeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var typeButtons = new List<(Button Btn, int Val)>();
+        typeRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        var typeChips = new List<(TextView Chip, int Val)>();
         void RefreshTypeChips()
         {
-            foreach (var (b, v) in typeButtons)
-                LauncherTheme.StyleChipButton(this, b, _builderTypeFilter == v, LauncherTheme.AccentCyan);
+            foreach (var (c, v) in typeChips)
+                MpvComponents.StyleChipPill(this, c, _builderTypeFilter == v, p.Primary);
         }
-        foreach (var (lbl, tv) in new[] { ("All Stock", 0), ("Locomotives (.eng)", 1), ("Wagons (.wag)", 2) })
+        foreach (var (lbl, tv) in new[] { ("All", 0), ("Locos (.eng)", 1), ("Wagons (.wag)", 2) })
         {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, _builderTypeFilter == tv, LauncherTheme.AccentCyan);
-            typeButtons.Add((chip, tv));
+            var chip = new TextView(this) { Text = lbl, TextSize = 11.5f, Gravity = GravityFlags.Center, Clickable = true, Focusable = true };
+            chip.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
+            chip.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(34), 1f) { RightMargin = tv == 2 ? 0 : Dp(6) };
+            MpvComponents.StyleChipPill(this, chip, _builderTypeFilter == tv, p.Primary);
+            MpvMotion.AttachPressFeedback(chip, 0.95f, haptics: true);
             chip.Click += (_, _) => { _builderTypeFilter = tv; RefreshTypeChips(); ApplyStockFilter(); };
+            typeChips.Add((chip, tv));
             typeRow.AddView(chip);
         }
-        typeScroll.AddView(typeRow);
-        typeScroll.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
-        stockCard.AddView(typeScroll);
+        stockCard.AddView(typeRow);
 
-        _builderStockSearch = LauncherTheme.MakeSearchBox(this, "Search stock (e.g. WAP7, WDG4, ICF, LHB)...");
+        var stockSearchPill = MpvComponents.MakeSearchPill(this, "Filter stock (WAP7, WDG4, ICF, LHB)…", out _builderStockSearch);
+        stockSearchPill.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40)) { BottomMargin = Dp(8) };
         _builderStockSearch.TextChanged += (_, _) => ApplyStockFilter();
-        stockCard.AddView(_builderStockSearch);
+        stockCard.AddView(stockSearchPill);
 
-        var stockPickRow = LauncherTheme.MakeTouchSelectorRow(this, "SELECTED ROLLING STOCK", "None", out _builderStockValue);
+        // Selected Stock Selector Row (tap to open picker & preview in 3D)
+        var stockPickRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Clickable = true,
+            Focusable = true,
+            Background = MpvShapes.WithRipple(
+                MpvShapes.Rounded(this, p.SurfaceContainerHigh, 14f, MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.35f), 1f),
+                MpvThemeEngine.WithAlpha(p.Primary, 0.2f))
+        };
+        stockPickRow.SetGravity(GravityFlags.CenterVertical);
+        stockPickRow.SetPadding(Dp(12), Dp(9), Dp(10), Dp(9));
+        stockPickRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        MpvMotion.AttachPressFeedback(stockPickRow, 0.98f, haptics: true);
+
+        var stockIcon = MpvComponents.MakeIcon(this, Resource.Drawable.ic_mpvrx_train, 20, p.Primary);
+        if (stockIcon.LayoutParameters is LinearLayout.LayoutParams silp) silp.RightMargin = Dp(10);
+        stockPickRow.AddView(stockIcon);
+
+        var stockTextCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        stockTextCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        stockTextCol.AddView(MpvComponents.MakeText(this, "SELECTED VEHICLE (TAP TO PICK & PREVIEW)", 9.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyBold));
+        _builderStockValue = MpvComponents.MakeText(this, "None", 13f, p.OnSurface, MpvThemeEngine.BodyBold);
+        _builderStockValue.SetSingleLine(true);
+        _builderStockValue.Ellipsize = TextUtils.TruncateAt.End;
+        stockTextCol.AddView(_builderStockValue);
+        stockPickRow.AddView(stockTextCol);
+
+        stockPickRow.AddView(MpvComponents.MakeIcon(this, Resource.Drawable.ic_mpvrx_chevron_right, 18, p.OnSurfaceVariant));
         stockPickRow.Click += (_, _) => OpenStockPickerDialog();
         stockCard.AddView(stockPickRow);
 
-        var addScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var addRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var addFwdBtn = LauncherTheme.MakeChipButton(this, "+ Add Forward", true, LauncherTheme.AccentCyan);
-        addFwdBtn.Click += (_, _) => AddSelectedStockToBuilder(false, 1);
-        addRow.AddView(addFwdBtn);
+        // TSRE5-style Orientation Toggle + Front / Back / ×5 Back Buttons
+        var addFlipRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        addFlipRow.SetGravity(GravityFlags.CenterVertical);
+        addFlipRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
 
-        var addRevBtn = LauncherTheme.MakeChipButton(this, "+ Add Flipped ⇄", false, LauncherTheme.AccentAmber);
-        addRevBtn.Click += (_, _) => AddSelectedStockToBuilder(true, 1);
-        addRow.AddView(addRevBtn);
+        var flipToggleChip = new TextView(this)
+        {
+            Text = _builderAddFlipped ? "⇄ Add Flipped: ON" : "⇄ Add Flipped: OFF",
+            TextSize = 11.5f,
+            Gravity = GravityFlags.Center,
+            Clickable = true,
+            Focusable = true
+        };
+        flipToggleChip.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
+        flipToggleChip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(34)) { RightMargin = Dp(8) };
+        MpvComponents.StyleChipPill(this, flipToggleChip, _builderAddFlipped, Color.ParseColor("#F59E0B"));
+        MpvMotion.AttachPressFeedback(flipToggleChip, 0.95f, haptics: true);
+        flipToggleChip.Click += (_, _) =>
+        {
+            _builderAddFlipped = !_builderAddFlipped;
+            flipToggleChip.Text = _builderAddFlipped ? "⇄ Add Flipped: ON" : "⇄ Add Flipped: OFF";
+            MpvComponents.StyleChipPill(this, flipToggleChip, _builderAddFlipped, Color.ParseColor("#F59E0B"));
+            PreviewSelectedStockItem();
+        };
+        addFlipRow.AddView(flipToggleChip);
 
-        var add5Btn = LauncherTheme.MakeChipButton(this, "+ Add ×5", false, LauncherTheme.AccentGreen);
-        add5Btn.Click += (_, _) => AddSelectedStockToBuilder(false, 5);
-        addRow.AddView(add5Btn);
-        addScroll.AddView(addRow);
-        stockCard.AddView(addScroll);
+        var add5Btn = MpvComponents.MakePillButton(
+            this, "+5 Back", Resource.Drawable.ic_mpvrx_add,
+            fillOverride: p.SurfaceContainerHigh,
+            contentOverride: p.OnSurface,
+            heightDp: 34, horizontalPadDp: 12, textSizeSp: 11.5f,
+            onClick: () => AddSelectedStockToBuilder(atFront: false, flip: _builderAddFlipped, count: 5));
+        addFlipRow.AddView(add5Btn);
+        stockCard.AddView(addFlipRow);
 
-        var seqCard = LauncherTheme.MakeCard(this, rightCol, "CONSIST SEQUENCE (FRONT TO REAR)", LauncherTheme.AccentAmber, 12);
+        var frontBackRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        frontBackRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+
+        var addFrontBtn = MpvComponents.MakePillButton(
+            this, "⇤ Add Front",
+            fillOverride: MpvThemeEngine.WithAlpha(p.Secondary, 0.22f),
+            contentOverride: p.Secondary,
+            heightDp: 40, horizontalPadDp: 12, textSizeSp: 12.5f,
+            onClick: () => AddSelectedStockToBuilder(atFront: true, flip: _builderAddFlipped, count: 1));
+        addFrontBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(40), 1f) { RightMargin = Dp(8) };
+        frontBackRow.AddView(addFrontBtn);
+
+        var addBackBtn = MpvComponents.MakePillButton(
+            this, "Add Back ⇥",
+            primary: true,
+            heightDp: 40, horizontalPadDp: 12, textSizeSp: 12.5f,
+            onClick: () => AddSelectedStockToBuilder(atFront: false, flip: _builderAddFlipped, count: 1));
+        addBackBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(40), 1f);
+        frontBackRow.AddView(addBackBtn);
+        stockCard.AddView(frontBackRow);
+        rightCol.AddView(stockCard);
+
+        // CARD 3: Consist Sequence (Front to Rear)
+        var seqCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        seqCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(12) };
+        var seqHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        seqHead.SetGravity(GravityFlags.CenterVertical);
+        seqHead.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
+        var seqTitle = MpvComponents.MakeText(this, "CONSIST SEQUENCE (FRONT → REAR)", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        seqTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        seqHead.AddView(seqTitle);
+        seqHead.AddView(MpvComponents.MakeText(this, "Tap car to preview", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular));
+        seqCard.AddView(seqHead);
+
         _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         seqCard.AddView(_builderItemsContainer);
+        rightCol.AddView(seqCard);
 
         rightScroll.AddView(rightCol);
         splitRoot.AddView(leftCol);
         splitRoot.AddView(rightScroll);
 
+        ApplyPreviewMaximizeState();
         _tabPanels.Add(splitRoot);
         RefreshBuilderListUi();
         return splitRoot;
@@ -2744,6 +3012,7 @@ public class LauncherActivity : AndroidGameActivity
             _selectedStockIdx = idx;
             if (_builderStockValue != null && idx >= 0 && idx < _filteredStock.Count)
                 _builderStockValue.Text = $"{_filteredStock[idx].DisplayName} ({_filteredStock[idx].FolderName})";
+            PreviewSelectedStockItem();
         }, subs);
     }
 
@@ -3618,13 +3887,14 @@ public class LauncherActivity : AndroidGameActivity
     private static string GetBuilderWagonPath(BuilderCarItem car) => IOPath.Combine(
         car.RootDir, "TRAINS", "TRAINSET", car.FolderName, car.BaseName + (car.IsEngine ? ".eng" : ".wag"));
 
-    private void AddSelectedStockToBuilder(bool flip, int count)
+    private void AddSelectedStockToBuilder(bool atFront, bool flip, int count)
     {
         if (_selectedStockIdx < 0 || _selectedStockIdx >= _filteredStock.Count) return;
         var st = _filteredStock[_selectedStockIdx];
+        BuilderCarItem? lastAdded = null;
         for (int i = 0; i < count; i++)
         {
-            _builderCars.Add(new BuilderCarItem
+            var item = new BuilderCarItem
             {
                 DisplayName = st.DisplayName,
                 BaseName = st.BaseName,
@@ -3632,13 +3902,31 @@ public class LauncherActivity : AndroidGameActivity
                 RootDir = st.RootDir,
                 IsEngine = st.IsEngine,
                 Flip = flip
-            });
+            };
+            if (atFront)
+                _builderCars.Insert(0, item);
+            else
+                _builderCars.Add(item);
+            lastAdded = item;
         }
+        if (lastAdded != null)
+            _selectedBuilderCarId = lastAdded.PreviewId;
         RefreshBuilderListUi();
+    }
+
+    private void PreviewSelectedStockItem()
+    {
+        if (_builderPreview == null) return;
+        if (_selectedStockIdx < 0 || _selectedStockIdx >= _filteredStock.Count) return;
+        var st = _filteredStock[_selectedStockIdx];
+        string path = IOPath.Combine(st.RootDir, "TRAINS", "TRAINSET", st.FolderName, st.BaseName + (st.IsEngine ? ".eng" : ".wag"));
+        _builderPreview.SetSingleCar(new ConsistPreviewCar(
+            $"stock:{st.FolderName}/{st.BaseName}", path, _builderAddFlipped, st.DisplayName));
     }
 
     private void RefreshBuilderListUi()
     {
+        var p = MpvThemeEngine.Current;
         SyncBuilderPreview();
         var summary = _metricsCache.ComputeBuilderSummary(
             _builderCars.Select(c => (GetBuilderWagonPath(c), c.IsEngine)));
@@ -3646,17 +3934,28 @@ public class LauncherActivity : AndroidGameActivity
         if (_builderSummaryView != null)
         {
             _builderSummaryView.Text = _builderCars.Count == 0
-                ? "0 Locos • 0 Wagons — add rolling stock below."
-                : $"{summary.FormatCounts()}  •  {summary.FormatLengthAndMass()}";
+                ? "0 Locos • 0 Wagons"
+                : $"{summary.FormatCounts()}  ·  {summary.FormatLengthAndMass()}";
         }
 
         if (_builderItemsContainer == null) return;
         _builderItemsContainer.RemoveAllViews();
         if (_builderCars.Count == 0)
         {
-            LauncherTheme.MakeLabel(this, _builderItemsContainer, "Consist is empty — add at least one Locomotive or pick a .con from the library.", LauncherTheme.TextMuted, 12.5f);
+            var emptyTv = MpvComponents.MakeText(
+                this,
+                "Consist is empty — pick a vehicle above and tap Add Front or Add Back.",
+                12f,
+                p.OnSurfaceVariant,
+                MpvThemeEngine.BodyRegular);
+            emptyTv.SetPadding(Dp(4), Dp(6), Dp(4), Dp(6));
+            _builderItemsContainer.AddView(emptyTv);
             return;
         }
+
+        Color locoColor = Color.ParseColor("#FBBF24");
+        Color revBg = MpvThemeEngine.WithAlpha(Color.ParseColor("#F59E0B"), 0.2f);
+        Color revFg = Color.ParseColor("#FCD34D");
 
         for (int i = 0; i < _builderCars.Count; i++)
         {
@@ -3665,56 +3964,104 @@ public class LauncherActivity : AndroidGameActivity
             int pos = i;
             bool selected = id == _selectedBuilderCarId;
 
-            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            row.SetGravity(GravityFlags.CenterVertical);
-            row.SetMinimumHeight(Dp(52));
-            row.SetPadding(Dp(10), Dp(6), Dp(8), Dp(6));
-            row.Background = LauncherTheme.MakeRoundedBg(
+            var bg = MpvShapes.ConnectedCard(
                 this,
-                selected ? LauncherTheme.BgSelected : LauncherTheme.BgControl,
-                selected ? LauncherTheme.AccentCyan : LauncherTheme.BorderSubtle,
-                12,
-                selected ? 2 : 1);
-            row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
+                pos,
+                _builderCars.Count,
+                fill: selected ? MpvThemeEngine.WithAlpha(p.PrimaryContainer, 0.72f) : p.SurfaceContainerHigh,
+                stroke: selected ? p.Primary : MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.25f),
+                withRipple: true);
+
+            var row = new LinearLayout(this)
+            {
+                Orientation = Orientation.Horizontal,
+                Clickable = true,
+                Focusable = true,
+                Background = bg
+            };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetMinimumHeight(Dp(48));
+            row.SetPadding(Dp(10), Dp(6), Dp(6), Dp(6));
+            row.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = pos == _builderCars.Count - 1 ? 0 : Dp(3)
+            };
+            MpvMotion.AttachPressFeedback(row, 0.98f, haptics: true);
             row.Click += (_, _) => SelectBuilderCar(id);
 
-            string revBadge = car.Flip ? " ⇄ REV" : "";
-            var tv = new TextView(this)
+            // Position / End Badge
+            string posLabel = pos == 0
+                ? "#1 F"
+                : (pos == _builderCars.Count - 1 ? $"#{pos + 1} B" : $"#{pos + 1}");
+            var posBadge = MpvComponents.MakeBadgePill(
+                this,
+                posLabel,
+                car.IsEngine ? MpvThemeEngine.WithAlpha(locoColor, 0.22f) : MpvThemeEngine.WithAlpha(p.Secondary, 0.18f),
+                car.IsEngine ? locoColor : p.Secondary);
+            if (posBadge.LayoutParameters is LinearLayout.LayoutParams pblp) pblp.RightMargin = Dp(8);
+            else posBadge.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = Dp(8) };
+            row.AddView(posBadge);
+
+            // Vehicle Name + optional REV tag
+            var nameCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            nameCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(4) };
+
+            var nameTv = MpvComponents.MakeText(
+                this,
+                car.DisplayName,
+                12.5f,
+                selected ? p.OnPrimaryContainer : (car.IsEngine ? locoColor : p.OnSurface),
+                car.IsEngine ? MpvThemeEngine.BodyBold : MpvThemeEngine.BodyMedium);
+            nameTv.SetSingleLine(true);
+            nameTv.Ellipsize = TextUtils.TruncateAt.End;
+            nameCol.AddView(nameTv);
+
+            var metaRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            metaRow.SetGravity(GravityFlags.CenterVertical);
+            var typeTv = MpvComponents.MakeText(
+                this,
+                car.IsEngine ? "LOCO" : "COACH",
+                9.5f,
+                p.OnSurfaceVariant,
+                MpvThemeEngine.BodyBold);
+            metaRow.AddView(typeTv);
+            if (car.Flip)
             {
-                Text = $"#{pos + 1}  {car.DisplayName}{revBadge}",
-                TextSize = 13.5f
-            };
-            tv.SetTextColor(Color.ParseColor(car.IsEngine ? LauncherTheme.AccentAmberSoft : LauncherTheme.TextPrimary));
-            tv.SetTypeface(Typeface.SansSerif, car.IsEngine ? TypefaceStyle.Bold : TypefaceStyle.Normal);
-            tv.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = Dp(6) };
-            row.AddView(tv);
+                var revBadge = MpvComponents.MakeBadgePill(this, "⇄ REV", revBg, revFg);
+                revBadge.SetPadding(Dp(6), Dp(1), Dp(6), Dp(1));
+                revBadge.TextSize = 9f;
+                revBadge.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { LeftMargin = Dp(6) };
+                metaRow.AddView(revBadge);
+            }
+            nameCol.AddView(metaRow);
+            row.AddView(nameCol);
 
-            var flipBtn = LauncherTheme.MakeChipButton(this, "⇄", car.Flip, LauncherTheme.AccentAmber, 48, 48);
-            flipBtn.SetPadding(0, 0, 0, 0);
-            flipBtn.Click += (_, _) => FlipBuilderCar(id);
-            row.AddView(flipBtn);
+            // Compact Row Action Icon Buttons (Flip, Up, Down, Delete)
+            View MakeRowAction(int iconRes, Color tint, Action onClick, bool last = false)
+            {
+                var box = new FrameLayout(this)
+                {
+                    Clickable = true,
+                    Focusable = true,
+                    Background = MpvShapes.WithRipple(
+                        MpvShapes.Rounded(this, MpvThemeEngine.WithAlpha(tint, 0.14f), 10f),
+                        MpvThemeEngine.WithAlpha(tint, 0.28f)),
+                    LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)) { RightMargin = last ? 0 : Dp(4) }
+                };
+                var iv = MpvComponents.MakeIcon(this, iconRes, 17, tint);
+                iv.LayoutParameters = new FrameLayout.LayoutParams(Dp(17), Dp(17), GravityFlags.Center);
+                box.AddView(iv);
+                MpvMotion.AttachPressFeedback(box, 0.90f, haptics: true);
+                box.Click += (_, _) => onClick();
+                return box;
+            }
 
+            row.AddView(MakeRowAction(Resource.Drawable.ic_mpvrx_swap, car.Flip ? locoColor : p.OnSurfaceVariant, () => FlipBuilderCar(id)));
             if (pos > 0)
-            {
-                var upBtn = LauncherTheme.MakeChipButton(this, "↑", false, LauncherTheme.AccentCyan, 48, 48);
-                upBtn.SetPadding(0, 0, 0, 0);
-                upBtn.Click += (_, _) => MoveBuilderCar(id, -1);
-                row.AddView(upBtn);
-            }
-
+                row.AddView(MakeRowAction(Resource.Drawable.ic_mpvrx_arrow_up, p.Primary, () => MoveBuilderCar(id, -1)));
             if (pos < _builderCars.Count - 1)
-            {
-                var dnBtn = LauncherTheme.MakeChipButton(this, "↓", false, LauncherTheme.AccentCyan, 48, 48);
-                dnBtn.SetPadding(0, 0, 0, 0);
-                dnBtn.Click += (_, _) => MoveBuilderCar(id, 1);
-                row.AddView(dnBtn);
-            }
-
-            var delBtn = LauncherTheme.MakeChipButton(this, "✕", false, LauncherTheme.AccentRed, 48, 48);
-            ((LinearLayout.LayoutParams)delBtn.LayoutParameters!).RightMargin = 0;
-            delBtn.SetPadding(0, 0, 0, 0);
-            delBtn.Click += (_, _) => DeleteBuilderCar(id);
-            row.AddView(delBtn);
+                row.AddView(MakeRowAction(Resource.Drawable.ic_mpvrx_arrow_down, p.Primary, () => MoveBuilderCar(id, 1)));
+            row.AddView(MakeRowAction(Resource.Drawable.ic_mpvrx_close, p.Error, () => DeleteBuilderCar(id), last: true));
 
             _builderItemsContainer.AddView(row);
         }
@@ -3725,23 +4072,42 @@ public class LauncherActivity : AndroidGameActivity
         if (_selectedBuilderCarId == null || !_builderCars.Any(c => c.PreviewId == _selectedBuilderCarId))
             _selectedBuilderCarId = _builderCars.FirstOrDefault()?.PreviewId;
         if (_builderPreview == null) return;
-        _builderPreview.SetCars(_builderCars.Select(c => new ConsistPreviewCar(
-            c.PreviewId, GetBuilderWagonPath(c), c.Flip, c.DisplayName)).ToList());
-        if (_selectedBuilderCarId != null) _builderPreview.Select(_selectedBuilderCarId);
+
+        var selectedCar = _builderCars.FirstOrDefault(c => c.PreviewId == _selectedBuilderCarId);
+        if (selectedCar != null)
+        {
+            _builderPreview.SetSingleCar(new ConsistPreviewCar(
+                selectedCar.PreviewId, GetBuilderWagonPath(selectedCar), selectedCar.Flip, selectedCar.DisplayName));
+        }
+        else if (_selectedStockIdx >= 0 && _selectedStockIdx < _filteredStock.Count)
+        {
+            PreviewSelectedStockItem();
+        }
+        else
+        {
+            _builderPreview.SetSingleCar(null);
+        }
     }
 
     private void SelectBuilderCar(string id)
     {
         if (!_builderCars.Any(c => c.PreviewId == id)) return;
         _selectedBuilderCarId = id;
-        _builderPreview?.Select(id);
         RefreshBuilderListUi();
     }
 
     private void FlipBuilderCar(string id)
     {
         var car = _builderCars.FirstOrDefault(c => c.PreviewId == id);
-        if (car == null) return;
+        if (car == null)
+        {
+            if (id.StartsWith("stock:", StringComparison.Ordinal))
+            {
+                _builderAddFlipped = !_builderAddFlipped;
+                PreviewSelectedStockItem();
+            }
+            return;
+        }
         _selectedBuilderCarId = id;
         car.Flip = !car.Flip;
         RefreshBuilderListUi();

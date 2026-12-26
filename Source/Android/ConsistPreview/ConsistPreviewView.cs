@@ -107,6 +107,8 @@ public sealed class ConsistPreviewView : FrameLayout
 
     // Latest consist (may be set before Attach).
     private IReadOnlyList<ConsistPreviewCar> _cars = Array.Empty<ConsistPreviewCar>();
+    private ConsistPreviewCar? _singleCar;
+    private bool _singleCarMode;
     private string? _selectedCarId;
 
     // Teardown tracking.
@@ -143,6 +145,9 @@ public sealed class ConsistPreviewView : FrameLayout
     /// <summary>Raised when the user taps a car in the 3D preview.</summary>
     public event Action<string>? CarTapped;
 
+    /// <summary>Raised when the preview status or loaded vehicle info updates.</summary>
+    public event Action<string>? StatusChanged;
+
     /// <summary>
     /// Raised when the user presses Flip. The builder handler is authoritative
     /// for persisting the flip flag and must call <see cref="SetCars"/> again
@@ -173,6 +178,8 @@ public sealed class ConsistPreviewView : FrameLayout
 
         lock (_sync)
         {
+            _singleCarMode = false;
+            _singleCar = null;
             _cars = cars;
 
             // Clear selection if the selected car was removed.
@@ -191,6 +198,31 @@ public sealed class ConsistPreviewView : FrameLayout
             }
 
             ApplyCarsLocked();
+        }
+    }
+
+    /// <summary>
+    /// Displays a single rolling stock item centered on the studio turntable track.
+    /// May be called before or after <see cref="Attach"/>.
+    /// </summary>
+    public void SetSingleCar(ConsistPreviewCar? car)
+    {
+        lock (_sync)
+        {
+            _singleCarMode = true;
+            _singleCar = car;
+            _selectedCarId = car?.Id;
+            _applyCarsCts?.Cancel();
+            _applyCarsCts = null;
+
+            if (_game != null)
+            {
+                _game.SetSingleVehicle(car);
+            }
+            else if (car == null)
+            {
+                StatusChanged?.Invoke("Select a loco or coach");
+            }
         }
     }
 
@@ -301,14 +333,21 @@ public sealed class ConsistPreviewView : FrameLayout
             // Run the game. AndroidGamePlatform.BeforeRun() returns false, so
             // Game.Run() returns early without calling StartRunLoop(). We must
             // call Resume() ourselves after Run().
+            game.StatusChanged = msg => StatusChanged?.Invoke(msg);
             game.Run();
+            try { _gameView?.Resume(); } catch { }
 
-            // Apply any cars that were set before Attach.
-            ApplyCarsLocked();
-
-            // Restore selection.
-            if (_selectedCarId != null)
-                game.Select(_selectedCarId, target: false);
+            // Apply any car/consist that was set before Attach.
+            if (_singleCarMode)
+            {
+                game.SetSingleVehicle(_singleCar);
+            }
+            else
+            {
+                ApplyCarsLocked();
+                if (_selectedCarId != null)
+                    game.Select(_selectedCarId, target: false);
+            }
         }
     }
 
@@ -427,8 +466,13 @@ public sealed class ConsistPreviewView : FrameLayout
                                 ViewGroup.LayoutParams.MatchParent,
                                 ViewGroup.LayoutParams.MatchParent));
                             newGameView.SetOnTouchListener(new PreviewTouchListener(this));
+                            newGame.StatusChanged = msg => StatusChanged?.Invoke(msg);
                             newGame.Run();
-                            ApplyCarsLocked();
+                            try { _gameView?.Resume(); } catch { }
+                            if (_singleCarMode)
+                                newGame.SetSingleVehicle(_singleCar);
+                            else
+                                ApplyCarsLocked();
                         }
                     }
                 }

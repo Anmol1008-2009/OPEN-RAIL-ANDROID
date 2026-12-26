@@ -67,8 +67,8 @@ namespace Orts.Android.ConsistPreview
         private const float TieSpacing = 0.6f;
         private const float RailHeight = 0.18f;
 
-        // Studio background color: Color(200, 220, 240)
-        private static readonly Color StudioBackground = new Color(200, 220, 240);
+        // Dark studio backdrop matching mpvRx rail-sim UI
+        private static readonly Color StudioBackground = new Color(18, 22, 32);
 
         // --------------------------------------------------------------------------
         // Fields
@@ -147,6 +147,29 @@ namespace Orts.Android.ConsistPreview
         // --------------------------------------------------------------------------
 
         public View? GameView => _gameView;
+
+        /// <summary>Callback invoked when vehicle loading finishes or status changes.</summary>
+        public Action<string>? StatusChanged { get; set; }
+
+        /// <summary>Sets a single vehicle centered at the origin for TSRE5-style inspection.</summary>
+        public void SetSingleVehicle(ConsistPreviewCar? car)
+        {
+            if (car == null)
+            {
+                StatusChanged?.Invoke("Select a loco or coach");
+                SetConsist(Array.Empty<ConsistPreviewCar>(), ConsistPreviewLayout.Create(Array.Empty<ConsistPreviewLayoutCar>()));
+                return;
+            }
+
+            StatusChanged?.Invoke($"Loading {car.DisplayName}…");
+            var layout = ConsistPreviewLayout.Create(new[]
+            {
+                new ConsistPreviewLayoutCar(car.Id, 20f, car.Flipped)
+            });
+            SetConsist(new[] { car }, layout);
+            Select(car.Id, target: false);
+            _camera.SetTarget(new PreviewCameraPoint(0f, 1.8f, 0f), animate: true);
+        }
 
         /// <summary>Sets the consist and starts background loading.</summary>
         public void SetConsist(IReadOnlyList<ConsistPreviewCar> cars, ConsistPreviewLayout layout)
@@ -502,13 +525,14 @@ namespace Orts.Android.ConsistPreview
 
         private void CreateGroundAndTrackGeometry()
         {
-            // Ground: large quad centered at origin
+            // Ground: subtle dark studio floor centered at origin
+            var groundColor = new Color(30, 35, 48);
             var groundVertices = new[]
             {
-                new VertexPositionColor(new Vector3(-500f, GroundY, -500f), Color.LightGray),
-                new VertexPositionColor(new Vector3(500f, GroundY, -500f), Color.LightGray),
-                new VertexPositionColor(new Vector3(500f, GroundY, 500f), Color.LightGray),
-                new VertexPositionColor(new Vector3(-500f, GroundY, 500f), Color.LightGray),
+                new VertexPositionColor(new Vector3(-500f, GroundY, -500f), groundColor),
+                new VertexPositionColor(new Vector3(500f, GroundY, -500f), groundColor),
+                new VertexPositionColor(new Vector3(500f, GroundY, 500f), groundColor),
+                new VertexPositionColor(new Vector3(-500f, GroundY, 500f), groundColor),
             };
             var groundIndices = new ushort[] { 0, 1, 2, 2, 3, 0 };
 
@@ -694,6 +718,8 @@ namespace Orts.Android.ConsistPreview
                             if (!subObject.IndexBuffers.TryGetValue(primitive.GetHashCode(), out var indexBuffer))
                                 continue;
 
+                            _effect.World = primitive.Matrix * world;
+
                             // Bind texture for this primitive
                             var texture = _textureCache.GetOrLoad(primitive.TextureImageName, instance.CpuShape.ShapeDirectory);
                             _effect.Texture = texture;
@@ -745,6 +771,8 @@ namespace Orts.Android.ConsistPreview
                         {
                             if (!subObject.IndexBuffers.TryGetValue(primitive.GetHashCode(), out var indexBuffer))
                                 continue;
+
+                            _effect.World = primitive.Matrix * world;
 
                             // Bind texture for this primitive
                             var texture = _textureCache.GetOrLoad(primitive.TextureImageName, instance.FreightCpuShape.ShapeDirectory);
@@ -995,6 +1023,20 @@ namespace Orts.Android.ConsistPreview
                             else
                             {
                                 instance.SetCpuShape(cpuShape, GraphicsDevice);
+                                if (cpuShape.HasBounds)
+                                {
+                                    var ext = cpuShape.Bounds.Extents;
+                                    var center = cpuShape.Bounds.Center;
+                                    float maxSpan = Math.Max(ext.Z, Math.Max(ext.X, ext.Y));
+                                    float idealDist = Math.Clamp(maxSpan * 1.25f, 10f, 38f);
+                                    _camera.SetTarget(new PreviewCameraPoint(0f, Math.Max(1.2f, center.Y), 0f), animate: true);
+                                    _camera.SetDistance(idealDist, animate: true);
+                                    StatusChanged?.Invoke($"{instance.Car.DisplayName}  ·  {ext.Z:F1}m");
+                                }
+                                else
+                                {
+                                    StatusChanged?.Invoke(instance.Car.DisplayName);
+                                }
                             }
                         }
                     }
