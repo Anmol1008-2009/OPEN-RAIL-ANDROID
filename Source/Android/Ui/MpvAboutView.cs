@@ -10,6 +10,7 @@ using Android.Views;
 using Android.Widget;
 using Color = Android.Graphics.Color;
 using Orientation = Android.Widget.Orientation;
+using OsBuild = Android.OS.Build;
 
 namespace Orts.Android.Ui;
 
@@ -113,8 +114,8 @@ public static class MpvAboutView
         hero.AddView(infoHdr);
 
         string infoText =
-            $"Android version: {global::Android.OS.Build.VERSION.Release} (API {(int)global::Android.OS.Build.VERSION.SdkInt})\n" +
-            $"Device: {global::Android.OS.Build.Manufacturer} {global::Android.OS.Build.Model} ({global::Android.OS.Build.Device})\n" +
+            $"Android version: {OsBuild.VERSION.Release} (API {(int)OsBuild.VERSION.SdkInt})\n" +
+            $"Device: {OsBuild.Manufacturer} {OsBuild.Model} ({OsBuild.Device})\n" +
             $"Active theme: {MpvThemeEngine.ThemeName}" + (MpvThemeEngine.AmoledMode ? " • AMOLED" : "") + "\n" +
             $"Liquid Glass: {(MpvThemeEngine.GlassEnabled ? $"ON ({MpvThemeEngine.GlassOpacityPercent}%)" : "OFF")} • Motion: {(MpvThemeEngine.ReduceMotion ? "Reduced" : "Expressive Springs")}\n" +
             $"Font: {(MpvThemeEngine.UseRoundedFont ? "Google Sans Flex (ROND=100)" : "System Sans")}";
