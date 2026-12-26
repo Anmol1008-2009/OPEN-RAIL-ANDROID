@@ -71,6 +71,46 @@ namespace Orts.Viewer3D
                 Console.WriteLine(msg);
             }
         }
+
+        static bool _divisorDisabled;
+        static bool _loggedDivisorReset;
+
+        [DllImport("libGLESv3.so", EntryPoint = "glVertexAttribDivisor")]
+        static extern void glVertexAttribDivisor(int index, int divisor);
+
+        /// <summary>
+        /// opt/07 Task 3: GLES3 instancing state guard. After DrawInstancedPrimitives the
+        /// per-instance attribute divisors (divisor=1) can persist in GL state; the instance
+        /// declaration maps onto attribute slots 0-3, and a driver that keeps them would make
+        /// subsequent non-instanced draws (3D scenery or 2D HUD SpriteBatch) reading those slots
+        /// interpret per-vertex data as per-instance - collapsed/stretched geometry on Mali-G615
+        /// or Adreno. Resets divisors on slots 0-7. MonoGame re-applies vertex bindings (and
+        /// their divisors) on every SetVertexBuffers, so later instanced draws are unaffected.
+        /// </summary>
+        public static void ResetInstancedAttribDivisors()
+        {
+            if (_divisorDisabled) return;
+            try
+            {
+                for (var slot = 0; slot <= 7; slot++)
+                    glVertexAttribDivisor(slot, 0);
+
+                if (!_loggedDivisorReset)
+                {
+                    _loggedDivisorReset = true;
+                    var msg = "Android GLES3 glVertexAttribDivisor(0-7, 0) instancing guard active";
+                    Trace.TraceInformation(msg);
+                    Console.WriteLine(msg);
+                }
+            }
+            catch (Exception ex)
+            {
+                _divisorDisabled = true;
+                var msg = string.Format("Android instancing divisor guard disabled: {0}", ex.Message);
+                Trace.TraceWarning(msg);
+                Console.WriteLine(msg);
+            }
+        }
     }
 }
 #endif

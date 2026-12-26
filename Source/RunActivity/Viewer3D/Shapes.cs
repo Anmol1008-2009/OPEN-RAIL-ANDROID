@@ -2006,6 +2006,14 @@ namespace Orts.Viewer3D
             graphicsDevice.Indices = IndexBuffer;
             graphicsDevice.SetVertexBuffers(VertexBufferBindings);
             graphicsDevice.DrawInstancedPrimitives(PrimitiveType.TriangleList, baseVertex: 0, startIndex: 0, PrimitiveCount, InstanceCount);
+#if ANDROID
+            // opt/07 Task 3: GLES3 instancing state guard - reset per-instance attribute
+            // divisors so subsequent non-instanced 3D scenery or 2D HUD SpriteBatch draws
+            // never inherit stale divisor state on Mali-G615 / Adreno. MonoGame re-applies
+            // vertex bindings (and their divisors) on every SetVertexBuffers, so later
+            // instanced draws are unaffected.
+            AndroidGlHelpers.ResetInstancedAttribDivisors();
+#endif
         }
     }
 

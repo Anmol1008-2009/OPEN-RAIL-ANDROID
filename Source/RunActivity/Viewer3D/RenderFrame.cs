@@ -197,6 +197,41 @@ namespace Orts.Viewer3D
 
             #endregion
         }
+
+        /// <summary>
+        /// opt/07 Task 1: front-to-back distance comparer for OPAQUE render items within a
+        /// material group. Drawing near geometry first lets Mali Early-ZS / Forward Pixel Kill
+        /// and Adreno LRZ reject fragments occluded behind trains or structures before fragment
+        /// shading. Depth testing makes draw order visually irrelevant for opaque items, so this
+        /// is a pure efficiency win (zero visual change).
+        /// </summary>
+        public class FrontComparer : IComparer<RenderItem>
+        {
+            private Vector3 XNAViewerPos;
+
+            public FrontComparer(Vector3 viewerPos)
+            {
+                Initialize(viewerPos);
+            }
+
+            public void Initialize(Vector3 viewerPos)
+            {
+                XNAViewerPos = viewerPos;
+                XNAViewerPos.Z *= -1;
+            }
+
+            public int Compare(RenderItem x, RenderItem y)
+            {
+                // Squared distances: monotonic with length, cheaper per comparison.
+                var xd = (x.XNAMatrix.Translation - XNAViewerPos).LengthSquared();
+                var yd = (y.XNAMatrix.Translation - XNAViewerPos).LengthSquared();
+                // Near-first; coincident items fall back to SortIndex in the same direction
+                // as the blended comparer (higher SortIndex draws later = farther).
+                if (Math.Abs(yd - xd) >= 1e-6)
+                    return Math.Sign(xd - yd);
+                return Math.Sign(x.RenderPrimitive.SortIndex - y.RenderPrimitive.SortIndex);
+            }
+        }
     }
 
 	public class RenderItemCollection : IList<RenderItem>, IEnumerator<RenderItem>
@@ -438,6 +473,7 @@ namespace Orts.Viewer3D
         Matrix XNACameraProjection;
 
         readonly RenderItem.Comparer RenderItemComparer = new RenderItem.Comparer(Vector3.Zero);
+        readonly RenderItem.FrontComparer RenderItemFrontComparer = new RenderItem.FrontComparer(Vector3.Zero); // opt/07 Task 1
 
         public RenderFrame(Game game)
         {
@@ -739,15 +775,19 @@ namespace Orts.Viewer3D
         public void Sort()
         {
             RenderItemComparer.Initialize(CameraLocation);
+            RenderItemFrontComparer.Initialize(CameraLocation); // opt/07 Task 1
             foreach (var sequence in RenderItems)
             {
                 foreach (var sequenceMaterial in sequence)
                 {
-                    if (sequenceMaterial.Value.Count == 0)
+                    if (sequenceMaterial.Value.Count < 2)
                         continue;
-                    if (sequenceMaterial.Key != DummyBlendedMaterial)
-                        continue;
-                    sequenceMaterial.Value.Sort(RenderItemComparer);
+                    // opt/07 Task 1: items are already grouped by Material (the RenderItems
+                    // dictionary key carries the texture/shader state), minimizing shader and
+                    // texture switches. Within each OPAQUE group, sort FRONT-TO-BACK by squared
+                    // distance so Mali Early-ZS / Adreno LRZ reject occluded fragments early;
+                    // blended (DummyBlendedMaterial) items keep the strict back-to-front sort.
+                    sequenceMaterial.Value.Sort(sequenceMaterial.Key == DummyBlendedMaterial ? RenderItemComparer : RenderItemFrontComparer);
                 }
             }
         }

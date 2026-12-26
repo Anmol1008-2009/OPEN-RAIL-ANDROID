@@ -171,6 +171,11 @@ namespace ORTS.Settings
         public bool ShadowAllShapes { get; set; }
 #if WINDOWS
         [Default(true)]
+#elif ANDROID
+        // opt/07 Task 2: Android's GLES3 backend supplies the identity dummy instance buffer on
+        // non-instanced draws (SceneryShader's determinant guard makes the per-instance transform
+        // a no-op), and instancing is empirically verified on Mali/Adreno — default ON.
+        [Default(true)]
 #else
         // The DesktopGL SceneryShader build skips the per-instance matrix transform (it reads garbage for
         // non-instanced draws), so instanced rendering must be off — objects render individually instead.

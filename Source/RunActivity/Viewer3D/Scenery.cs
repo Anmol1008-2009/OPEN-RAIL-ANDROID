@@ -228,7 +228,7 @@ namespace Orts.Viewer3D
     [CallOnThread("Loader")]
     public class WorldFile
     {
-        const int MinimumInstanceCount = 5;
+        const int MinimumInstanceCount = 4; // opt/07 Task 2: batch when a tile has at least 4 identical instances
 
         // Dynamic track objects in the world file
         public struct DyntrackParams
