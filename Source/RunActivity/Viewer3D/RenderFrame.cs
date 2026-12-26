@@ -504,7 +504,7 @@ namespace Orts.Viewer3D
                 gd.PresentationParameters.BackBufferFormat,
                 gd.PresentationParameters.DepthStencilFormat,
                 0, // Force MSAA=0 on render surface (Mali AFBC hates MSAA)
-                RenderTargetUsage.PreserveContents
+                RenderTargetUsage.DiscardContents
             );
 
             FsrIntermediateSurface?.Dispose();

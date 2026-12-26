@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -92,21 +92,10 @@ namespace Orts.Viewer3D.Processes
         double TotalRealSeconds;
 
 #if ANDROID
-        // Cap Android gameplay simulation updates to 30 Hz to reduce per-frame CPU work
-        // on mid/low-end Mali GPUs (e.g. Dimensity 7300). Non-gameplay states (menus,
-        // loading) keep running full-rate. Elapsed sim time is never dropped: skipped
-        // intervals accumulate into the next due update's elapsed time.
-        const double UpdateIntervalSeconds = 1.0 / 30.0;
-        double nextUpdateRealSeconds;
-
-        // True when the most recent DoUpdate actually ran simulation work. RenderProcess
-        // uses this to decide whether to swap frames (and thus re-draw) or reuse the last
-        // frame. Set on the updater thread, read on the render thread after WaitTillFinished.
-        public bool LastUpdateRan { get; private set; }
-
-        // Decided in StartUpdate (render thread), consumed in DoUpdate (updater thread).
-        // Synchronized via ProcessState start/finish events, so no volatile needed.
-        bool updateDue;
+        // Always update on every frame so rendered FPS matches actual motion FPS.
+        // Previously gating gameplay to 30 Hz while rendering 50-60 FPS caused
+        // duplicate frames and 2:1 / 1:1 beat judder even when the FPS pill read 50-60.
+        public bool LastUpdateRan { get; private set; } = true;
 #endif
 
         [CallOnThread("Render")]
@@ -115,12 +104,6 @@ namespace Orts.Viewer3D.Processes
             Debug.Assert(State.Finished);
             CurrentFrame = frame;
             TotalRealSeconds = totalRealSeconds;
-#if ANDROID
-            // Gameplay states are gated to 30 Hz; menus/loading stay full-rate.
-            updateDue = !(Game.State is GameStateViewer3D) || totalRealSeconds >= nextUpdateRealSeconds;
-            if (updateDue && Game.State is GameStateViewer3D)
-                nextUpdateRealSeconds = totalRealSeconds + UpdateIntervalSeconds;
-#endif
             State.SignalStart();
         }
 
@@ -128,13 +111,7 @@ namespace Orts.Viewer3D.Processes
         bool DoUpdate()
         {
 #if ANDROID
-            LastUpdateRan = updateDue;
-            if (!updateDue)
-            {
-                // Skip sim work this frame but still unblock the render thread so it can
-                // re-draw the last frame. Elapsed time accumulates into the next due update.
-                return true;
-            }
+            LastUpdateRan = true;
 #endif
             if (Debugger.IsAttached)
             {

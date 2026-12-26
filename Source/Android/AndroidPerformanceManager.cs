@@ -51,9 +51,9 @@ public sealed class AndroidPerformanceManager : IDisposable
     public AndroidPerformanceManager(
         Context context,
         float baseRenderScale = 0.75f, // baseline tuning knob, matches the launcher's AndroidRenderScale default
-        int targetFps = 30)
+        int targetFps = 60)
     {
-        _targetFrameNs = 1_000_000_000L / Math.Clamp(targetFps, 15, 60);
+        _targetFrameNs = 1_000_000_000L / Math.Clamp(targetFps, 30, 60);
         _baseRenderScale = Math.Clamp(baseRenderScale, MinRenderScale, MaxRenderScale);
         _drsScale = _baseRenderScale;
         _thermalCap = _baseRenderScale;
@@ -108,71 +108,25 @@ public sealed class AndroidPerformanceManager : IDisposable
         LatestFps = smoothedFps;
         LatestFrameMs = smoothedFrameMs;
 
-        // Valid cadence only: 0 means "no interval measured this frame" and
-        // >250ms means loading stall, pause or resume gap. Such samples must
-        // never drive DRS; reset the streaks instead.
-        bool validCadence = renderCadenceNs > 0 && renderCadenceNs <= 250_000_000L;
-
-        // === DRS: render-cadence based dynamic resolution scaling ===
-        if (Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
-        {
-            long targetNs = _targetFrameNs;
-            if (!validCadence)
-            {
-                _consecutiveFastFrames = 0;
-                _consecutiveSlowFrames = 0;
-            }
-            else if (renderCadenceNs > targetNs)
-            {
-                // Frame too slow - scale down
-                _consecutiveSlowFrames++;
-                _consecutiveFastFrames = 0;
-                if (_consecutiveSlowFrames >= SlowFrameThreshold)
-                {
-                    _drsScale = Math.Max(MinRenderScale, _drsScale - ScaleStep);
-                    _consecutiveSlowFrames = 0;
-                }
-            }
-            else if (renderCadenceNs < targetNs * 0.85f)
-            {
-                // Frame fast with headroom - scale up
-                _consecutiveFastFrames++;
-                _consecutiveSlowFrames = 0;
-                if (_consecutiveFastFrames >= FastFrameThreshold)
-                {
-                    _drsScale = Math.Min(MaxRenderScale, _drsScale + ScaleStep);
-                    _consecutiveFastFrames = 0;
-                }
-            }
-            else
-            {
-                _consecutiveFastFrames = 0;
-                _consecutiveSlowFrames = 0;
-            }
-        }
-
-        // === Thermal scaling: independent cap, degrades fast, recovers with hysteresis ===
+        // Keep render resolution steady at the user's chosen scale during gameplay.
+        // Cadence-driven DRS was previously reallocating RenderSurface + FsrIntermediateSurface
+        // every 0.5-1.5s, causing constant GPU pipeline stalls and visible stutters.
         long nowTicks = global::System.Environment.TickCount64;
-        if (nowTicks - _lastThermalCheckTick >= 2000 && OperatingSystem.IsAndroidVersionAtLeast(29) && _powerManager != null && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
+        if (nowTicks - _lastThermalCheckTick >= 3000 && OperatingSystem.IsAndroidVersionAtLeast(29) && _powerManager != null && Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
         {
             _lastThermalCheckTick = nowTicks;
             try
             {
                 var thermalStatus = _powerManager.CurrentThermalStatus;
-                if (thermalStatus >= ThermalStatus.Moderate)
+                if (thermalStatus >= ThermalStatus.Severe)
                 {
-                    // Degrade immediately under thermal pressure.
+                    // Step down only under genuine severe thermal throttling.
                     _coolPolls = 0;
-                    float thermalTarget = thermalStatus switch
-                    {
-                        ThermalStatus.Severe or ThermalStatus.Critical or ThermalStatus.Emergency => Math.Min(_baseRenderScale, 0.60f),
-                        _ => Math.Min(_baseRenderScale, 0.65f),
-                    };
+                    float thermalTarget = Math.Min(_baseRenderScale, 0.60f);
                     _thermalCap = Math.Min(_thermalCap, thermalTarget);
                 }
                 else if (thermalStatus <= ThermalStatus.Light)
                 {
-                    // Restore resolution only after several consecutive cool polls.
                     if (++_coolPolls >= CoolPollsToRecover)
                         _thermalCap = _baseRenderScale;
                 }
@@ -180,26 +134,18 @@ public sealed class AndroidPerformanceManager : IDisposable
                 {
                     _coolPolls = 0;
                 }
+
+                if (nowTicks - _lastScaleChangeTick >= 5000
+                    && Math.Abs(_thermalCap - _lastAppliedScale) > ScaleEpsilon)
+                {
+                    float previousScale = _lastAppliedScale;
+                    Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = _thermalCap;
+                    _lastAppliedScale = _thermalCap;
+                    _lastScaleChangeTick = nowTicks;
+                    Log.Info(LogTag, $"Thermal render scale: {previousScale:P0} -> {_thermalCap:P0}");
+                }
             }
             catch { }
-        }
-
-        // === Apply the effective scale when it actually changes ===
-        // Every applied change reallocates RenderSurface (and FsrIntermediateSurface in
-        // upscale mode 2) through RenderFrame.ScreenChanged, so only the applied scale is
-        // rate limited. The DRS/thermal state keeps tracking cadence in the meantime.
-        if (Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode > 0)
-        {
-            float effectiveScale = Math.Min(_drsScale, _thermalCap);
-            if (nowTicks - _lastScaleChangeTick >= ScaleChangeDwellMs
-                && Math.Abs(effectiveScale - _lastAppliedScale) > ScaleEpsilon)
-            {
-                float previousScale = _lastAppliedScale;
-                Orts.Viewer3D.Processes.RenderProcess.AndroidRenderScale = effectiveScale;
-                _lastAppliedScale = effectiveScale;
-                _lastScaleChangeTick = nowTicks;
-                Log.Info(LogTag, $"Render scale: {previousScale:P0} -> {effectiveScale:P0} (cadence {(validCadence ? renderCadenceNs / 1e6 : 0):F1}ms, thermal cap {_thermalCap:P0})");
-            }
         }
 
         if (!OperatingSystem.IsAndroidVersionAtLeast(31) || _perfHintManager == null)

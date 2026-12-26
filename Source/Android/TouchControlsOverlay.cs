@@ -661,6 +661,12 @@ public sealed class TouchControlsOverlay : FrameLayout
         return btn;
     }
 
+    private long _lastSysStatTick;
+    private long _cachedRamMb;
+    private long _cachedVramMb;
+    private string _cachedThermal = "OK";
+    private bool _lastFillIsDyn;
+
     private void ScheduleTelemetryTick()
     {
         if (_uiTickHandler == null) return;
@@ -670,13 +676,18 @@ public sealed class TouchControlsOverlay : FrameLayout
             {
                 if (_perfManager != null && _telemetryPill != null)
                 {
+                    long now = global::System.Environment.TickCount64;
+                    if (now - _lastSysStatTick >= 2000)
+                    {
+                        _lastSysStatTick = now;
+                        _cachedRamMb = AndroidPerformanceManager.GetProcessRamMb();
+                        _cachedVramMb = AndroidPerformanceManager.GetTextureVramMb();
+                        _cachedThermal = _perfManager.GetThermalLabel();
+                    }
                     float fps = _perfManager.LatestFps;
                     float ms = _perfManager.LatestFrameMs;
-                    long ramMb = AndroidPerformanceManager.GetProcessRamMb();
-                    long vramMb = AndroidPerformanceManager.GetTextureVramMb();
-                    string thermal = _perfManager.GetThermalLabel();
-                    string memLabel = vramMb > 0 ? $"{ramMb}MB · {vramMb}MB" : $"{ramMb}MB";
-                    _telemetryPill.Text = $"{fps:F0} FPS · {ms:F1}ms · {memLabel} · {thermal}";
+                    string memLabel = _cachedVramMb > 0 ? $"{_cachedRamMb}MB · {_cachedVramMb}MB" : $"{_cachedRamMb}MB";
+                    _telemetryPill.Text = $"{fps:F0} FPS · {ms:F1}ms · {memLabel} · {_cachedThermal}";
                     _telemetryPill.SetTextColor(fps >= 28f ? _pal.Success : (fps >= 18f ? _pal.Warning : _pal.Danger));
                 }
 
@@ -732,7 +743,7 @@ public sealed class TouchControlsOverlay : FrameLayout
                                 }
                             }
 
-                            // Update read-only Power display bar (NOT a slider)
+                            // Update read-only Power display bar via GPU ScaleX (zero layout passes)
                             bool isDyn = dyn > 0.5f;
                             float pct = isDyn ? dyn : thr;
                             if (Math.Abs(pct - _lastPowerVal) >= 0.5f || isDyn != _lastPowerIsDyn)
@@ -741,11 +752,11 @@ public sealed class TouchControlsOverlay : FrameLayout
                                 _lastPowerIsDyn = isDyn;
                                 _powerReadoutText.Text = pct < 0.5f ? "IDLE" : (isDyn ? $"DYN {pct:F0}%" : $"THR {pct:F0}%");
                                 _powerReadoutText.SetTextColor(pct < 0.5f ? _pal.OnSurfaceVariant : (isDyn ? _pal.Info : _pal.Warning));
-                                if (_powerFillBar.Parent is View pHost && _powerFillBar.LayoutParameters is LayoutParams flp)
+                                _powerFillBar.PivotX = 0f;
+                                _powerFillBar.ScaleX = pct / 100f;
+                                if (isDyn != _lastFillIsDyn)
                                 {
-                                    int targetW = (int)Math.Round(pHost.Width * (pct / 100f));
-                                    flp.Width = targetW;
-                                    _powerFillBar.LayoutParameters = flp;
+                                    _lastFillIsDyn = isDyn;
                                     _powerFillBar.Background = MpvShapes.Rounded(Context!, MpvThemeEngine.WithAlpha(isDyn ? _pal.Info : _pal.Success, 0.45f), MpvShapes.PillDp);
                                 }
                             }

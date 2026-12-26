@@ -155,7 +155,7 @@ public class MainActivity : AndroidGameActivity
                 if (lock60Hz)
                     AndroidPerformanceManager.TryLock60HzDisplay(this);
 
-                _perfManager = new AndroidPerformanceManager(this, RenderProcess.AndroidRenderScale);
+                _perfManager = new AndroidPerformanceManager(this, RenderProcess.AndroidRenderScale, lock60Hz ? 60 : Math.Max(30, perfTarget));
                 RenderProcess.AndroidFrameHook = _perfManager.OnRenderFrame;
 
                 string[] args = launchAction switch
