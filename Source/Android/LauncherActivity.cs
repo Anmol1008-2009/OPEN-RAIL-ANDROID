@@ -28,6 +28,7 @@ using Microsoft.Xna.Framework;
 using Orts.Formats.Msts;
 using Orts.Formats.OR;
 using Orts.Android.ConsistPreview;
+using Orts.Android.Ui;
 using ORTS.Common;
 using ORTS.Settings;
 
@@ -50,7 +51,9 @@ public class LauncherActivity : AndroidGameActivity
     private const string PresetSmooth40 = "Smooth 40 FPS";
     private const string PresetHighVisuals = "High Visuals";
 
-    // Nav & tab hosts
+    // Nav & tab hosts (mpvRx floating pill shell)
+    private FrameLayout? _rootHost;
+    private MpvFloatingNavBar? _floatingNavBar;
     private readonly List<LinearLayout> _navTabBoxes = new();
     private readonly List<TextView> _navTabLabels = new();
     private readonly List<View> _navIndicators = new();

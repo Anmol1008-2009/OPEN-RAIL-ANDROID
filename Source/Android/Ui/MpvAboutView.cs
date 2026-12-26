@@ -113,8 +113,8 @@ public static class MpvAboutView
         hero.AddView(infoHdr);
 
         string infoText =
-            $"Android version: {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})\n" +
-            $"Device: {Build.Manufacturer} {Build.Model} ({Build.Device})\n" +
+            $"Android version: {global::Android.OS.Build.VERSION.Release} (API {(int)global::Android.OS.Build.VERSION.SdkInt})\n" +
+            $"Device: {global::Android.OS.Build.Manufacturer} {global::Android.OS.Build.Model} ({global::Android.OS.Build.Device})\n" +
             $"Active theme: {MpvThemeEngine.ThemeName}" + (MpvThemeEngine.AmoledMode ? " • AMOLED" : "") + "\n" +
             $"Liquid Glass: {(MpvThemeEngine.GlassEnabled ? $"ON ({MpvThemeEngine.GlassOpacityPercent}%)" : "OFF")} • Motion: {(MpvThemeEngine.ReduceMotion ? "Reduced" : "Expressive Springs")}\n" +
             $"Font: {(MpvThemeEngine.UseRoundedFont ? "Google Sans Flex (ROND=100)" : "System Sans")}";

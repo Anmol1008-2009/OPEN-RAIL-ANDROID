@@ -524,7 +524,7 @@ public static class MpvComponents
         thumb.SetCornerRadius(MpvThemeEngine.DpF(ctx, 4f));
         thumb.SetSize(MpvThemeEngine.Dp(ctx, 6), MpvThemeEngine.Dp(ctx, 26));
         thumb.SetStroke(MpvThemeEngine.Dp(ctx, 2), p.SurfaceContainer);
-        sb.Thumb = thumb;
+        sb.SetThumb(thumb);
 
         // Thick pill progress track (cross-SDK safe ScaleDrawable + LayerDrawable)
         var trackBg = new GradientDrawable();
@@ -915,10 +915,12 @@ public static class MpvComponents
             TextView subTv;
             ImageView checkIv;
 
-            if (convertView is LinearLayout existing && existing.Tag is ValueTuple<TextView, TextView, ImageView> holder)
+            if (convertView is LinearLayout existing && existing.Tag is PickerHolder holder)
             {
                 row = existing;
-                (titleTv, subTv, checkIv) = holder;
+                titleTv = holder.Title;
+                subTv = holder.Sub;
+                checkIv = holder.Check;
             }
             else
             {
@@ -942,7 +944,7 @@ public static class MpvComponents
 
                 checkIv = MakeIcon(_ctx, Resource.Drawable.ic_mpvrx_check, 20, p.Primary);
                 row.AddView(checkIv);
-                row.Tag = (titleTv, subTv, checkIv);
+                row.Tag = new PickerHolder(titleTv, subTv, checkIv);
             }
 
             row.Background = MpvShapes.Rounded(
@@ -959,6 +961,17 @@ public static class MpvComponents
             subTv.Visibility = string.IsNullOrWhiteSpace(sub) ? ViewStates.Gone : ViewStates.Visible;
             checkIv.Visibility = selected ? ViewStates.Visible : ViewStates.Gone;
             return row;
+        }
+
+        private sealed class PickerHolder : Java.Lang.Object
+        {
+            public readonly TextView Title;
+            public readonly TextView Sub;
+            public readonly ImageView Check;
+            public PickerHolder(TextView title, TextView sub, ImageView check)
+            {
+                Title = title; Sub = sub; Check = check;
+            }
         }
     }
 }

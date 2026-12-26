@@ -387,7 +387,7 @@ internal static class LauncherTheme
         thumb.SetCornerRadius(MpvThemeEngine.DpF(ctx, 4f));
         thumb.SetSize(Dp(ctx, 6), Dp(ctx, 26));
         thumb.SetStroke(Dp(ctx, 2), p.SurfaceContainer);
-        sb.Thumb = thumb;
+        sb.SetThumb(thumb);
 
         var trackBg = new GradientDrawable();
         trackBg.SetColor(p.SurfaceContainerHighest);

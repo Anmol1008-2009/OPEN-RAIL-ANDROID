@@ -181,7 +181,7 @@ public static class MpvShapes
             {
                 var sheen = new LinearGradient(
                     _rect.Left, _rect.Top, _rect.Left, _rect.Bottom,
-                    new[] { Color.Argb(52, 255, 255, 255), Color.Argb(0, 255, 255, 255), Color.Argb(18, 255, 255, 255) },
+                    new[] { Color.Argb(52, 255, 255, 255).ToArgb(), Color.Argb(0, 255, 255, 255).ToArgb(), Color.Argb(18, 255, 255, 255).ToArgb() },
                     new[] { 0f, 0.45f, 1f },
                     Shader.TileMode.Clamp!);
                 _sheenPaint.SetShader(sheen);
