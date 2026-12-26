@@ -419,6 +419,7 @@ namespace Orts.Viewer3D.RollingStock
                 {
                          Viewer.SoundProcess.RemoveSoundSources(script);
                 }
+            ThreeDimentionCabViewer?.DisposeStaticBatches(); // opt/06 Task 4: release merged cab batch buffers
             base.Unload();
         }
 
@@ -3459,6 +3460,10 @@ namespace Orts.Viewer3D.RollingStock
         MSTSLocomotiveViewer LocoViewer;
         private SpriteBatchMaterial _Sprite2DCabView;
         public bool[] MatrixVisible;
+
+        // opt/06: merged static cab batches (non-animated opaque sub-meshes) + skip set for the generic loop
+        List<CabStaticBatch> _staticBatches;
+        HashSet<ShapePrimitive> _mergedSkipSet;
         public ThreeDimentionCabViewer(Viewer viewer, MSTSLocomotive car, MSTSLocomotiveViewer locoViewer)
             : base(viewer, car)
         {
@@ -3614,6 +3619,30 @@ namespace Orts.Viewer3D.RollingStock
                     ScreenDisplays3D.Add((new CabViewControlType(CABViewControlTypes.ORTS_ETCS), 0),
                         new ThreeDimCabScreen(Viewer, material.HierarchyIndex, TrainCarShape, cvcr));
                 }
+            }
+
+            // opt/06 Task 1: merge static (non-animated, opaque) cab sub-meshes into batched
+            // draw calls. Animated / visibility-toggled parts stay separate; on any mismatch
+            // or failure this returns null and the generic loop renders everything as before.
+            try
+            {
+                var dynamicSeeds = new HashSet<int>();
+                foreach (var part in AnimateParts.Values)
+                    foreach (var matrixIndex in part.MatrixIndexes)
+                        dynamicSeeds.Add(matrixIndex);
+                var result = CabStaticBatcher.BuildTrainCarBatches(Viewer, TrainCarShape, dynamicSeeds);
+                if (result != null && result.Batches.Count > 0)
+                {
+                    _staticBatches = result.Batches;
+                    _mergedSkipSet = result.SkipSet;
+                    Trace.TraceInformation("Cab static batching: merged {0} primitives into {1} batch(es) for {2}", _mergedSkipSet.Count, _staticBatches.Count, Path.GetFileName(Locomotive?.WagFilePath ?? ""));
+                }
+            }
+            catch (Exception error)
+            {
+                Trace.TraceWarning("Cab static batching disabled: {0}", error.Message);
+                _staticBatches = null;
+                _mergedSkipSet = null;
             }
         }
 
@@ -3799,7 +3828,57 @@ namespace Orts.Viewer3D.RollingStock
             }*/ //removed with 3D digits
 
             if (TrainCarShape != null)
-                TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, MatrixVisible);
+            {
+                // opt/06: merged static cab batches render first; the generic loop skips
+                // the primitives they absorbed.
+                AddStaticBatches(frame);
+                TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, MatrixVisible, _mergedSkipSet);
+            }
+        }
+
+        // opt/06: add ready merged static batches to the frame, replicating the tile-matrix,
+        // culling-location, night-subobject and StoredResultMatrixes behavior of the generic
+        // shape loop for the geometry they absorbed.
+        void AddStaticBatches(RenderFrame frame)
+        {
+            if (_staticBatches == null || TrainCarShape == null)
+                return;
+
+            var location = TrainCarShape.Location;
+            var dTileX = location.TileX - Viewer.Camera.TileX;
+            var dTileZ = location.TileZ - Viewer.Camera.TileZ;
+            var mstsLocation = location.Location;
+            mstsLocation.X += dTileX * 2048;
+            mstsLocation.Z += dTileZ * 2048;
+            var tileMatrix = location.XNAMatrix;
+            tileMatrix.M41 += dTileX * 2048;
+            tileMatrix.M43 -= dTileZ * 2048;
+
+            var sunY = Viewer.MaterialManager.sunDirection.Y;
+            var interior = (TrainCarShape.Flags & ShapeFlags.Interior) != 0;
+            var group = interior && Viewer.Camera is ThreeDimCabCamera ? RenderPrimitiveGroup.Cab : RenderPrimitiveGroup.Interior;
+
+            foreach (var batch in _staticBatches)
+            {
+                if (batch.Disposed || !batch.IsReady)
+                    continue;
+                // Night sub-object rule (SharedShape.PrepareFrame): sub-object 1 of a shape with
+                // HasNightSubObj renders only when the sun is below the horizon.
+                if (batch.NightOnly && sunY >= 0)
+                    continue;
+                batch.UpdateStoredResultMatrixes(TrainCarShape.SharedShape.StoredResultMatrixes, tileMatrix);
+                frame.AddAutoPrimitive(mstsLocation, batch.Radius, batch.ViewingDistance, batch.Material, batch.Primitive, group, ref tileMatrix, TrainCarShape.Flags);
+            }
+        }
+
+        internal void DisposeStaticBatches()
+        {
+            if (_staticBatches == null)
+                return;
+            foreach (var batch in _staticBatches)
+                batch.Dispose();
+            _staticBatches = null;
+            _mergedSkipSet = null;
         }
 
         internal void PrepareFrameForWindow(int windowIndex, AnimatedPartMultiState anim, ElapsedTime elapsedTime)

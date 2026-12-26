@@ -353,9 +353,9 @@ namespace Orts.Viewer3D
             SharedShape.PrepareFrame(frame, Location, XNAMatrices, Flags);
         }
 
-        public void ConditionallyPrepareFrame(RenderFrame frame, ElapsedTime elapsedTime, bool[] matrixVisible = null)
+        public void ConditionallyPrepareFrame(RenderFrame frame, ElapsedTime elapsedTime, bool[] matrixVisible = null, ICollection<ShapePrimitive> mergedSkip = null)
         {
-            SharedShape.PrepareFrame(frame, Location, XNAMatrices, Flags, matrixVisible);
+            SharedShape.PrepareFrame(frame, Location, XNAMatrices, null, Flags, matrixVisible, mergedSkip);
         }
 
         /// <summary>
@@ -2550,7 +2550,8 @@ namespace Orts.Viewer3D
             {
             }
 
-            static VertexPositionNormalTexture[] CreateVertexData(sub_object sub_object, shape shape)
+            // opt/06: internal so CabStaticBatcher reuses the exact same MSTS->XNA vertex conversion.
+            internal static VertexPositionNormalTexture[] CreateVertexData(sub_object sub_object, shape shape)
             {
                 // TODO - deal with vertex sets that have various numbers of texture coordinates - ie 0, 1, 2 etc
                 return (from vertex vertex in sub_object.vertices
@@ -2632,7 +2633,7 @@ namespace Orts.Viewer3D
             PrepareFrame(frame, location, animatedXNAMatrices, null, flags, matrixVisible);
         }
 
-        public void PrepareFrame(RenderFrame frame, WorldPosition location, Matrix[] animatedXNAMatrices, bool[] subObjVisible, ShapeFlags flags, bool[] matrixVisible = null)
+        public void PrepareFrame(RenderFrame frame, WorldPosition location, Matrix[] animatedXNAMatrices, bool[] subObjVisible, ShapeFlags flags, bool[] matrixVisible = null, ICollection<ShapePrimitive> mergedSkip = null)
         {
             var lodBias = ((float)Viewer.Settings.LODBias / 100 + 1);
 
@@ -2713,6 +2714,8 @@ namespace Orts.Viewer3D
 
                     foreach (var shapePrimitive in subObject.ShapePrimitives)
                     {
+                        if (mergedSkip != null && mergedSkip.Contains(shapePrimitive))
+                            continue; // opt/06: absorbed into a merged static cab batch, drawn separately
                         var xnaMatrix = Matrix.Identity;
                         var hi = shapePrimitive.HierarchyIndex;
                         if (matrixVisible != null && hi >= 0 && hi < matrixVisible.Length && !matrixVisible[hi]) continue;

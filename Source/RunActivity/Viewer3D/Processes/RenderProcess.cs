@@ -310,6 +310,7 @@ namespace Orts.Viewer3D.Processes
         internal void Update(GameTime gameTime)
         {
             GraphicsMarshal.MarkRenderThread();
+            GpuBufferQueue.Pump(); // opt/06 Task 3: drain time-sliced GPU buffer creation (2.5 ms budget)
             if (IsMouseVisible != Game.IsMouseVisible)
                 Game.IsMouseVisible = IsMouseVisible;
 
