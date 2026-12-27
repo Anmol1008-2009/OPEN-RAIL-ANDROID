@@ -1144,9 +1144,16 @@ namespace Orts.Viewer3D
                 }
                 else
                 {
-                    // Solid rendering — route to no-clip opaque technique.
-                    shader.ReferenceAlpha = -1;
-                    isOpaque = true;
+                    // Solid rendering — route to no-clip opaque technique only when texture/material has no alpha.
+                    if (AceAlphaBits == 0 && (Options & SceneryMaterialOptions.AlphaBlendingMask) == SceneryMaterialOptions.AlphaBlendingNone)
+                    {
+                        shader.ReferenceAlpha = -1;
+                        isOpaque = true;
+                    }
+                    else
+                    {
+                        shader.ReferenceAlpha = 0;
+                    }
                 }
             }
 

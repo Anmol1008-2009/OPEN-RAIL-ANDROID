@@ -140,11 +140,10 @@ namespace Orts.Formats.Msts
                 aceInfo.AlphaBits = 1;
 
 #if ANDROID
-            // Keep 2D CABVIEW text/gauges uncompressed (capped at 1024px), while allowing
-            // CABVIEW3D mesh textures to follow MaxTextureSize/ETC2/mipmaps like other 3D assets.
+            // Keep both 2D CABVIEW and 3D CABVIEW3D textures uncompressed (capped at 1024px)
+            // so cab interiors, glass alpha, and gauges never suffer ETC2/cache black-out.
             bool isCabTexture = !string.IsNullOrEmpty(sourcePath)
-                && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0
-                && sourcePath.IndexOf("cabview3d", StringComparison.OrdinalIgnoreCase) < 0;
+                && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
             int skipMips = 0;
             int effWidth = width;
             int effHeight = height;

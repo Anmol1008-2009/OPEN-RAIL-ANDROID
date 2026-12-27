@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014, 2015 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014, 2015 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -3772,7 +3772,50 @@ namespace Orts.Viewer3D.RollingStock
 
             if (TrainCarShape != null)
                 TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, MatrixVisible);
+
+#if ANDROID
+            if (!_logged3DCabDiag)
+            {
+                _logged3DCabDiag = true;
+                try
+                {
+                    int visTrue = 0, visTotal = MatrixVisible?.Length ?? 0;
+                    if (MatrixVisible != null)
+                        for (int i = 0; i < MatrixVisible.Length; i++)
+                            if (MatrixVisible[i]) visTrue++;
+                    int matCount = 0;
+                    int primCount = 0;
+                    string shapePath = TrainCarShape?.SharedShape?.FilePath ?? "null";
+                    if (TrainCarShape?.SharedShape?.LodControls != null)
+                    {
+                        foreach (var lc in TrainCarShape.SharedShape.LodControls)
+                        {
+                            foreach (var dl in lc.DistanceLevels)
+                            {
+                                foreach (var so in dl.SubObjects)
+                                {
+                                    foreach (var sp in so.ShapePrimitives)
+                                    {
+                                        primCount++;
+                                        if (sp.Material != null) matCount++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    var cam = Viewer.Camera;
+                    Console.WriteLine($"3DCabDiag: shape={Path.GetFileName(shapePath)} camStyle={cam?.Style} camPos={cam?.Location} underground={cam?.IsUnderground} sunY={Viewer.MaterialManager.sunDirection.Y:F3} vis={visTrue}/{visTotal} prims={primCount} mats={matCount} screens={ScreenDisplays3D?.Count ?? 0}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"3DCabDiag error: {ex.Message}");
+                }
+            }
+#endif
         }
+#if ANDROID
+        bool _logged3DCabDiag;
+#endif
 
         internal void PrepareFrameForWindow(int windowIndex, AnimatedPartMultiState anim, ElapsedTime elapsedTime)
         {

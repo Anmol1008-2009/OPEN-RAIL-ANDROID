@@ -150,6 +150,8 @@ namespace Orts.Formats.Msts
         public static bool TryLoadCachedTexture(GraphicsDevice device, string sourcePath, out Texture2D texture)
         {
             texture = null;
+            if (string.IsNullOrEmpty(sourcePath) || sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
             if (TextureMode == MobileTextureMode.FullRgba && MaxTextureSize >= 4096)
                 return false;
             var cacheFile = BuildCacheKey(sourcePath);
@@ -196,6 +198,8 @@ namespace Orts.Formats.Msts
 
         public static void SaveCachedTexture(string sourcePath, int width, int height, SurfaceFormat fmt, byte alphaBits, byte[][] mips)
         {
+            if (string.IsNullOrEmpty(sourcePath) || sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0)
+                return;
             var cacheFile = BuildCacheKey(sourcePath);
             if (string.IsNullOrEmpty(cacheFile) || mips == null || mips.Length == 0)
                 return;
