@@ -171,6 +171,7 @@ namespace Orts.Formats.Msts
 #if ANDROID
                 int keptCount = imageCount - skipMips;
                 var keptMips = new byte[keptCount][];
+                byte[] skipScratch = null;
                 byte[][] fallbackRgba = decompressDxt && textureFormat != SurfaceFormat.Color ? new byte[keptCount][] : null;
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
                 {
@@ -182,11 +183,28 @@ namespace Orts.Formats.Msts
                         int mipLen = reader.ReadInt32();
                         if (imageIndex < skipMips)
                         {
-                            // Seek past discarded high-res mips instead of allocating LOH byte[] garbage.
-                            if (mipLen > 0 && reader.BaseStream.CanSeek)
-                                reader.BaseStream.Seek(mipLen, SeekOrigin.Current);
-                            else if (mipLen > 0)
-                                reader.ReadBytes(mipLen);
+                            // Skip discarded high-res mips safely on both FileStream and
+                            // BufferedInMemoryStream (DeflateStream) without LOH allocations.
+                            if (mipLen > 0)
+                            {
+                                var stream = reader.BaseStream;
+                                if (stream is FileStream || stream is MemoryStream)
+                                {
+                                    stream.Seek(mipLen, SeekOrigin.Current);
+                                }
+                                else
+                                {
+                                    skipScratch ??= new byte[16384];
+                                    int remaining = mipLen;
+                                    while (remaining > 0)
+                                    {
+                                        int chunk = remaining > skipScratch.Length ? skipScratch.Length : remaining;
+                                        int read = stream.Read(skipScratch, 0, chunk);
+                                        if (read <= 0) break;
+                                        remaining -= read;
+                                    }
+                                }
+                            }
                             continue;
                         }
                         buffer = reader.ReadBytes(mipLen);

@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2013 by the Open Rails project.
+// COPYRIGHT 2013 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -114,7 +114,25 @@ namespace ORTS.IO
 		}
 
 		public override long Seek(long offset, SeekOrigin origin) {
-			return Memory.Seek(offset, origin);
+			long target = origin switch {
+				SeekOrigin.Begin => offset,
+				SeekOrigin.Current => Memory.Position + offset,
+				SeekOrigin.End => Memory.Length + offset,
+				_ => throw new ArgumentOutOfRangeException(nameof(origin))
+			};
+			if (target > Memory.Length && Base.CanRead) {
+				long needed = target - Memory.Length;
+				while (needed > 0) {
+					int chunk = needed > int.MaxValue ? int.MaxValue : (int)needed;
+					if (chunk > 65536) chunk = 65536;
+					long before = Memory.Length;
+					ReadChunk(chunk);
+					long got = Memory.Length - before;
+					if (got <= 0) break;
+					needed -= got;
+				}
+			}
+			return Memory.Seek(target, SeekOrigin.Begin);
 		}
 
 		public override void SetLength(long value) {
