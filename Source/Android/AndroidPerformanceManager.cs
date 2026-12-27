@@ -43,7 +43,7 @@ public sealed class AndroidPerformanceManager : IDisposable
     private int _perfG1;
     private int _perfG2;
     private bool _loaderThrottled;
-    private bool _gameModeLogged;
+    private float _maxUpdWaitMs;
 
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
@@ -89,7 +89,6 @@ public sealed class AndroidPerformanceManager : IDisposable
                 {
                     ActiveGameMode = (int)_gameManager.GameMode;
                     Log.Info(LogTag, $"Android GameMode={_gameManager.GameMode}");
-                    _gameModeLogged = true;
                 }
             }
             catch (Exception ex)
@@ -225,17 +224,19 @@ public sealed class AndroidPerformanceManager : IDisposable
         int g2 = GC.CollectionCount(2);
         float cadenceMs = renderCadenceNs > 0 ? renderCadenceNs / 1_000_000f : 0f;
         float drawMs = drawWorkDurationNs > 0 ? drawWorkDurationNs / 1_000_000f : 0f;
+        float updWaitMs = Orts.Viewer3D.Processes.RenderProcess.AndroidLastUpdateWaitMs;
         if (cadenceMs > 0f && cadenceMs <= 250f)
         {
             if (cadenceMs > _maxCadenceMs) _maxCadenceMs = cadenceMs;
             if (drawMs > _maxDrawMs) _maxDrawMs = drawMs;
+            if (updWaitMs > _maxUpdWaitMs) _maxUpdWaitMs = updWaitMs;
             int dg0 = g0 - _prevG0;
             int dg1 = g1 - _prevG1;
             int dg2 = g2 - _prevG2;
             if (!float.IsNaN(smoothedFps) && cadenceMs >= 45f && nowTicks - _lastStutterLogTick >= 750)
             {
                 _lastStutterLogTick = nowTicks;
-                Console.WriteLine($"Stutter: frame={cadenceMs:F1}ms draw={drawMs:F1}ms dGC=+{dg0}/+{dg1}/+{dg2}");
+                Console.WriteLine($"Stutter: frame={cadenceMs:F1}ms draw={drawMs:F1}ms wait={updWaitMs:F1}ms dGC=+{dg0}/+{dg1}/+{dg2}");
             }
         }
         _prevG0 = g0;
@@ -285,9 +286,10 @@ public sealed class AndroidPerformanceManager : IDisposable
                 _perfG0 = g0;
                 _perfG1 = g1;
                 _perfG2 = g2;
-                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
+                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} waitMax={_maxUpdWaitMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
                 _maxCadenceMs = 0f;
                 _maxDrawMs = 0f;
+                _maxUpdWaitMs = 0f;
             }
             catch { }
         }

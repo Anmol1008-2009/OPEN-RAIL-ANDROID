@@ -41,6 +41,7 @@ namespace Orts.Viewer3D.Processes
         public static int AndroidLoaderUploadBudgetMs { get; set; } = 3;
         public static bool AndroidThrottleFarShadows { get; set; }
         public static Action<bool> AndroidGameLoadingHook;
+        public static float AndroidLastUpdateWaitMs { get; private set; }
         bool _lastAndroidLoadingState = true;
         const long MaximumAndroidFrameCadenceNs = 250_000_000;
         long _androidDrawStartTicks;
@@ -329,6 +330,9 @@ namespace Orts.Viewer3D.Processes
                 // queue between waits. (Must wait on the finish event, not poll the Finished flag: the flag is
                 // set before the start event is reset in SignalFinish, so polling races with our SignalStart
                 // and can wipe the start signal, leaving the updater asleep and this loop spinning forever.)
+#if ANDROID
+                long updWaitStart = Stopwatch.GetTimestamp();
+#endif
                 while (!Game.UpdaterProcess.WaitTillFinished(4))
                     Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
                 Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
@@ -346,6 +350,9 @@ namespace Orts.Viewer3D.Processes
                         System.Threading.Thread.Sleep(0);
                     }
                 }
+#if ANDROID
+                AndroidLastUpdateWaitMs = (Stopwatch.GetTimestamp() - updWaitStart) * (1000f / Stopwatch.Frequency);
+#endif
 #else
                 Game.UpdaterProcess.WaitTillFinished();
 #endif

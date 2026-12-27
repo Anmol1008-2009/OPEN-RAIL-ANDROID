@@ -317,6 +317,8 @@ namespace Orts.Viewer3D
                 return SharedMaterialManager.MissingTexture;
 
             long bytes = EstimateTextureBytes(texture);
+            if (TextureBytes.TryGetValue(key, out var oldBytes))
+                TotalTextureBytes = Math.Max(0, TotalTextureBytes - oldBytes);
             Textures[key] = texture;
             TextureBytes[key] = bytes;
             TextureLastUsed[key] = ++LruClock;
@@ -1074,15 +1076,17 @@ namespace Orts.Viewer3D
 
             var shader = Viewer.MaterialManager.SceneryShader;
             var level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
-            if (ShaderPassesDarkShade == null) ShaderPassesDarkShade = shader.Techniques[level9_3 ? "DarkShadeLevel9_3" : "DarkShadeLevel9_1"].Passes.GetEnumerator();
-            if (ShaderPassesDarkShadeOpaque == null) ShaderPassesDarkShadeOpaque = shader.Techniques[level9_3 ? "DarkShadeLevel9_3Opaque" : "DarkShadeLevel9_1Opaque"].Passes.GetEnumerator();
-            if (ShaderPassesFullBright == null) ShaderPassesFullBright = shader.Techniques[level9_3 ? "FullBrightLevel9_3" : "FullBrightLevel9_1"].Passes.GetEnumerator();
-            if (ShaderPassesFullBrightOpaque == null) ShaderPassesFullBrightOpaque = shader.Techniques[level9_3 ? "FullBrightLevel9_3Opaque" : "FullBrightLevel9_1Opaque"].Passes.GetEnumerator();
-            if (ShaderPassesHalfBright == null) ShaderPassesHalfBright = shader.Techniques[level9_3 ? "HalfBrightLevel9_3" : "HalfBrightLevel9_1"].Passes.GetEnumerator();
-            if (ShaderPassesHalfBrightOpaque == null) ShaderPassesHalfBrightOpaque = shader.Techniques[level9_3 ? "HalfBrightLevel9_3Opaque" : "HalfBrightLevel9_1Opaque"].Passes.GetEnumerator();
-            if (ShaderPassesImage == null) ShaderPassesImage = shader.Techniques[level9_3 ? "ImageLevel9_3" : "ImageLevel9_1"].Passes.GetEnumerator();
-            if (ShaderPassesImageOpaque == null) ShaderPassesImageOpaque = shader.Techniques[level9_3 ? "ImageLevel9_3Opaque" : "ImageLevel9_1Opaque"].Passes.GetEnumerator();
-            if (ShaderPassesVegetation == null) ShaderPassesVegetation = shader.Techniques[level9_3 ? "VegetationLevel9_3" : "VegetationLevel9_1"].Passes.GetEnumerator();
+            bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
+            bool useLevel9_3 = !simplifyVariants;
+            if (ShaderPassesDarkShade == null) ShaderPassesDarkShade = shader.Techniques[useLevel9_3 ? "DarkShadeLevel9_3" : "DarkShadeLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesDarkShadeOpaque == null) ShaderPassesDarkShadeOpaque = shader.Techniques[useLevel9_3 ? "DarkShadeLevel9_3Opaque" : "DarkShadeLevel9_1Opaque"].Passes.GetEnumerator();
+            if (ShaderPassesFullBright == null) ShaderPassesFullBright = shader.Techniques[useLevel9_3 ? "FullBrightLevel9_3" : "FullBrightLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesFullBrightOpaque == null) ShaderPassesFullBrightOpaque = shader.Techniques[useLevel9_3 ? "FullBrightLevel9_3Opaque" : "FullBrightLevel9_1Opaque"].Passes.GetEnumerator();
+            if (ShaderPassesHalfBright == null) ShaderPassesHalfBright = shader.Techniques[useLevel9_3 ? "HalfBrightLevel9_3" : "HalfBrightLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesHalfBrightOpaque == null) ShaderPassesHalfBrightOpaque = shader.Techniques[useLevel9_3 ? "HalfBrightLevel9_3Opaque" : "HalfBrightLevel9_1Opaque"].Passes.GetEnumerator();
+            if (ShaderPassesImage == null) ShaderPassesImage = shader.Techniques[useLevel9_3 ? "ImageLevel9_3" : "ImageLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesImageOpaque == null) ShaderPassesImageOpaque = shader.Techniques[useLevel9_3 ? "ImageLevel9_3Opaque" : "ImageLevel9_1Opaque"].Passes.GetEnumerator();
+            if (ShaderPassesVegetation == null) ShaderPassesVegetation = shader.Techniques[useLevel9_3 ? "VegetationLevel9_3" : "VegetationLevel9_1"].Passes.GetEnumerator();
 
             shader.LightingDiffuse = (Options & SceneryMaterialOptions.Diffuse) != 0 ? 1 : 0;
 
@@ -1134,7 +1138,6 @@ namespace Orts.Viewer3D
             }
 
 
-            bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
