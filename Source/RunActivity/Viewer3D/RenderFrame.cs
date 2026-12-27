@@ -904,8 +904,48 @@ namespace Orts.Viewer3D
         /// </summary>
         /// <param name="graphicsDevice"></param>
         /// <param name="logging"></param>
+#if ANDROID
+        static int _cab3dDiagFrames;
+        static bool _cab3dDiagLogged;
+#endif
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
+#if ANDROID
+            if (!_cab3dDiagLogged && Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
+            {
+                if (++_cab3dDiagFrames >= 5)
+                {
+                    _cab3dDiagLogged = true;
+                    try
+                    {
+                        var seq = new System.Text.StringBuilder();
+                        for (int i = 0; i < (int)RenderPrimitiveSequence.Sentinel; i++)
+                        {
+                            int cnt = 0;
+                            foreach (var l in RenderItems[i].Values) cnt += l.Count;
+                            if (i > 0) seq.Append(',');
+                            seq.Append((RenderPrimitiveSequence)i).Append('=').Append(cnt);
+                        }
+                        bool viewOk = float.IsFinite(XNACameraView.M11) && float.IsFinite(XNACameraView.M41) && float.IsFinite(XNACameraView.M43);
+                        bool projOk = float.IsFinite(XNACameraProjection.M11) && float.IsFinite(XNACameraProjection.M22) && float.IsFinite(XNACameraProjection.M33);
+                        bool fsrNow = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
+                        var vp = graphicsDevice.Viewport;
+                        var sc = graphicsDevice.ScissorRectangle;
+                        var intMatInfo = "";
+                        foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque])
+                        {
+                            intMatInfo = kvp.Key?.GetType().Name + ":" + (kvp.Key?.ToString() ?? "null");
+                            break;
+                        }
+                        Console.WriteLine($"3DCabRenderDiag: useFsr={fsrNow} surf={RenderSurface?.Width}x{RenderSurface?.Height} bb={graphicsDevice.PresentationParameters.BackBufferWidth}x{graphicsDevice.PresentationParameters.BackBufferHeight} depthFmt={graphicsDevice.PresentationParameters.DepthStencilFormat} vp={vp.X},{vp.Y},{vp.Width}x{vp.Height} sc={sc.X},{sc.Y},{sc.Width}x{sc.Height} near={Camera.NearPlane} fov={Camera.FieldOfView:F1} viewOk={viewOk} projOk={projOk} sunY={SolarDirection.Y:F3} screens={PendingScreenMaterials.Count} firstIntMat={intMatInfo} seq=[{seq}]");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"3DCabRenderDiag error: {ex.Message}");
+                    }
+                }
+            }
+#endif
             if (PendingScreenMaterials.Count > 0)
             {
                 for (var i = 0; i < PendingScreenMaterials.Count; i++)
