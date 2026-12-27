@@ -960,19 +960,23 @@ namespace Orts.Viewer3D
                 }
             }
 
-            // Cab isolation test: hide ALL cab/interior geometry for the first 180 frames
-            // of the 3D cab view. See CabSkipTest fields above.
-            if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab && !_cabSkipTestEngaged)
+            // Black-cab bisection test — see CabTestState. Frame counter advances only
+            // while the 3D cab camera is active, so switching views pauses the test.
+            if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
             {
-                _cabSkipTestEngaged = true;
-                _cabSkipTestFrames = CabSkipTestDuration;
-                Console.WriteLine($"CabSkipTest: ENGAGED — cab (interior) geometry hidden for the next {CabSkipTestDuration} frames (~3s). If the world is now visible through the windscreen, the cab draws themselves corrupt/cover the frame; if the screen stays black, the cause is elsewhere (camera/present/depth).");
-            }
-            if (_cabSkipTestFrames > 0)
-            {
-                _cabSkipTestFrames--;
-                if (_cabSkipTestFrames == 0)
-                    Console.WriteLine("CabSkipTest: DISENGAGED — cab geometry is back in the frame.");
+                CabTestState.Frame++;
+                int phase = CabTestState.Frame <= 180 ? 1 : CabTestState.Frame <= 420 ? 2 : CabTestState.Frame <= 660 ? 3 : 4;
+                if (phase != CabTestState.Phase)
+                {
+                    CabTestState.Phase = phase;
+                    Console.WriteLine($"CabBisectTest: phase {phase} entered at frame {CabTestState.Frame} (1=hide all interior, 2=hide cabview-material prims only, 3=hide non-cabview interior prims only, 4=normal).");
+                    _cabBisectLumPending = true;
+                }
+                if (!_cabManifestLogged)
+                {
+                    _cabManifestLogged = true;
+                    LogInteriorManifest();
+                }
             }
 #endif
             if (PendingScreenMaterials.Count > 0)
@@ -1040,25 +1044,91 @@ namespace Orts.Viewer3D
                 DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
             }
 #if ANDROID
-            // Diagnostic: proves whether the final image actually has content. Also
-            // self-heals: if the scene is bright but the back buffer stays black twice
-            // in a row, the FSR path is dropped for the rest of the session.
+            // End-of-frame diagnostics: bisection luma at fixed phase frames + general probe.
+            if (CabTestState.Phase != 0 &&
+                (CabTestState.Frame == 120 || CabTestState.Frame == 300 || CabTestState.Frame == 540 || CabTestState.Frame == 700 || _cabBisectLumPending))
+            {
+                _cabBisectLumPending = false;
+                CabBisectLumProbe(graphicsDevice);
+            }
             LumProbe(graphicsDevice);
 #endif
         }
 
 #if ANDROID
+        /// <summary>
+        /// One-shot manifest of everything queued in the interior sequences on the first
+        /// cab frame: material type, item/triangle counts and cabview texture health.
+        /// This is the cast list of the 28 interior prims the bisection test flips on/off.
+        /// </summary>
+        void LogInteriorManifest()
+        {
+            try
+            {
+                Console.WriteLine("CabBisectTest: interior manifest (first cab frame):");
+                foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque])
+                {
+                    string desc = kvp.Key?.GetType().Name ?? "null-material";
+                    if (kvp.Key is SceneryMaterial sm)
+                    {
+                        var tex = sm.DebugTexture;
+                        string texInfo = tex == null ? "null" : (tex.IsDisposed ? "DISPOSED!!" : $"{tex.Format} {tex.Width}x{tex.Height}");
+                        desc += $" cabview={sm.IsCabViewMaterial} tex={texInfo} path={sm.TexturePath}";
+                    }
+                    int tris = 0;
+                    foreach (var it in kvp.Value)
+                        if (it.RenderPrimitive is ShapePrimitive spM) tris += spM.PrimitiveCount;
+                    Console.WriteLine($"  {desc} items={kvp.Value.Count} tris={tris}");
+                }
+                foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorBlended])
+                    Console.WriteLine($"  [blended] {kvp.Key?.GetType().Name ?? "null-material"} items={kvp.Value.Count}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"CabBisectTest manifest error: {ex.Message}");
+            }
+        }
+
+        void CabBisectLumProbe(GraphicsDevice graphicsDevice)
+        {
+            try
+            {
+                int backW = graphicsDevice.PresentationParameters.BackBufferWidth;
+                int backH = graphicsDevice.PresentationParameters.BackBufferHeight;
+                const int strip = 16;
+                int t = -1, c = -1;
+                AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, backH - strip, strip, strip, out t);
+                AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, (backH - strip) / 2, strip, strip, out c);
+                Console.WriteLine($"CabBisectLum: phase={CabTestState.Phase} f={CabTestState.Frame} back(t,c)=({t},{c}) bb={backW}x{backH}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"CabBisectLum error: {ex.Message}");
+            }
+        }
+#endif
+
+#if ANDROID
+        /// <summary>
+        /// Shared state of the automatic black-cab BISECTION test (render thread only).
+        /// Phase 1 (frames 1-180):   hide ALL interior prims (re-verify the world shows).
+        /// Phase 2 (181-420):        hide ONLY cabview SceneryMaterial prims (the cab shell)
+        ///                           — any other interior prims (gauges/digits/etc.) show.
+        /// Phase 3 (421-660):        hide ONLY the non-cabview interior prims — the shell shows.
+        /// Phase 4 (661+):           normal rendering.
+        /// Whichever phase goes black names the guilty group. Back-buffer luma is
+        /// read automatically at fixed frames so the log answers even without eyeballs.
+        /// </summary>
+        public static class CabTestState
+        {
+            public static int Phase;
+            public static int Frame;
+        }
+
         int _lumProbeFrame;
         int _lumProbeCount;
-
-        // Cab isolation test: for the first N frames of the 3D cab view, skip ALL interior
-        // (cab) primitives. If the world then appears through the windscreen, the cab draws
-        // themselves were corrupting/covering the frame; if it stays black, the problem is
-        // below the geometry level (camera/present/depth). Pure C# — touches no GL state.
-        int _cabSkipTestFrames;
-        bool _cabSkipTestEngaged;
-        bool _cabSkipTestLogged;
-        const int CabSkipTestDuration = 180;
+        bool _cabBisectLumPending;
+        bool _cabManifestLogged;
 
         /// <summary>
         /// Reads two tiny 16x16 strips off the CURRENTLY BOUND framebuffer (the back buffer at
@@ -1178,26 +1248,23 @@ namespace Orts.Viewer3D
             renderItems.Clear();
             for (var i = startSeq; i < endSeq; i++)
             {
-#if ANDROID
-                if (_cabSkipTestFrames > 0 && (i == (int)RenderPrimitiveSequence.InteriorOpaque || i == (int)RenderPrimitiveSequence.InteriorBlended))
-                {
-                    if (!_cabSkipTestLogged)
-                    {
-                        _cabSkipTestLogged = true;
-                        int cOpaque = 0, cBlended = 0;
-                        foreach (var l in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque].Values) cOpaque += l.Count;
-                        foreach (var l in RenderItems[(int)RenderPrimitiveSequence.InteriorBlended].Values) cBlended += l.Count;
-                        Console.WriteLine($"CabSkipTest: hiding cab geometry this frame (InteriorOpaque={cOpaque} InteriorBlended={cBlended} prims).");
-                    }
-                    continue;
-                }
-#endif
                 if (logging) Console.WriteLine("    {0} {{", (RenderPrimitiveSequence)i);
                 var sequence = RenderItems[i];
                 foreach (var sequenceMaterial in sequence)
                 {
                     if (sequenceMaterial.Value.Count == 0)
                         continue;
+#if ANDROID
+                    // Bisection filter: selectively hide interior materials per phase.
+                    if (CabTestState.Phase >= 1 && CabTestState.Phase <= 3 &&
+                        (i == (int)RenderPrimitiveSequence.InteriorOpaque || i == (int)RenderPrimitiveSequence.InteriorBlended))
+                    {
+                        bool isCabMat = sequenceMaterial.Key is SceneryMaterial smF && smF.IsCabViewMaterial;
+                        bool skip = CabTestState.Phase == 1 || (CabTestState.Phase == 2 && isCabMat) || (CabTestState.Phase == 3 && !isCabMat);
+                        if (skip)
+                            continue;
+                    }
+#endif
                     if (sequenceMaterial.Key == DummyBlendedMaterial)
                     {
                         // Blended: multiple materials, group by material as much as possible without destroying ordering.

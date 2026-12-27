@@ -993,7 +993,7 @@ namespace Orts.Viewer3D
         readonly SceneryMaterialOptions Options;
         readonly float MipMapBias;
         protected Texture2D Texture;
-        private readonly string TexturePath;
+        internal readonly string TexturePath;
         protected Texture2D NightTexture;
         byte AceAlphaBits;   // the number of bits in the ace file's alpha channel 
         IEnumerator<EffectPass> ShaderPassesDarkShade;
@@ -1251,6 +1251,9 @@ namespace Orts.Viewer3D
         }
 
 #if ANDROID
+        internal bool IsCabViewMaterial => !string.IsNullOrEmpty(TexturePath) && TexturePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
+        internal Texture2D DebugTexture => Texture;
+
         static int _cabMatProbeCount;
         static int _worldMatProbeCount;
         static readonly HashSet<string> _cabMatProbed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
