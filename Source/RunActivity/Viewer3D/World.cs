@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2012, 2013 by the Open Rails project.
+// COPYRIGHT 2012, 2013 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -50,6 +50,9 @@ namespace Orts.Viewer3D
         int VisibleTileX;
         int VisibleTileZ;
         bool PerformanceTune;
+#if ANDROID
+        long _lastAndroidTuneTicks;
+#endif
         bool MarkSweepError;
 
         [CallOnThread("Render")]
@@ -142,6 +145,39 @@ namespace Orts.Viewer3D
         {
             if (PerformanceTune && Viewer.RenderProcess.IsActive)
             {
+#if ANDROID
+                // On Android with 60Hz VSync, adjusting ViewingDistance every 250ms causes
+                // constant ScreenChanged() rebuilds and 25 <-> 57 FPS sawtooth oscillation.
+                // Enforce a 2s dwell, wider +/-5 FPS deadband, and only update on meaningful steps (>= 25m).
+                long nowTicks = Environment.TickCount64;
+                if (nowTicks - _lastAndroidTuneTicks < 2000)
+                {
+                    PerformanceTune = false;
+                }
+                else
+                {
+                    _lastAndroidTuneTicks = nowTicks;
+                    float target = Viewer.Settings.PerformanceTunerTarget;
+                    if (Viewer.Settings.VerticalSync && target > 55)
+                        target -= 3;
+                    float fpsDiff = target - Viewer.RenderProcess.FrameRate.SmoothedValue;
+                    var oldViewingDistance = Viewer.Settings.ViewingDistance;
+                    int nextViewingDistance = oldViewingDistance;
+                    if (fpsDiff > 5f)
+                        nextViewingDistance -= Math.Clamp((int)(fpsDiff * 8f), 25, 150);
+                    else if (fpsDiff < -5f)
+                        nextViewingDistance += Math.Clamp((int)(-fpsDiff * 6f), 25, 100);
+
+                    nextViewingDistance = (int)MathHelper.Clamp(nextViewingDistance, 500, 10000);
+                    if (Math.Abs(nextViewingDistance - oldViewingDistance) >= 25)
+                    {
+                        Viewer.Settings.ViewingDistance = nextViewingDistance;
+                        Viewer.Settings.LODBias = (int)MathHelper.Clamp(PerformanceInitialLODBias + 100 * ((float)nextViewingDistance / PerformanceInitialViewingDistance - 1), -100, 100);
+                        Viewer.Camera.ScreenChanged();
+                    }
+                    PerformanceTune = false;
+                }
+#else
                 // Work out how far we need to change the actual FPS to get to the target.
                 //   +ve = under-performing/too much detail
                 //   -ve = over-performing/not enough detail
@@ -187,6 +223,7 @@ namespace Orts.Viewer3D
 
                 // Flag as done, so the next load prep (every 250ms) can trigger us again.
                 PerformanceTune = false;
+#endif
             }
             WeatherControl.Update(elapsedTime);
             Scenery.Update(elapsedTime);

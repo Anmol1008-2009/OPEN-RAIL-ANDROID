@@ -27,6 +27,7 @@ public sealed class AndroidPerformanceManager : IDisposable
     private int _renderTid = -1;
     private readonly float _baseRenderScale;
     private long _lastThermalCheckTick;
+    private long _lastPerfLogTick;
 
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
@@ -144,6 +145,22 @@ public sealed class AndroidPerformanceManager : IDisposable
                     _lastScaleChangeTick = nowTicks;
                     Log.Info(LogTag, $"Thermal render scale: {previousScale:P0} -> {_thermalCap:P0}");
                 }
+            }
+            catch { }
+        }
+
+        if (nowTicks - _lastPerfLogTick >= 5000)
+        {
+            _lastPerfLogTick = nowTicks;
+            try
+            {
+                long ramMb = GetProcessRamMb();
+                long vramMb = GetTextureVramMb();
+                string thermal = GetThermalLabel();
+                int g0 = GC.CollectionCount(0);
+                int g1 = GC.CollectionCount(1);
+                int g2 = GC.CollectionCount(2);
+                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2} Thermal={thermal} Scale={_lastAppliedScale:P0}");
             }
             catch { }
         }

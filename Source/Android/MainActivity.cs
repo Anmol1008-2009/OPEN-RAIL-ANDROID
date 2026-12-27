@@ -361,6 +361,9 @@ public class MainActivity : AndroidGameActivity
         private readonly System.Text.StringBuilder _buffer = new();
         private readonly object _lock = new();
         private static readonly string DebugLogPath = "/storage/emulated/0/OpenRails/android_debug.log";
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<string> _writeQueue = new();
+        private static readonly System.Threading.AutoResetEvent _writeSignal = new(false);
+        private static int _writerStarted;
 
         public LogcatTextWriter(string tag)
         {
@@ -371,6 +374,36 @@ public class MainActivity : AndroidGameActivity
                 System.IO.File.WriteAllText(DebugLogPath, $"=== Open Rails Android Log {DateTime.Now:O} ===\n");
             }
             catch { }
+
+            if (System.Threading.Interlocked.CompareExchange(ref _writerStarted, 1, 0) == 0)
+            {
+                var t = new System.Threading.Thread(BackgroundWriteLoop)
+                {
+                    IsBackground = true,
+                    Name = "OR-AsyncLog",
+                    Priority = System.Threading.ThreadPriority.BelowNormal
+                };
+                t.Start();
+            }
+        }
+
+        private static void BackgroundWriteLoop()
+        {
+            while (true)
+            {
+                _writeSignal.WaitOne(1000);
+                if (_writeQueue.IsEmpty) continue;
+                try
+                {
+                    using var sw = new System.IO.StreamWriter(DebugLogPath, append: true, System.Text.Encoding.UTF8);
+                    while (_writeQueue.TryDequeue(out var line))
+                    {
+                        sw.WriteLine(line);
+                    }
+                    sw.Flush();
+                }
+                catch { }
+            }
         }
 
         public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
@@ -417,7 +450,12 @@ public class MainActivity : AndroidGameActivity
             string line = _buffer.ToString();
             _buffer.Clear();
             Log.Info(_tag, line);
-            try { System.IO.File.AppendAllText(DebugLogPath, line + "\n"); } catch { }
+            // Bound queue size so runaway warnings can never balloon managed heap.
+            if (_writeQueue.Count < 2048)
+            {
+                _writeQueue.Enqueue(line);
+                _writeSignal.Set();
+            }
         }
     }
 }
