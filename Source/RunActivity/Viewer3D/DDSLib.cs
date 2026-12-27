@@ -1269,7 +1269,8 @@ namespace Orts.Viewer3D
                     int tempLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(effWidth, effHeight), 2))) : 1;
                     int uploadCount = tempLevels;
                     var encodedMips = new byte[uploadCount][];
-                    byte[][] fallbackMips = targetFmt != SurfaceFormat.Color ? new byte[uploadCount][] : null;
+                    bool keepFallback = targetFmt != SurfaceFormat.Color && !Orts.Formats.Msts.MobileTextureCache.Etc2Verified;
+                    byte[][] fallbackMips = keepFallback ? new byte[uploadCount][] : null;
 
                     for (int i = 0; i < uploadCount; i++)
                     {
@@ -1281,11 +1282,28 @@ namespace Orts.Viewer3D
 
                         int mw = MipMapSize(srcMip, width);
                         int mh = MipMapSize(srcMip, height);
-                        var rgba = Orts.Formats.Msts.DxtDecompress.Decode(localMipData, mw, mh, dxtAceCode);
-                        if (fallbackMips != null) fallbackMips[i] = rgba;
-                        encodedMips[i] = targetFmt == SurfaceFormat.Color
-                            ? rgba
-                            : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rgba, mw, mh, targetFmt);
+                        if (targetFmt != SurfaceFormat.Color && !keepFallback)
+                        {
+                            int rgbaLen = mw * mh * 4;
+                            var rented = System.Buffers.ArrayPool<byte>.Shared.Rent(rgbaLen);
+                            try
+                            {
+                                Orts.Formats.Msts.DxtDecompress.DecodeInto(localMipData, rented, mw, mh, dxtAceCode);
+                                encodedMips[i] = Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rented, mw, mh, targetFmt);
+                            }
+                            finally
+                            {
+                                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                            }
+                        }
+                        else
+                        {
+                            var rgba = Orts.Formats.Msts.DxtDecompress.Decode(localMipData, mw, mh, dxtAceCode);
+                            if (fallbackMips != null) fallbackMips[i] = rgba;
+                            encodedMips[i] = targetFmt == SurfaceFormat.Color
+                                ? rgba
+                                : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rgba, mw, mh, targetFmt);
+                        }
                     }
 
                     Texture2D ddsTex = null;
@@ -1298,6 +1316,8 @@ namespace Orts.Viewer3D
                             ddsTex.Tag = new Orts.Formats.Msts.AceInfo() { AlphaBits = (byte)(dxtAceCode == 0x12 ? 1 : 8) };
                             for (int i = 0; i < uploadCount; i++)
                                 ddsTex.SetData(i, null, encodedMips[i], 0, encodedMips[i].Length);
+                            if (finalFmt == SurfaceFormat.Rgb8Etc2 || finalFmt == SurfaceFormat.Rgba8Etc2)
+                                Orts.Formats.Msts.MobileTextureCache.Etc2Verified = true;
                         }
                         catch when (fallbackMips != null)
                         {

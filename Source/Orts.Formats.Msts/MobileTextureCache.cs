@@ -26,6 +26,7 @@ namespace Orts.Formats.Msts
         public static int MaxTextureSize { get; set; } = 1024;
         public static string CacheDirectory { get; set; } = string.Empty;
         public static bool Etc2Supported { get; set; } = true;
+        public static bool Etc2Verified { get; set; }
 
         static readonly int[][] EtcModifierTable =
         {
@@ -141,10 +142,9 @@ namespace Orts.Formats.Msts
                 }
             }
             catch { }
-            using var sha = SHA256.Create();
             var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v4");
-            var hash = sha.ComputeHash(raw);
-            return Path.Combine(CacheDirectory, BitConverter.ToString(hash, 0, 12).Replace("-", "") + ".otc");
+            var hash = SHA256.HashData(raw);
+            return Path.Combine(CacheDirectory, Convert.ToHexString(hash.AsSpan(0, 12)) + ".otc");
         }
 
         public static bool TryLoadCachedTexture(GraphicsDevice device, string sourcePath, out Texture2D texture)

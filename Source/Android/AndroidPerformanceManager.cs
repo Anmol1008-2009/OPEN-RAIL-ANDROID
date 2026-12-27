@@ -98,6 +98,13 @@ public sealed class AndroidPerformanceManager : IDisposable
                 Log.Warn(LogTag, $"GameManager init failed: {ex.Message}");
             }
         }
+        try
+        {
+            string gcParams = global::System.Environment.GetEnvironmentVariable("MONO_GC_PARAMS") ?? "(default)";
+            var gcInfo = GC.GetGCMemoryInfo();
+            Console.WriteLine($"GCConfig: MONO_GC_PARAMS={gcParams} Concurrent={gcInfo.Concurrent} Pinned={gcInfo.PinnedObjectsCount} Committed={gcInfo.TotalCommittedBytes / (1024 * 1024)}MB Pause%={gcInfo.PauseTimePercentage:F2}");
+        }
+        catch { }
     }
 
     public void UpdateTargetFps(int targetFps)
@@ -295,7 +302,8 @@ public sealed class AndroidPerformanceManager : IDisposable
                 _perfG0 = g0;
                 _perfG1 = g1;
                 _perfG2 = g2;
-                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} waitMax={_maxUpdWaitMs:F1} RAM={ramMb}MB Heap={heapMb}MB VRAM={vramMb}MB Alloc={allocKbPerSec:F0}KB/s GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
+                var gcInfo = GC.GetGCMemoryInfo();
+                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} waitMax={_maxUpdWaitMs:F1} RAM={ramMb}MB Heap={heapMb}MB VRAM={vramMb}MB Pin={gcInfo.PinnedObjectsCount} Pause={gcInfo.PauseTimePercentage:F1}% Alloc={allocKbPerSec:F0}KB/s GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
                 _maxCadenceMs = 0f;
                 _maxDrawMs = 0f;
                 _maxUpdWaitMs = 0f;

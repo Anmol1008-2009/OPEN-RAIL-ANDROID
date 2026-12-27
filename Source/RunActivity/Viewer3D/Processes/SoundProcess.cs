@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
+// COPYRIGHT 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -42,6 +42,7 @@ namespace Orts.Viewer3D.Processes
         //   All accesses must be done in local variables. No modifications to the objects are allowed except by
         //   assignment of a new instance (possibly cloned and then modified).
         Dictionary<object, List<SoundSourceBase>> SoundSources = new Dictionary<object, List<SoundSourceBase>>();
+        readonly List<KeyValuePair<object, SoundSourceBase>> Removals = new List<KeyValuePair<object, SoundSourceBase>>();
 
 #if DEBUG_SOURCE_SOURCES
         private float SoundSrcCount = 0;
@@ -170,7 +171,8 @@ namespace Orts.Viewer3D.Processes
                     {
                         UpdateCounter++;
                         UpdateCounter %= FULLUPDATECYCLE;
-                        var removals = new List<KeyValuePair<object, SoundSourceBase>>();
+                        Removals.Clear();
+                        var removals = Removals;
 #if DEBUG_SOURCE_SOURCES
                         SoundSrcBaseCount += SoundSources.Count;
 #endif

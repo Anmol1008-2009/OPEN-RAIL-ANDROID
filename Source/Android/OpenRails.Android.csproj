@@ -20,6 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <AndroidEnvironment Include="environment.txt" />
     <AndroidAsset Include="Assets\**" />
     <AndroidAsset Include="..\RunActivity\Content\**" Link="Assets\Content\%(RecursiveDir)%(Filename)%(Extension)" Exclude="..\RunActivity\Content\*.fx" />
   </ItemGroup>

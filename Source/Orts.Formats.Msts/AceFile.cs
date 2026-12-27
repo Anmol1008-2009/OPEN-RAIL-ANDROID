@@ -16,6 +16,7 @@
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -32,6 +33,10 @@ namespace Orts.Formats.Msts
     }
     public class AceFile
     {
+#if ANDROID
+        [ThreadStatic]
+        static byte[] SkipScratchTls;
+#endif
         public static Texture2D Texture2DFromFile(GraphicsDevice graphicsDevice, string fileName)
         {
             fileName = ORTS.Common.FileSystemCompat.ResolvePath(fileName);
@@ -176,8 +181,12 @@ namespace Orts.Formats.Msts
 #if ANDROID
                 int keptCount = imageCount - skipMips;
                 var keptMips = new byte[keptCount][];
-                byte[] skipScratch = null;
-                byte[][] fallbackRgba = decompressDxt && textureFormat != SurfaceFormat.Color ? new byte[keptCount][] : null;
+                bool keepFallback = decompressDxt && textureFormat != SurfaceFormat.Color && !MobileTextureCache.Etc2Verified;
+                byte[][] fallbackRgba = keepFallback ? new byte[keptCount][] : null;
+                bool willGenerateMips = !isCabTexture && keptCount == 1 && decompressDxt
+                    && effWidth >= 64 && effHeight >= 64
+                    && MobileTextureCache.IsPowerOfTwo(effWidth)
+                    && MobileTextureCache.IsPowerOfTwo(effHeight);
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
                 {
                     var imageWidth = width / (int)Math.Pow(2, imageIndex);
@@ -199,7 +208,7 @@ namespace Orts.Formats.Msts
                                 }
                                 else
                                 {
-                                    skipScratch ??= new byte[16384];
+                                    var skipScratch = SkipScratchTls ??= new byte[16384];
                                     int remaining = mipLen;
                                     while (remaining > 0)
                                     {
@@ -224,11 +233,27 @@ namespace Orts.Formats.Msts
                     {
                         var w = Math.Max(1, imageWidth);
                         var h = Math.Max(1, imageHeight);
-                        var rgba = DxtDecompress.Decode(buffer, w, h, surfaceFormat);
-                        if (fallbackRgba != null) fallbackRgba[dstIdx] = rgba;
-                        keptMips[dstIdx] = textureFormat == SurfaceFormat.Color
-                            ? rgba
-                            : MobileTextureCache.TranscodeRgbaLevel(rgba, w, h, textureFormat);
+                        if (textureFormat != SurfaceFormat.Color && !keepFallback && !willGenerateMips)
+                        {
+                            var rented = ArrayPool<byte>.Shared.Rent(w * h * 4);
+                            try
+                            {
+                                DxtDecompress.DecodeInto(buffer, rented, w, h, surfaceFormat);
+                                keptMips[dstIdx] = MobileTextureCache.TranscodeRgbaLevel(rented, w, h, textureFormat);
+                            }
+                            finally
+                            {
+                                ArrayPool<byte>.Shared.Return(rented);
+                            }
+                        }
+                        else
+                        {
+                            var rgba = DxtDecompress.Decode(buffer, w, h, surfaceFormat);
+                            if (fallbackRgba != null) fallbackRgba[dstIdx] = rgba;
+                            keptMips[dstIdx] = (textureFormat == SurfaceFormat.Color || (willGenerateMips && !keepFallback))
+                                ? rgba
+                                : MobileTextureCache.TranscodeRgbaLevel(rgba, w, h, textureFormat);
+                        }
                     }
                     else
                     {
@@ -253,16 +278,13 @@ namespace Orts.Formats.Msts
                 bool createMipMaps = (options & SimisAceFormatOptions.MipMaps) != 0;
                 // Generate full mipmap chain for non-cab power-of-two textures missing mipmaps
                 // (reduces shimmering on distant track/wires/coaches and saves GPU bandwidth).
-                if (!isCabTexture && keptCount == 1 && decompressDxt
-                    && effWidth >= 64 && effHeight >= 64
-                    && MobileTextureCache.IsPowerOfTwo(effWidth)
-                    && MobileTextureCache.IsPowerOfTwo(effHeight))
+                if (willGenerateMips)
                 {
                     var level0Rgba = fallbackRgba != null ? fallbackRgba[0] : keptMips[0];
                     var rgbaChain = MobileTextureCache.GenerateBoxMipChainRgba(level0Rgba, effWidth, effHeight);
                     if (textureFormat != SurfaceFormat.Color)
                     {
-                        fallbackRgba = rgbaChain;
+                        if (keepFallback) fallbackRgba = rgbaChain;
                         keptMips = new byte[rgbaChain.Length][];
                         int mw = effWidth, mh = effHeight;
                         for (int i = 0; i < rgbaChain.Length; i++)
@@ -289,6 +311,8 @@ namespace Orts.Formats.Msts
                         texture.Tag = aceInfo;
                         for (int i = 0; i < keptCount; i++)
                             texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
+                        if (finalFormat == SurfaceFormat.Rgb8Etc2 || finalFormat == SurfaceFormat.Rgba8Etc2)
+                            MobileTextureCache.Etc2Verified = true;
                     }
                     catch when (fallbackRgba != null)
                     {

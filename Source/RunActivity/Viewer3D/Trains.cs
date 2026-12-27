@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -127,18 +127,33 @@ namespace Orts.Viewer3D
             return newCars[car];
         }
 
+        long LastLoadPrepTicks;
+        int LastTrainCount = -1;
+
         [CallOnThread("Updater")]
         public void LoadPrep()
         {
-            var visibleCars = new List<TrainCar>();
+            var playerLoco = Viewer.Simulator.PlayerLocomotive;
+            var trains = Viewer.Simulator.Trains;
+#if ANDROID
+            long nowTicks = Environment.TickCount64;
+            if (VisibleCars.Count > 0
+                && ReferenceEquals(PlayerCar, playerLoco)
+                && LastTrainCount == trains.Count
+                && (nowTicks - LastLoadPrepTicks) < 250)
+                return;
+            LastLoadPrepTicks = nowTicks;
+            LastTrainCount = trains.Count;
+#endif
+            var visibleCars = new List<TrainCar>(VisibleCars.Count > 0 ? VisibleCars.Count : 16);
             var removeDistance = Viewer.Settings.ViewingDistance * (AndroidCullDistantTrainDetails ? 1.1f : 1.5f);
             visibleCars.Add(Viewer.PlayerLocomotive);
-            foreach (var train in Viewer.Simulator.Trains)
+            foreach (var train in trains)
                 foreach (var car in train.Cars)
                     if (WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, car.WorldPosition.WorldLocation) < removeDistance && car != Viewer.PlayerLocomotive)
                         visibleCars.Add(car);
             VisibleCars = visibleCars;
-            PlayerCar = Viewer.Simulator.PlayerLocomotive;
+            PlayerCar = playerLoco;
         }
 
         [CallOnThread("Updater")]

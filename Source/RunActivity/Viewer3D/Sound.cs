@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014, 2015 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014, 2015 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -553,6 +553,7 @@ namespace Orts.Viewer3D
         /// Sound attenuation factor. Calculated to achieve goal set by <see cref="GainAtMaxDistance"/>
         /// </summary>
         public float RolloffFactor;
+        readonly float[] PositionBuffer = new float[3];
         /// <summary>
         /// Used for InGame sounds and activity sounds of type "Overall"
         /// </summary>
@@ -1011,14 +1012,13 @@ namespace Orts.Viewer3D
             if (Car == null && WorldLocation != WorldLocation.None && !Ignore3D && IsExternal)
             {
                 WorldLocation.NormalizeTo(Camera.SoundBaseTile.X, Camera.SoundBaseTile.Y);
-                float[] position = new float[] {
-                    WorldLocation.Location.X,
-                    WorldLocation.Location.Y,
-                    WorldLocation.Location.Z};
+                PositionBuffer[0] = WorldLocation.Location.X;
+                PositionBuffer[1] = WorldLocation.Location.Y;
+                PositionBuffer[2] = WorldLocation.Location.Z;
 
                 foreach (SoundStream stream in SoundStreams)
                 {
-                    stream.Update(position);
+                    stream.Update(PositionBuffer);
                     needsFrequentUpdate |= stream.NeedsFrequentUpdate;
                 }
             }
@@ -1241,7 +1241,6 @@ namespace Orts.Viewer3D
         /// <summary>
         /// Helper object for determining if initial trigger is to be audible
         /// </summary>
-        IEnumerable<ORTSTrigger> TriggersList;
 
         public SoundStream(Orts.Formats.Msts.SMSStream mstsStream, Events.Source eventSource, SoundSource soundSource, UserSettings settings)
         {
@@ -1426,10 +1425,16 @@ namespace Orts.Viewer3D
                 {
                     if (VariableTriggers.Count > 0 || Triggers.Count == 1)
                     {
-                        TriggersList = from ORTSVariableTrigger t in VariableTriggers
-                                                where t.IsBellow
-                                                select t as ORTSTrigger;
-                        if (TriggersList.Count() == VariableTriggers.Count && _InitialTrigger.SoundCommand is ORTSSoundPlayCommand
+                        bool allBelow = true;
+                        for (int i = 0; i < VariableTriggers.Count; i++)
+                        {
+                            if (!VariableTriggers[i].IsBellow)
+                            {
+                                allBelow = false;
+                                break;
+                            }
+                        }
+                        if (allBelow && _InitialTrigger.SoundCommand is ORTSSoundPlayCommand
                             && !(_InitialTrigger.SoundCommand is ORTSPlayOneShot && _InitialTrigger.Signaled))
                         {
                             _InitialTrigger.Initialize();
@@ -1437,14 +1442,21 @@ namespace Orts.Viewer3D
                     }
                 }
                 // If triggers are active, reset the Initial
-                else
+                else if (_InitialTrigger.Signaled)
                 {
-                    TriggersList = from t in Triggers
-                             where t.Signaled &&
-                             (t.SoundCommand is ORTSStartLoop || t.SoundCommand is ORTSStartLoopRelease)
-                             select t;
-                    if (TriggersList.Count() > 1 && _InitialTrigger.Signaled)
-                        _InitialTrigger.Signaled = false;
+                    int activeLoopCount = 0;
+                    for (int i = 0; i < Triggers.Count; i++)
+                    {
+                        var t = Triggers[i];
+                        if (t.Signaled && (t.SoundCommand is ORTSStartLoop || t.SoundCommand is ORTSStartLoopRelease))
+                        {
+                            if (++activeLoopCount > 1)
+                            {
+                                _InitialTrigger.Signaled = false;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
 

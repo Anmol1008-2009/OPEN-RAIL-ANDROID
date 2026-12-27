@@ -35,16 +35,25 @@ namespace Orts.Formats.Msts
         public static byte[] Decode(byte[] src, int width, int height, int aceSurfaceFormat)
         {
             var dst = new byte[width * height * 4];
+            DecodeInto(src, dst, width, height, aceSurfaceFormat);
+            return dst;
+        }
+
+        /// <summary>Decompress a DXT block buffer into a caller-provided RGBA buffer (must hold at least width*height*4 bytes).</summary>
+        public static void DecodeInto(byte[] src, byte[] dst, int width, int height, int aceSurfaceFormat)
+        {
             var blocksX = Math.Max(1, (width + 3) / 4);
             var blocksY = Math.Max(1, (height + 3) / 4);
             var pos = 0;
             var dxt1 = aceSurfaceFormat == 0x12;
             var dxt3 = aceSurfaceFormat == 0x14;
 
-            // Scratch buffers reused for every block (a 2048 x 2048 texture has 262,144 blocks).
-            var alpha = new byte[16];
-            var av = new int[8];
-            var r = new int[4]; var g = new int[4]; var b = new int[4];
+            // Stack-allocated scratch buffers reused for every block (zero heap alloc per texture decode).
+            Span<byte> alpha = stackalloc byte[16];
+            Span<int> av = stackalloc int[8];
+            Span<int> r = stackalloc int[4];
+            Span<int> g = stackalloc int[4];
+            Span<int> b = stackalloc int[4];
 
             for (var by = 0; by < blocksY; by++)
             {
@@ -122,7 +131,6 @@ namespace Orts.Formats.Msts
                     }
                 }
             }
-            return dst;
         }
 
         static void Rgb565(int c, out int r, out int g, out int b)

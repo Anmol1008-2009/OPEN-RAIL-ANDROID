@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2011, 2012, 2013 by the Open Rails project.
+// COPYRIGHT 2011, 2012, 2013 by the Open Rails project.
 //
 // This file is part of Open Rails.
 //
@@ -237,15 +237,19 @@ namespace Orts.Viewer3D.Popups
 #endif
             if (Visible && TextPages[TextPage] == TextPageDebugInfo)
             {
-                var gcCounts = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
+                int gc0 = GC.CollectionCount(0);
+                int gc1 = GC.CollectionCount(1);
+                int gc2 = GC.CollectionCount(2);
                 DebugGraphMemory.AddSample((float)Host.CPUMemoryWorkingSet / Host.CPUMemoryVirtualLimit);
-                DebugGraphGCs.AddSample(gcCounts[2] > lastGCCounts[2] ? 1.0f : gcCounts[1] > lastGCCounts[1] ? 0.5f : gcCounts[0] > lastGCCounts[0] ? 0.25f : 0);
+                DebugGraphGCs.AddSample(gc2 > lastGCCounts[2] ? 1.0f : gc1 > lastGCCounts[1] ? 0.5f : gc0 > lastGCCounts[0] ? 0.25f : 0);
                 DebugGraphFrameTime.AddSample(Viewer.RenderProcess.FrameTime.Value * 10);
                 DebugGraphProcessRender.AddSample(Viewer.RenderProcess.Profiler.Wall.Value / 100);
                 DebugGraphProcessUpdater.AddSample(Viewer.UpdaterProcess.Profiler.Wall.Value / 100);
                 DebugGraphProcessLoader.AddSample(Viewer.LoaderProcess.Profiler.Wall.Value / 100);
                 DebugGraphProcessSound.AddSample(Viewer.SoundProcess.Profiler.Wall.Value / 100);
-                lastGCCounts = gcCounts;
+                lastGCCounts[0] = gc0;
+                lastGCCounts[1] = gc1;
+                lastGCCounts[2] = gc2;
                 DebugGraphs.PrepareFrame(frame);
             }
         }

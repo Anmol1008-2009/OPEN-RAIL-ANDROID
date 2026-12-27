@@ -57,6 +57,10 @@ namespace Orts.Viewer3D
         Dictionary<string, bool> TextureMarks = new Dictionary<string, bool>();
         Dictionary<string, long> TextureBytes = new Dictionary<string, long>();
         Dictionary<string, long> TextureLastUsed = new Dictionary<string, long>();
+        Dictionary<Texture2D, string> TextureKeys = new Dictionary<Texture2D, string>();
+        readonly List<string> SweepKeysScratch = new List<string>();
+        readonly List<Texture2D> SweepDisposeScratch = new List<Texture2D>();
+        readonly List<KeyValuePair<string, long>> EvictSortScratch = new List<KeyValuePair<string, long>>();
         long TotalTextureBytes;
         long LruClock;
 
@@ -278,35 +282,38 @@ namespace Orts.Viewer3D
 
         public void Mark(Texture2D texture)
         {
-            foreach (var key in Textures.Keys)
+            if (texture != null && TextureKeys.TryGetValue(texture, out var key))
             {
-                if (Textures[key] == texture)
-                {
-                    TextureMarks[key] = true;
-                    TextureLastUsed[key] = ++LruClock;
-                    break;
-                }
+                TextureMarks[key] = true;
+                TextureLastUsed[key] = ++LruClock;
             }
         }
 
         public void Sweep()
         {
-            var toDispose = new List<Texture2D>();
-            foreach (var path in TextureMarks.Where(kvp => !kvp.Value).Select(kvp => kvp.Key).ToList())
+            SweepKeysScratch.Clear();
+            SweepDisposeScratch.Clear();
+            foreach (var kvp in TextureMarks)
             {
-                var tex = RemoveTrackedTexture(path, dispose: false);
-                if (tex != null) toDispose.Add(tex);
+                if (!kvp.Value)
+                    SweepKeysScratch.Add(kvp.Key);
+            }
+            for (int i = 0; i < SweepKeysScratch.Count; i++)
+            {
+                var tex = RemoveTrackedTexture(SweepKeysScratch[i], dispose: false);
+                if (tex != null) SweepDisposeScratch.Add(tex);
             }
 
             if (TotalTextureBytes > AndroidTextureBudgetBytes)
-                CollectEvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85), toDispose);
+                CollectEvictLruTextures((long)(AndroidTextureBudgetBytes * 0.85), SweepDisposeScratch);
 
-            if (toDispose.Count > 0)
+            if (SweepDisposeScratch.Count > 0)
             {
+                var toDispose = SweepDisposeScratch.ToArray();
                 GraphicsMarshal.Run(() =>
                 {
-                    foreach (var tex in toDispose)
-                        try { if (!tex.IsDisposed) tex.Dispose(); } catch { }
+                    for (int i = 0; i < toDispose.Length; i++)
+                        try { if (!toDispose[i].IsDisposed) toDispose[i].Dispose(); } catch { }
                 });
             }
         }
@@ -317,9 +324,12 @@ namespace Orts.Viewer3D
                 return SharedMaterialManager.MissingTexture;
 
             long bytes = EstimateTextureBytes(texture);
+            if (Textures.TryGetValue(key, out var oldTex) && oldTex != null && !ReferenceEquals(oldTex, texture))
+                TextureKeys.Remove(oldTex);
             if (TextureBytes.TryGetValue(key, out var oldBytes))
                 TotalTextureBytes = Math.Max(0, TotalTextureBytes - oldBytes);
             Textures[key] = texture;
+            TextureKeys[texture] = key;
             TextureBytes[key] = bytes;
             TextureLastUsed[key] = ++LruClock;
             TotalTextureBytes += bytes;
@@ -359,6 +369,8 @@ namespace Orts.Viewer3D
             Texture2D removable = null;
             if (Textures.TryGetValue(key, out var tex))
             {
+                if (tex != null)
+                    TextureKeys.Remove(tex);
                 if (tex != null && !tex.IsDisposed
                     && tex != SharedMaterialManager.MissingTexture
                     && tex != SharedMaterialManager.DefaultSnowTexture
@@ -386,15 +398,16 @@ namespace Orts.Viewer3D
             if (TextureMarks.Count == 0)
                 return;
 
-            var candidates = TextureLastUsed
-                .OrderBy(kvp => kvp.Value)
-                .Select(kvp => kvp.Key)
-                .ToList();
+            EvictSortScratch.Clear();
+            foreach (var kvp in TextureLastUsed)
+                EvictSortScratch.Add(kvp);
+            EvictSortScratch.Sort(static (a, b) => a.Value.CompareTo(b.Value));
 
-            foreach (var key in candidates)
+            for (int i = 0; i < EvictSortScratch.Count; i++)
             {
                 if (TotalTextureBytes <= targetBytes)
                     break;
+                var key = EvictSortScratch[i].Key;
                 if (TextureMarks.TryGetValue(key, out var marked) && marked)
                     continue;
                 var tex = RemoveTrackedTexture(key, dispose: false);
