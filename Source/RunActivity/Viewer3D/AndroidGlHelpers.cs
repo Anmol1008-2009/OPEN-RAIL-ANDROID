@@ -42,19 +42,19 @@ namespace Orts.Viewer3D
         [DllImport("libGLESv3.so", EntryPoint = "glGetError")]
         static extern int glGetError();
 
-        [DllImport("libGLESv3.so", EntryPoint = "glBindFramebuffer")]
-        static extern void glBindFramebuffer(int target, int framebuffer);
-
         [DllImport("libGLESv3.so", EntryPoint = "glReadPixels")]
         static extern void glReadPixels(int x, int y, int width, int height, int format, int type, IntPtr pixels);
 
-        const int GL_FRAMEBUFFER = 0x0D00;
         const int GL_RGBA = 0x1908;
         const int GL_UNSIGNED_BYTE = 0x1401;
 
         /// <summary>
-        /// Reads a small strip from the default framebuffer (the back buffer) and returns its
-        /// average luma (0-255). out luma is -1 when the read could not be performed.
+        /// Reads a small strip from the CURRENTLY BOUND framebuffer (the back buffer at the
+        /// end of the frame) and returns its average luma (0-255). out luma is -1 when the
+        /// read could not be performed.
+        /// SAFETY: this deliberately does NOT call glBindFramebuffer — binding an FBO behind
+        /// MonoGame's state cache desynced it and corrupted subsequent frames (the Dec 28
+        /// "quarter display" regression). glReadPixels itself changes no state.
         /// Diagnostics only: keep strips tiny and calls rare (each read forces a pipeline flush).
         /// NOTE: GL origin is bottom-left, so callers pass y measured from the bottom.
         /// </summary>
@@ -66,7 +66,6 @@ namespace Orts.Viewer3D
             IntPtr buf = IntPtr.Zero;
             try
             {
-                glBindFramebuffer(GL_FRAMEBUFFER, 0);
                 buf = Marshal.AllocHGlobal(width * height * 4);
                 glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, buf);
                 var bytes = new byte[width * height * 4];

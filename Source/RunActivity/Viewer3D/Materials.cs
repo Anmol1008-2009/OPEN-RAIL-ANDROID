@@ -1283,7 +1283,15 @@ namespace Orts.Viewer3D
                 {
                     var m = item.XNAMatrix;
                     float c0 = (float)Math.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
-                    itemInfo = $"finite={float.IsFinite(m.M11) && float.IsFinite(m.M22) && float.IsFinite(m.M33) && float.IsFinite(m.M44)} col0len={c0:F2} pos=({m.M41:F1},{m.M42:F1},{m.M43:F1})";
+                    // Draw-time geometry truth: does this batch actually carry vertices/indices?
+                    string geo;
+                    if (item.RenderPrimitive is ShapePrimitive sp)
+                        geo = $" prims={sp.PrimitiveCount} idx={(sp.IndexBuffer?.IndexCount ?? -1)}";
+                    else if (item.RenderPrimitive != null)
+                        geo = $" prim={item.RenderPrimitive.GetType().Name}";
+                    else
+                        geo = " prim=null!!";
+                    itemInfo = $"finite={float.IsFinite(m.M11) && float.IsFinite(m.M22) && float.IsFinite(m.M33) && float.IsFinite(m.M44)} col0len={c0:F2} pos=({m.M41:F1},{m.M42:F1},{m.M43:F1}){geo}";
                     break;
                 }
 

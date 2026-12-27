@@ -40,7 +40,8 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Log.Info("OpenRails", "BuildStamp: fix/02-black-cab-diag1 (base fd5d0a427; FSR-off direct-render fix + LumProbe + CabMatProbe) 2026-12-28");
+        Log.Info("OpenRails", "BuildStamp: fix/03-black-cab-diag2 (FSR-off direct-render fix; GL-safe LumProbe; CabSkipTest isolation; CabMatProbe geometry) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/03-black-cab-diag2 (FSR-off direct-render fix; GL-safe LumProbe; CabSkipTest isolation; CabMatProbe geometry) 2026-12-28");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);

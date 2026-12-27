@@ -959,6 +959,21 @@ namespace Orts.Viewer3D
                     }
                 }
             }
+
+            // Cab isolation test: hide ALL cab/interior geometry for the first 180 frames
+            // of the 3D cab view. See CabSkipTest fields above.
+            if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab && !_cabSkipTestEngaged)
+            {
+                _cabSkipTestEngaged = true;
+                _cabSkipTestFrames = CabSkipTestDuration;
+                Console.WriteLine($"CabSkipTest: ENGAGED — cab (interior) geometry hidden for the next {CabSkipTestDuration} frames (~3s). If the world is now visible through the windscreen, the cab draws themselves corrupt/cover the frame; if the screen stays black, the cause is elsewhere (camera/present/depth).");
+            }
+            if (_cabSkipTestFrames > 0)
+            {
+                _cabSkipTestFrames--;
+                if (_cabSkipTestFrames == 0)
+                    Console.WriteLine("CabSkipTest: DISENGAGED — cab geometry is back in the frame.");
+            }
 #endif
             if (PendingScreenMaterials.Count > 0)
             {
@@ -1035,20 +1050,30 @@ namespace Orts.Viewer3D
 #if ANDROID
         int _lumProbeFrame;
         int _lumProbeCount;
-        int _lumBlackStreak;
-        bool _lumBackbufferEverBright;
+
+        // Cab isolation test: for the first N frames of the 3D cab view, skip ALL interior
+        // (cab) primitives. If the world then appears through the windscreen, the cab draws
+        // themselves were corrupting/covering the frame; if it stays black, the problem is
+        // below the geometry level (camera/present/depth). Pure C# — touches no GL state.
+        int _cabSkipTestFrames;
+        bool _cabSkipTestEngaged;
+        bool _cabSkipTestLogged;
+        const int CabSkipTestDuration = 180;
 
         /// <summary>
-        /// Samples a few 16x16 strips from the off-screen scene surface and from the final
-        /// back buffer, and logs their average luma (0-255). Sparse schedule: frames
-        /// 5, 240, 720, 1800 then every 3600 frames, max 12 probes per session. This is the
-        /// ground truth for "is the game actually rendering pixels" black-screen reports.
+        /// Reads two tiny 16x16 strips off the CURRENTLY BOUND framebuffer (the back buffer at
+        /// this point in the frame) and logs their average luma (0-255). Sparse schedule:
+        /// frames 5/240/720/1800 then every 1800, max 12 probes.
+        /// SAFETY: no glBindFramebuffer, no render-target GetData — the previous diag round's
+        /// raw FBO binding desynced MonoGame's state cache and corrupted the following frames
+        /// ("quarter display" regression, user-verified Dec 28). glReadPixels alone does not
+        /// change any GL state.
         /// </summary>
         void LumProbe(GraphicsDevice graphicsDevice)
         {
             _lumProbeFrame++;
             bool probeNow = _lumProbeFrame == 5 || _lumProbeFrame == 240 || _lumProbeFrame == 720 || _lumProbeFrame == 1800 ||
-                            (_lumProbeFrame > 1800 && _lumProbeFrame % 3600 == 0);
+                            (_lumProbeFrame > 1800 && _lumProbeFrame % 1800 == 0);
             if (!probeNow || _lumProbeCount >= 12)
                 return;
             _lumProbeCount++;
@@ -1059,61 +1084,20 @@ namespace Orts.Viewer3D
                 int backH = graphicsDevice.PresentationParameters.BackBufferHeight;
                 const int strip = 16;
 
-                // Final image: two strips straight off the back buffer (GL origin = bottom-left,
-                // so "top" is the high-y strip).
+                // GL origin is bottom-left: "top" strip is the high-y one.
                 int backTop = -1, backCenter = -1;
                 bool topOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, backH - strip, strip, strip, out backTop);
                 bool centerOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, (backH - strip) / 2, strip, strip, out backCenter);
                 if (!topOk) backTop = -1;
                 if (!centerOk) backCenter = -1;
-                if ((backTop > 0 || backCenter > 0)) _lumBackbufferEverBright = true;
 
-                // Pre-FSR scene: sample the off-screen surface (only exists when the FSR path is live).
-                int sceneA = -1, sceneCenter = -1, sceneB = -1;
-                var surf = RenderSurface;
-                if (surf != null && !surf.IsDisposed)
-                {
-                    var px = new Color[strip * strip];
-                    int sw = surf.Width, sh = surf.Height;
-                    sceneA = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, sh - strip), strip);
-                    sceneCenter = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, (sh - strip) / 2), strip);
-                    sceneB = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, sh - 2 * strip), strip);
-                }
-
-                bool fsrLive = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null && surf != null;
-                Console.WriteLine($"LumProbe[{_lumProbeCount}]: f={_lumProbeFrame} fsr={fsrLive} mode={Processes.RenderProcess.AndroidUpscaleMode} surf={(surf?.Width ?? 0)}x{(surf?.Height ?? 0)} scene(a,c,b)=({sceneA},{sceneCenter},{sceneB}) back(t,c)=({backTop},{backCenter}) bb={backW}x{backH}");
-
-                // Self-heal: scene clearly has content but the final image is black twice in a
-                // row — and the back-buffer readout has proven it can see content at least once
-                // this session — so drop to direct rendering for the rest of the session.
-                bool sceneBright = sceneA > 12 || sceneCenter > 12 || sceneB > 12;
-                bool backBlack = backTop == 0 && backCenter == 0;
-                if (_lumBackbufferEverBright && sceneBright && backBlack && Processes.RenderProcess.AndroidUpscaleMode > 0)
-                {
-                    if (++_lumBlackStreak >= 2)
-                    {
-                        Processes.RenderProcess.AndroidUpscaleMode = 0;
-                        Console.WriteLine("LumProbe: FSR AUTO-DISABLED — scene bright but back buffer black twice; switching to direct rendering for this session.");
-                    }
-                }
-                else
-                {
-                    _lumBlackStreak = 0;
-                }
+                bool fsrLive = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null && RenderSurface != null;
+                Console.WriteLine($"LumProbe[{_lumProbeCount}]: f={_lumProbeFrame} fsr={fsrLive} mode={Processes.RenderProcess.AndroidUpscaleMode} back(t,c)=({backTop},{backCenter}) bb={backW}x{backH} cab={Camera?.Style}");
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"LumProbe error: {ex.Message}");
             }
-        }
-
-        static int StripLuma(Texture2D tex, Color[] px, int x, int y, int strip)
-        {
-            if (x < 0 || y < 0 || x + strip > tex.Width || y + strip > tex.Height) return -1;
-            tex.GetData(0, new Rectangle(x, y, strip, strip), px, 0, px.Length);
-            long sum = 0;
-            for (int i = 0; i < px.Length; i++) sum += px[i].R + px[i].G + px[i].B;
-            return (int)(sum / (px.Length * 3L));
         }
 #endif
 
@@ -1191,6 +1175,20 @@ namespace Orts.Viewer3D
             renderItems.Clear();
             for (var i = startSeq; i < endSeq; i++)
             {
+#if ANDROID
+                if (_cabSkipTestFrames > 0 && (i == (int)RenderPrimitiveSequence.InteriorOpaque || i == (int)RenderPrimitiveSequence.InteriorBlended))
+                {
+                    if (!_cabSkipTestLogged)
+                    {
+                        _cabSkipTestLogged = true;
+                        int cOpaque = 0, cBlended = 0;
+                        foreach (var l in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque].Values) cOpaque += l.Count;
+                        foreach (var l in RenderItems[(int)RenderPrimitiveSequence.InteriorBlended].Values) cBlended += l.Count;
+                        Console.WriteLine($"CabSkipTest: hiding cab geometry this frame (InteriorOpaque={cOpaque} InteriorBlended={cBlended} prims).");
+                    }
+                    continue;
+                }
+#endif
                 if (logging) Console.WriteLine("    {0} {{", (RenderPrimitiveSequence)i);
                 var sequence = RenderItems[i];
                 foreach (var sequenceMaterial in sequence)
