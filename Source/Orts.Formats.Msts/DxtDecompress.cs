@@ -63,7 +63,7 @@ namespace Orts.Formats.Msts
 
                     if (dxt3)
                     {
-                        if (pos + 8 > src.Length) return dst;
+                        if (pos + 8 > src.Length) return;
                         for (var i = 0; i < 8; i++)
                         {
                             var ab = src[pos + i];
@@ -75,7 +75,7 @@ namespace Orts.Formats.Msts
                     else if (!dxt1)
                     {
                         // DXT5 interpolated alpha.
-                        if (pos + 8 > src.Length) return dst;
+                        if (pos + 8 > src.Length) return;
                         var a0 = src[pos];
                         var a1 = src[pos + 1];
                         av[0] = a0; av[1] = a1;
@@ -93,7 +93,7 @@ namespace Orts.Formats.Msts
                     }
 
                     // Colour block (DXT1-style) — 2x RGB565 endpoints + 16x 2-bit indices.
-                    if (pos + 8 > src.Length) return dst;
+                    if (pos + 8 > src.Length) return;
                     int c0 = src[pos] | (src[pos + 1] << 8);
                     int c1 = src[pos + 2] | (src[pos + 3] << 8);
                     Rgb565(c0, out r[0], out g[0], out b[0]);
