@@ -63,9 +63,16 @@ namespace Orts.Viewer3D.Processes
             return State.WaitTillFinished(millisecondsTimeout);
         }
 
+#if ANDROID
+        public static volatile int AndroidNativeTid;
+#endif
+
         [ThreadName("Updater")]
         void UpdaterThread()
         {
+#if ANDROID
+            AndroidNativeTid = RenderProcess.AndroidGetNativeTid?.Invoke() ?? 0;
+#endif
             Profiler.SetThread();
             Game.SetThreadLanguage();
 

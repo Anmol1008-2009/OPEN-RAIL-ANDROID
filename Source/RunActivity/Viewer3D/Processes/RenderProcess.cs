@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -37,6 +37,11 @@ namespace Orts.Viewer3D.Processes
         public static int AndroidUpscaleMode { get; set; } = 2;
         public static float AndroidFsrSharpness { get; set; } = 0.75f;
         public static Action<long, long, float, float> AndroidFrameHook;
+        public static Func<int> AndroidGetNativeTid;
+        public static int AndroidLoaderUploadBudgetMs { get; set; } = 3;
+        public static bool AndroidThrottleFarShadows { get; set; }
+        public static Action<bool> AndroidGameLoadingHook;
+        bool _lastAndroidLoadingState = true;
         const long MaximumAndroidFrameCadenceNs = 250_000_000;
         long _androidDrawStartTicks;
         long _lastRenderFrameTicks;
@@ -333,7 +338,7 @@ namespace Orts.Viewer3D.Processes
                 // to 1 GPU object per 24ms frame.
                 if (!Game.LoaderProcess.Finished)
                 {
-                    int budgetMs = Game.State is GameStateViewer3D ? 3 : 12;
+                    int budgetMs = Game.State is GameStateViewer3D ? Math.Clamp(AndroidLoaderUploadBudgetMs, 1, 6) : 12;
                     long deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * budgetMs / 1000);
                     while (!Game.LoaderProcess.Finished && Stopwatch.GetTimestamp() < deadline)
                     {
@@ -461,6 +466,13 @@ namespace Orts.Viewer3D.Processes
 
             if (hook != null)
             {
+                bool isLoading = Game.State is not GameStateViewer3D || !Game.LoaderProcess.Finished;
+                if (isLoading != _lastAndroidLoadingState)
+                {
+                    _lastAndroidLoadingState = isLoading;
+                    AndroidGameLoadingHook?.Invoke(isLoading);
+                }
+
                 // Valid cadence: active gameplay only, within 250 ms of wall time.
                 // Loading stalls, pauses and resume gaps reset the sampler so they
                 // never pollute FPS or DRS; the first valid frame reports cadence 0.

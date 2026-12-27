@@ -682,7 +682,9 @@ public sealed class TouchControlsOverlay : FrameLayout
                         _lastSysStatTick = now;
                         _cachedRamMb = AndroidPerformanceManager.GetProcessRamMb();
                         _cachedVramMb = AndroidPerformanceManager.GetTextureVramMb();
-                        _cachedThermal = _perfManager.GetThermalLabel();
+                        string tLabel = _perfManager.GetThermalLabel();
+                        float headroom = _perfManager.LatestThermalHeadroom;
+                        _cachedThermal = float.IsFinite(headroom) ? $"{tLabel} {headroom:F2}" : tLabel;
                     }
                     float fps = _perfManager.LatestFps;
                     float ms = _perfManager.LatestFrameMs;

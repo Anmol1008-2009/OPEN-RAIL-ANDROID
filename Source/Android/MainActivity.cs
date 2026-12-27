@@ -156,7 +156,10 @@ public class MainActivity : AndroidGameActivity
                     AndroidPerformanceManager.TryLock60HzDisplay(this);
 
                 _perfManager = new AndroidPerformanceManager(this, RenderProcess.AndroidRenderScale, lock60Hz ? 60 : Math.Max(30, perfTarget));
+                RenderProcess.AndroidGetNativeTid = () => global::Android.OS.Process.MyTid();
+                RenderProcess.AndroidGameLoadingHook = _perfManager.SetLoadingState;
                 RenderProcess.AndroidFrameHook = _perfManager.OnRenderFrame;
+                _perfManager.SetLoadingState(true);
 
                 string[] args = launchAction switch
                 {
@@ -262,6 +265,12 @@ public class MainActivity : AndroidGameActivity
         _game.Run();
     }
 
+    protected override void OnPause()
+    {
+        _perfManager?.PauseSessions();
+        base.OnPause();
+    }
+
     protected override void OnDestroy()
     {
         try
@@ -276,6 +285,8 @@ public class MainActivity : AndroidGameActivity
         }
         catch { }
         _game = null;
+        RenderProcess.AndroidGameLoadingHook = null;
+        RenderProcess.AndroidGetNativeTid = null;
         _perfManager?.Dispose();
         _perfManager = null;
         base.OnDestroy();

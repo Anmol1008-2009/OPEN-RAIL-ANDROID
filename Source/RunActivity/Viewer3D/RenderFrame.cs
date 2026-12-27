@@ -796,7 +796,12 @@ namespace Orts.Viewer3D
             DrawSimple(graphicsDevice, logging);
 
             for (var i = 0; i < (int)RenderPrimitiveSequence.Sentinel; i++)
-                Game.RenderProcess.PrimitiveCount[i] = RenderItems[i].Values.Sum(l => l.Count);
+            {
+                int count = 0;
+                foreach (var list in RenderItems[i].Values)
+                    count += list.Count;
+                Game.RenderProcess.PrimitiveCount[i] = count;
+            }
 
             if (logging)
             {
@@ -805,11 +810,25 @@ namespace Orts.Viewer3D
             }
         }
 
+#if ANDROID
+        int _androidShadowFrameCounter;
+#endif
+
         void DrawShadows( GraphicsDevice graphicsDevice, bool logging )
         {
             if (logging) Console.WriteLine("  DrawShadows {");
+#if ANDROID
+            int shadowFrame = _androidShadowFrameCounter++;
+            for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
+            {
+                if (RenderProcess.AndroidThrottleFarShadows && shadowMapIndex > 0 && (shadowFrame % 5 != 0) && ShadowMap?[shadowMapIndex] != null)
+                    continue;
+                DrawShadows(graphicsDevice, logging, shadowMapIndex);
+            }
+#else
             for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                 DrawShadows(graphicsDevice, logging, shadowMapIndex);
+#endif
             for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                 Game.RenderProcess.ShadowPrimitiveCount[shadowMapIndex] = RenderShadowSceneryItems[shadowMapIndex].Count + RenderShadowForestItems[shadowMapIndex].Count + RenderShadowTerrainItems[shadowMapIndex].Count;
             if (logging) Console.WriteLine("  }");

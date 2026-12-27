@@ -19,14 +19,19 @@ namespace Orts.Android;
 public sealed class AndroidPerformanceManager : IDisposable
 {
     private const string LogTag = "OpenRailsPerf";
-    private readonly long _targetFrameNs;
+    private long _targetFrameNs;
 
     private readonly PowerManager? _powerManager;
     private readonly PerformanceHintManager? _perfHintManager;
+    private readonly GameManager? _gameManager;
     private PerformanceHintManager.Session? _hintSession;
+    private PerformanceHintManager.Session? _loaderHintSession;
     private int _renderTid = -1;
+    private int _updaterTid = -1;
+    private int _loaderTid = -1;
     private readonly float _baseRenderScale;
     private long _lastThermalCheckTick;
+    private long _lastHeadroomCheckTick;
     private long _lastPerfLogTick;
     private long _lastStutterLogTick;
     private float _maxCadenceMs;
@@ -37,6 +42,8 @@ public sealed class AndroidPerformanceManager : IDisposable
     private int _perfG0;
     private int _perfG1;
     private int _perfG2;
+    private bool _loaderThrottled;
+    private bool _gameModeLogged;
 
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
@@ -57,6 +64,8 @@ public sealed class AndroidPerformanceManager : IDisposable
 
     public float LatestFps { get; private set; }
     public float LatestFrameMs { get; private set; }
+    public float LatestThermalHeadroom { get; private set; } = float.NaN;
+    public int ActiveGameMode { get; private set; }
 
     public AndroidPerformanceManager(
         Context context,
@@ -73,7 +82,60 @@ public sealed class AndroidPerformanceManager : IDisposable
         if (OperatingSystem.IsAndroidVersionAtLeast(31))
         {
             _perfHintManager = context.GetSystemService("performance_hint") as PerformanceHintManager;
+            try
+            {
+                _gameManager = context.GetSystemService(Context.GameService) as GameManager;
+                if (_gameManager != null)
+                {
+                    ActiveGameMode = (int)_gameManager.GameMode;
+                    Log.Info(LogTag, $"Android GameMode={_gameManager.GameMode}");
+                    _gameModeLogged = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(LogTag, $"GameManager init failed: {ex.Message}");
+            }
         }
+    }
+
+    public void UpdateTargetFps(int targetFps)
+    {
+        long newTargetNs = 1_000_000_000L / Math.Clamp(targetFps, 30, 60);
+        if (newTargetNs == _targetFrameNs) return;
+        _targetFrameNs = newTargetNs;
+        if (OperatingSystem.IsAndroidVersionAtLeast(31) && _hintSession != null)
+        {
+            try { _hintSession.UpdateTargetWorkDuration(_targetFrameNs); }
+            catch (Exception ex) { Log.Warn(LogTag, $"UpdateTargetWorkDuration failed: {ex.Message}"); }
+        }
+    }
+
+    public void SetLoadingState(bool isLoading)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33) || _gameManager == null)
+            return;
+        try
+        {
+            var mode = isLoading ? GameStateMode.None : GameStateMode.Content;
+            _gameManager.SetGameState(new GameState(isLoading, mode));
+            Log.Info(LogTag, $"GameManager.SetGameState(isLoading={isLoading}, mode={mode})");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(LogTag, $"GameManager.SetGameState failed: {ex.Message}");
+        }
+    }
+
+    public void PauseSessions()
+    {
+        try { _hintSession?.Close(); } catch { }
+        try { _loaderHintSession?.Close(); } catch { }
+        _hintSession = null;
+        _loaderHintSession = null;
+        _renderTid = -1;
+        _updaterTid = -1;
+        _loaderTid = -1;
     }
 
     public static void TryLock60HzDisplay(Activity activity)
@@ -180,6 +242,34 @@ public sealed class AndroidPerformanceManager : IDisposable
         _prevG1 = g1;
         _prevG2 = g2;
 
+        if (nowTicks - _lastHeadroomCheckTick >= 12000 && OperatingSystem.IsAndroidVersionAtLeast(30) && _powerManager != null)
+        {
+            _lastHeadroomCheckTick = nowTicks;
+            try
+            {
+                float headroom = _powerManager.GetThermalHeadroom(10);
+                if (float.IsFinite(headroom))
+                {
+                    LatestThermalHeadroom = headroom;
+                    if (headroom > 0.95f && !_loaderThrottled)
+                    {
+                        _loaderThrottled = true;
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidLoaderUploadBudgetMs = 1;
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidThrottleFarShadows = true;
+                        Log.Info(LogTag, $"Thermal headroom {headroom:F2} > 0.95 — capping loader upload to 1ms and throttling far shadows");
+                    }
+                    else if (headroom < 0.85f && _loaderThrottled)
+                    {
+                        _loaderThrottled = false;
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidLoaderUploadBudgetMs = 3;
+                        Orts.Viewer3D.Processes.RenderProcess.AndroidThrottleFarShadows = false;
+                        Log.Info(LogTag, $"Thermal headroom {headroom:F2} < 0.85 — restoring loader upload budget and far shadows");
+                    }
+                }
+            }
+            catch { }
+        }
+
         if (nowTicks - _lastPerfLogTick >= 5000)
         {
             _lastPerfLogTick = nowTicks;
@@ -188,13 +278,14 @@ public sealed class AndroidPerformanceManager : IDisposable
                 long ramMb = GetProcessRamMb();
                 long vramMb = GetTextureVramMb();
                 string thermal = GetThermalLabel();
+                string hrLabel = float.IsFinite(LatestThermalHeadroom) ? $"{LatestThermalHeadroom:F2}" : "n/a";
                 int dg0 = g0 - _perfG0;
                 int dg1 = g1 - _perfG1;
                 int dg2 = g2 - _perfG2;
                 _perfG0 = g0;
                 _perfG1 = g1;
                 _perfG2 = g2;
-                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} Scale={_lastAppliedScale:P0}");
+                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
                 _maxCadenceMs = 0f;
                 _maxDrawMs = 0f;
             }
@@ -204,32 +295,73 @@ public sealed class AndroidPerformanceManager : IDisposable
         if (!OperatingSystem.IsAndroidVersionAtLeast(31) || _perfHintManager == null)
             return;
 
-
         try
         {
             int tid = global::Android.OS.Process.MyTid();
+            int updTid = Orts.Viewer3D.Processes.UpdaterProcess.AndroidNativeTid;
+
             if (_hintSession == null || _renderTid != tid)
             {
                 _hintSession?.Close();
                 _renderTid = tid;
-                _hintSession = _perfHintManager.CreateHintSession(new[] { tid }, _targetFrameNs);
-                Log.Info(LogTag, $"Created ADPF PerformanceHintSession on tid={tid}");
+                _updaterTid = updTid;
+                int[] tids = updTid > 0 && updTid != tid ? new[] { tid, updTid } : new[] { tid };
+                _hintSession = _perfHintManager.CreateHintSession(tids, _targetFrameNs);
+                Log.Info(LogTag, $"Created ADPF PerformanceHintSession tids=[{string.Join(',', tids)}] targetNs={_targetFrameNs}");
+            }
+            else if (updTid > 0 && updTid != _updaterTid && updTid != _renderTid)
+            {
+                _updaterTid = updTid;
+                int[] tids = { _renderTid, _updaterTid };
+                if (OperatingSystem.IsAndroidVersionAtLeast(34))
+                {
+                    _hintSession.SetThreads(tids);
+                    Log.Info(LogTag, $"Updated ADPF session via SetThreads tids=[{string.Join(',', tids)}]");
+                }
+                else
+                {
+                    _hintSession.Close();
+                    _hintSession = _perfHintManager.CreateHintSession(tids, _targetFrameNs);
+                    Log.Info(LogTag, $"Recreated ADPF session tids=[{string.Join(',', tids)}]");
+                }
             }
 
             if (_hintSession != null && drawWorkDurationNs > 0)
             {
-                // Report real frame duration (including GPU/present wait) so ADPF doesn't
-                // think a 16ms GPU-bound frame only took 3ms and downclock the SoC.
-                long reportedNs = renderCadenceNs > 0
-                    ? Math.Max(drawWorkDurationNs, Math.Min(renderCadenceNs, 100_000_000L))
-                    : drawWorkDurationNs;
-                _hintSession.ReportActualWorkDuration(Math.Clamp(reportedNs, 100_000L, 500_000_000L));
+                _hintSession.ReportActualWorkDuration(Math.Clamp(drawWorkDurationNs, 100_000L, 500_000_000L));
             }
         }
         catch (Exception ex)
         {
-            Log.Warn(LogTag, $"ADPF ReportActualWorkDuration failed: {ex.Message}");
+            Log.Warn(LogTag, $"ADPF Render/Updater session error: {ex.Message}");
+            try { _hintSession?.Close(); } catch { }
             _hintSession = null;
+        }
+
+        // Power-efficiency ADPF session for background LoaderProcess (API 35+ schedules onto A55 cores).
+        if (OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            try
+            {
+                int loaderTid = Orts.Viewer3D.Processes.LoaderProcess.AndroidNativeTid;
+                if (loaderTid > 0 && (_loaderHintSession == null || _loaderTid != loaderTid))
+                {
+                    _loaderHintSession?.Close();
+                    _loaderTid = loaderTid;
+                    _loaderHintSession = _perfHintManager.CreateHintSession(new[] { loaderTid }, 50_000_000L);
+                    if (_loaderHintSession != null)
+                    {
+                        _loaderHintSession.SetPreferPowerEfficiency(true);
+                        Log.Info(LogTag, $"Created API 35+ Loader efficiency ADPF session tid={loaderTid}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(LogTag, $"ADPF Loader efficiency session error: {ex.Message}");
+                try { _loaderHintSession?.Close(); } catch { }
+                _loaderHintSession = null;
+            }
         }
     }
 
@@ -289,12 +421,7 @@ public sealed class AndroidPerformanceManager : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            _hintSession?.Close();
-            _hintSession = null;
-        }
-        catch { }
+        PauseSessions();
         // Detach the static frame hook on teardown. The render process holds this
         // static delegate, and MainActivity.OnDestroy disposes this manager without
         // clearing it, so a relaunch in the same process would keep calling into
@@ -303,5 +430,9 @@ public sealed class AndroidPerformanceManager : IDisposable
         // local variable and null-checks it, so a racing frame at worst reports one
         // fewer sample; it can never dereference this object after disposal.
         Orts.Viewer3D.Processes.RenderProcess.AndroidFrameHook = null;
+        Orts.Viewer3D.Processes.RenderProcess.AndroidGameLoadingHook = null;
+        Orts.Viewer3D.Processes.RenderProcess.AndroidGetNativeTid = null;
+        Orts.Viewer3D.Processes.RenderProcess.AndroidLoaderUploadBudgetMs = 3;
+        Orts.Viewer3D.Processes.RenderProcess.AndroidThrottleFarShadows = false;
     }
 }

@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013, 2014 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -94,9 +94,16 @@ namespace Orts.Viewer3D.Processes
             State.WaitTillFinished();
         }
 
+#if ANDROID
+        public static volatile int AndroidNativeTid;
+#endif
+
         [ThreadName("Loader")]
         void LoaderThread()
         {
+#if ANDROID
+            AndroidNativeTid = RenderProcess.AndroidGetNativeTid?.Invoke() ?? 0;
+#endif
             Profiler.SetThread();
             Game.SetThreadLanguage();
 
