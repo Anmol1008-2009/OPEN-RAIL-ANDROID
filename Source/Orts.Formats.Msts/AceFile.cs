@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2013 by the Open Rails project.
+// COPYRIGHT 2013 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -178,10 +178,23 @@ namespace Orts.Formats.Msts
                     var imageHeight = height / (int)Math.Pow(2, imageIndex);
 
                     if (imageWidth >= 4 && imageHeight >= 4)
-                        buffer = reader.ReadBytes(reader.ReadInt32());
-
-                    if (imageIndex < skipMips)
+                    {
+                        int mipLen = reader.ReadInt32();
+                        if (imageIndex < skipMips)
+                        {
+                            // Seek past discarded high-res mips instead of allocating LOH byte[] garbage.
+                            if (mipLen > 0 && reader.BaseStream.CanSeek)
+                                reader.BaseStream.Seek(mipLen, SeekOrigin.Current);
+                            else if (mipLen > 0)
+                                reader.ReadBytes(mipLen);
+                            continue;
+                        }
+                        buffer = reader.ReadBytes(mipLen);
+                    }
+                    else if (imageIndex < skipMips)
+                    {
                         continue;
+                    }
 
                     int dstIdx = imageIndex - skipMips;
                     if (decompressDxt)
@@ -208,7 +221,9 @@ namespace Orts.Formats.Msts
                         }
                         else
                         {
-                            keptMips[dstIdx] = (byte[])buffer.Clone();
+                            keptMips[dstIdx] = (imageWidth >= 4 && imageHeight >= 4)
+                                ? buffer
+                                : (byte[])buffer.Clone();
                         }
                     }
                 }
