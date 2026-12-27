@@ -135,13 +135,18 @@ namespace Orts.Formats.Msts
                 aceInfo.AlphaBits = 1;
 
 #if ANDROID
-            bool isCabTexture = !string.IsNullOrEmpty(sourcePath) && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
+            // Keep 2D CABVIEW text/gauges uncompressed (capped at 1024px), while allowing
+            // CABVIEW3D mesh textures to follow MaxTextureSize/ETC2/mipmaps like other 3D assets.
+            bool isCabTexture = !string.IsNullOrEmpty(sourcePath)
+                && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0
+                && sourcePath.IndexOf("cabview3d", StringComparison.OrdinalIgnoreCase) < 0;
             int skipMips = 0;
             int effWidth = width;
             int effHeight = height;
-            if (!isCabTexture && (options & SimisAceFormatOptions.MipMaps) != 0)
+            if ((options & SimisAceFormatOptions.MipMaps) != 0)
             {
-                while ((effWidth > MobileTextureCache.MaxTextureSize || effHeight > MobileTextureCache.MaxTextureSize)
+                int sizeCap = isCabTexture ? 1024 : MobileTextureCache.MaxTextureSize;
+                while ((effWidth > sizeCap || effHeight > sizeCap)
                        && (skipMips + 1 < imageCount) && effWidth >= 8 && effHeight >= 8)
                 {
                     skipMips++;
