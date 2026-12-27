@@ -494,6 +494,18 @@ namespace Orts.Viewer3D
         void ScreenChanged()
         {
             var gd = Game.RenderProcess.GraphicsDevice;
+            if (Processes.RenderProcess.AndroidUpscaleMode <= 0)
+            {
+                // FSR off: no off-screen surface at all. The scene renders straight to the
+                // back buffer (the proven pre-FSR baseline path). The old mode-0 detour —
+                // scene → RenderSurface → SpriteBatch blit — produced a fully black screen
+                // on Mali (user-verified Dec 27), so it no longer exists.
+                RenderSurface?.Dispose();
+                RenderSurface = null;
+                FsrIntermediateSurface?.Dispose();
+                FsrIntermediateSurface = null;
+                return;
+            }
             GetDesiredRenderSurfaceSize(gd, out int targetW, out int targetH);
 
             RenderSurface?.Dispose();
@@ -560,7 +572,9 @@ namespace Orts.Viewer3D
 
         public void PrepareFrame(Viewer viewer)
         {
-            if (RenderSurfaceMaterial == null)
+            // The off-screen surface + blit material only exist for the FSR path.
+            // With the upscaler off the scene draws directly to the back buffer.
+            if (RenderSurfaceMaterial == null && Processes.RenderProcess.AndroidUpscaleMode > 0)
                 RenderSurfaceMaterial = new SpriteBatchMaterial(viewer, BlendState.Opaque);
 
             if (viewer.Settings.UseMSTSEnv == false)
@@ -955,13 +969,17 @@ namespace Orts.Viewer3D
                 graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
             }
 
-            bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
+            // The FSR path is only taken when the whole chain exists: mode > 0, surface
+            // material, shader AND the off-screen surface. Anything else (upscaler off,
+            // missing shader, transient null surface) renders the scene straight to the
+            // back buffer — the proven pre-FSR baseline path.
+            bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null && RenderSurface != null;
             bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrEasuRcasCombined"] != null;
-            if (RenderSurfaceMaterial != null)
+            if (useFsr)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);
             }
-            else if (PendingScreenMaterials.Count > 0)
+            else
             {
                 graphicsDevice.SetRenderTarget(null);
             }
@@ -985,39 +1003,119 @@ namespace Orts.Viewer3D
                 if (logging) Console.WriteLine("  }");
             }
 
-            if (RenderSurfaceMaterial != null)
+            if (useFsr)
             {
 #if ANDROID
                 AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: false);
 #endif
-                if (useFsr)
+                if (useCombinedFsr)
                 {
-                    if (useCombinedFsr)
-                    {
-                        // Combined FSR + Tonemap single pass (saves 2 full-screen passes)
-                        ResolveFsrCombined(graphicsDevice);
-                    }
-                    else
-                    {
-                        ResolveFsr(graphicsDevice);
-                    }
-                    graphicsDevice.DepthStencilState = DepthStencilState.Default;
-                    graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-                    graphicsDevice.BlendState = BlendState.Opaque;
-                    graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                    DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
-                    DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
+                    // Combined FSR + Tonemap single pass (saves 2 full-screen passes)
+                    ResolveFsrCombined(graphicsDevice);
                 }
                 else
                 {
-                    graphicsDevice.SetRenderTarget(null);
-                    graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                    RenderSurfaceMaterial.SetState(graphicsDevice, null);
-                    RenderSurfaceMaterial.SpriteBatch.Draw(RenderSurface, new Rectangle(0, 0, graphicsDevice.PresentationParameters.BackBufferWidth, graphicsDevice.PresentationParameters.BackBufferHeight), Color.White);
-                    RenderSurfaceMaterial.ResetState(graphicsDevice);
+                    ResolveFsr(graphicsDevice);
+                }
+                graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+                graphicsDevice.BlendState = BlendState.Opaque;
+                graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+                DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
+                DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
+            }
+#if ANDROID
+            // Diagnostic: proves whether the final image actually has content. Also
+            // self-heals: if the scene is bright but the back buffer stays black twice
+            // in a row, the FSR path is dropped for the rest of the session.
+            LumProbe(graphicsDevice);
+#endif
+        }
+
+#if ANDROID
+        int _lumProbeFrame;
+        int _lumProbeCount;
+        int _lumBlackStreak;
+        bool _lumBackbufferEverBright;
+
+        /// <summary>
+        /// Samples a few 16x16 strips from the off-screen scene surface and from the final
+        /// back buffer, and logs their average luma (0-255). Sparse schedule: frames
+        /// 5, 240, 720, 1800 then every 3600 frames, max 12 probes per session. This is the
+        /// ground truth for "is the game actually rendering pixels" black-screen reports.
+        /// </summary>
+        void LumProbe(GraphicsDevice graphicsDevice)
+        {
+            _lumProbeFrame++;
+            bool probeNow = _lumProbeFrame == 5 || _lumProbeFrame == 240 || _lumProbeFrame == 720 || _lumProbeFrame == 1800 ||
+                            (_lumProbeFrame > 1800 && _lumProbeFrame % 3600 == 0);
+            if (!probeNow || _lumProbeCount >= 12)
+                return;
+            _lumProbeCount++;
+
+            try
+            {
+                int backW = graphicsDevice.PresentationParameters.BackBufferWidth;
+                int backH = graphicsDevice.PresentationParameters.BackBufferHeight;
+                const int strip = 16;
+
+                // Final image: two strips straight off the back buffer (GL origin = bottom-left,
+                // so "top" is the high-y strip).
+                int backTop = -1, backCenter = -1;
+                bool topOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, backH - strip, strip, strip, out backTop);
+                bool centerOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, (backH - strip) / 2, strip, strip, out backCenter);
+                if (!topOk) backTop = -1;
+                if (!centerOk) backCenter = -1;
+                if ((backTop > 0 || backCenter > 0)) _lumBackbufferEverBright = true;
+
+                // Pre-FSR scene: sample the off-screen surface (only exists when the FSR path is live).
+                int sceneA = -1, sceneCenter = -1, sceneB = -1;
+                var surf = RenderSurface;
+                if (surf != null && !surf.IsDisposed)
+                {
+                    var px = new Color[strip * strip];
+                    int sw = surf.Width, sh = surf.Height;
+                    sceneA = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, sh - strip), strip);
+                    sceneCenter = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, (sh - strip) / 2), strip);
+                    sceneB = StripLuma(surf, px, Math.Max(0, (sw - strip) / 2), Math.Max(0, sh - 2 * strip), strip);
+                }
+
+                bool fsrLive = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null && surf != null;
+                Console.WriteLine($"LumProbe[{_lumProbeCount}]: f={_lumProbeFrame} fsr={fsrLive} mode={Processes.RenderProcess.AndroidUpscaleMode} surf={(surf?.Width ?? 0)}x{(surf?.Height ?? 0)} scene(a,c,b)=({sceneA},{sceneCenter},{sceneB}) back(t,c)=({backTop},{backCenter}) bb={backW}x{backH}");
+
+                // Self-heal: scene clearly has content but the final image is black twice in a
+                // row — and the back-buffer readout has proven it can see content at least once
+                // this session — so drop to direct rendering for the rest of the session.
+                bool sceneBright = sceneA > 12 || sceneCenter > 12 || sceneB > 12;
+                bool backBlack = backTop == 0 && backCenter == 0;
+                if (_lumBackbufferEverBright && sceneBright && backBlack && Processes.RenderProcess.AndroidUpscaleMode > 0)
+                {
+                    if (++_lumBlackStreak >= 2)
+                    {
+                        Processes.RenderProcess.AndroidUpscaleMode = 0;
+                        Console.WriteLine("LumProbe: FSR AUTO-DISABLED — scene bright but back buffer black twice; switching to direct rendering for this session.");
+                    }
+                }
+                else
+                {
+                    _lumBlackStreak = 0;
                 }
             }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"LumProbe error: {ex.Message}");
+            }
         }
+
+        static int StripLuma(Texture2D tex, Color[] px, int x, int y, int strip)
+        {
+            if (x < 0 || y < 0 || x + strip > tex.Width || y + strip > tex.Height) return -1;
+            tex.GetData(0, new Rectangle(x, y, strip, strip), px, 0, px.Length);
+            long sum = 0;
+            for (int i = 0; i < px.Length; i++) sum += px[i].R + px[i].G + px[i].B;
+            return (int)(sum / (px.Length * 3L));
+        }
+#endif
 
         void ResolveFsr(GraphicsDevice gd)
         {
