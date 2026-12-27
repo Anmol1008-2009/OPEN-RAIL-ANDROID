@@ -44,6 +44,8 @@ public sealed class AndroidPerformanceManager : IDisposable
     private int _perfG2;
     private bool _loaderThrottled;
     private float _maxUpdWaitMs;
+    private long _prevAllocBytes;
+    private long _prevAllocTicks;
 
     // DRS (Dynamic Resolution Scaling) - frame-time based
     private int _consecutiveFastFrames = 0;
@@ -278,6 +280,13 @@ public sealed class AndroidPerformanceManager : IDisposable
             {
                 long ramMb = GetProcessRamMb();
                 long vramMb = GetTextureVramMb();
+                long heapMb = GC.GetTotalMemory(false) / (1024 * 1024);
+                long allocBytes = GC.GetTotalAllocatedBytes(false);
+                double allocKbPerSec = 0;
+                if (_prevAllocTicks != 0 && nowTicks > _prevAllocTicks)
+                    allocKbPerSec = (allocBytes - _prevAllocBytes) / 1024.0 / ((nowTicks - _prevAllocTicks) / 1000.0);
+                _prevAllocBytes = allocBytes;
+                _prevAllocTicks = nowTicks;
                 string thermal = GetThermalLabel();
                 string hrLabel = float.IsFinite(LatestThermalHeadroom) ? $"{LatestThermalHeadroom:F2}" : "n/a";
                 int dg0 = g0 - _perfG0;
@@ -286,7 +295,7 @@ public sealed class AndroidPerformanceManager : IDisposable
                 _perfG0 = g0;
                 _perfG1 = g1;
                 _perfG2 = g2;
-                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} waitMax={_maxUpdWaitMs:F1} RAM={ramMb}MB VRAM={vramMb}MB GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
+                Console.WriteLine($"PerfDiag: FPS={smoothedFps:F1} ms={smoothedFrameMs:F1} max={_maxCadenceMs:F1} drawMax={_maxDrawMs:F1} waitMax={_maxUpdWaitMs:F1} RAM={ramMb}MB Heap={heapMb}MB VRAM={vramMb}MB Alloc={allocKbPerSec:F0}KB/s GC={g0}/{g1}/{g2}(+{dg0}/+{dg1}/+{dg2}) Thermal={thermal} HR={hrLabel} Scale={_lastAppliedScale:P0}");
                 _maxCadenceMs = 0f;
                 _maxDrawMs = 0f;
                 _maxUpdWaitMs = 0f;

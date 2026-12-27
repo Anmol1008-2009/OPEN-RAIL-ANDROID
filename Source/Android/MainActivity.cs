@@ -112,7 +112,7 @@ public class MainActivity : AndroidGameActivity
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
                 int lodBias = Intent?.GetIntExtra("lodBias", -35) ?? -35;
                 bool cullTrainDetails = Intent?.GetBooleanExtra("cullTrainDetails", true) ?? true;
-                int texMode = Intent?.GetIntExtra("textureMode", (int)MobileTextureMode.FullRgba) ?? (int)MobileTextureMode.FullRgba;
+                int texMode = Intent?.GetIntExtra("textureMode", (int)MobileTextureMode.Etc2Hardware) ?? (int)MobileTextureMode.Etc2Hardware;
                 int maxTexSize = Intent?.GetIntExtra("maxTextureSize", 2048) ?? 2048;
                 int texBudgetMb = Intent?.GetIntExtra("textureBudgetMb", 500) ?? 500;
                 float forestDensity = Intent?.GetFloatExtra("forestDensity", 0.75f) ?? 0.75f;

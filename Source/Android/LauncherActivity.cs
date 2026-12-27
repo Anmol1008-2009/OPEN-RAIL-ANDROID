@@ -246,7 +246,7 @@ public class LauncherActivity : AndroidGameActivity
     private bool _showTelemetry = true;
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
-    private int _textureMode = 0;
+    private int _textureMode = 2;
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
     private float _forestDensity = 0.75f;
@@ -515,7 +515,7 @@ public class LauncherActivity : AndroidGameActivity
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
-        _textureMode = Math.Clamp(p.GetInt("textureMode", 0), 0, 2);
+        _textureMode = Math.Clamp(p.GetInt("textureMode", 2), 0, 2);
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
@@ -2623,7 +2623,7 @@ public class LauncherActivity : AndroidGameActivity
             _viewingDistance = 1500;
             _worldObjectDensity = 70;
             _lodBias = -45;
-            _textureMode = 0;
+            _textureMode = 2;
             _maxTextureSize = 1024;
             _textureBudgetMb = 384;
             _forestDensity = 0.50f;
@@ -2688,7 +2688,7 @@ public class LauncherActivity : AndroidGameActivity
             _viewingDistance = 2000;
             _worldObjectDensity = 85;
             _lodBias = -35;
-            _textureMode = 0;
+            _textureMode = 2;
             _maxTextureSize = 2048;
             _textureBudgetMb = 500;
             _forestDensity = 0.75f;

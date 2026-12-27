@@ -223,16 +223,14 @@ VERTEX_OUTPUT VSGeneral(uniform bool ShaderModel3, in VERTEX_INPUT In)
 	VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
 	
 #ifndef MACGL
-	if (ShaderModel3) {
-		if (determinant(In.Instance) != 0) {
-			In.Position = mul(In.Position, transpose(In.Instance));
-			In.Normal = mul(In.Normal, (float3x3)transpose(In.Instance));
-		}
+	if (determinant(In.Instance) != 0) {
+		In.Position = mul(In.Position, transpose(In.Instance));
+		In.Normal = mul(In.Normal, (float3x3)transpose(In.Instance));
 	}
 #endif
-	// On DesktopGL the per-vertex instance matrix stream is garbage for non-instanced draws, which
-	// catapults vertices to infinity (the "smear"). MACGL builds skip the instance transform entirely;
-	// ModelInstancing is disabled on those platforms so nothing relies on it.
+	// DummyVertexBuffer (Matrix.Identity) and InstanceBuffer are both bound with instanceFrequency=1,
+	// so both VSGeneral9_3 and VSGeneral9_1 safely transform instanced scenery without corrupting
+	// non-instanced draws. MACGL builds skip the instance transform entirely.
 
 	_VSNormalProjection(In, Out);
 	_VSLightsAndShadows(ShaderModel3, In.Position, Out);
