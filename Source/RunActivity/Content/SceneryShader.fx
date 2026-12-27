@@ -36,6 +36,7 @@ texture  ShadowMapTexture2;
 texture  ShadowMapTexture3;
 float4   ShadowMapLimit;
 float4   ZBias_Lighting;  // x = z-bias, y = diffuse, z = specular, w = step(1, z)
+float    ApplyInstance;   // per-draw (>0.5): apply the instance-matrix stream (true only for genuine instanced draws)
 float4   Fog;  // rgb = color of fog; a = reciprocal of distance from camera, everything is
 			   // normal color; FogDepth = FogStart, i.e. FogEnd = 2 * FogStart.
 float4   LightVector_ZFar;  // xyz = direction vector to sun (world), w = z-far distance
@@ -223,14 +224,19 @@ VERTEX_OUTPUT VSGeneral(uniform bool ShaderModel3, in VERTEX_INPUT In)
 	VERTEX_OUTPUT Out = (VERTEX_OUTPUT)0;
 	
 #ifndef MACGL
-	if (determinant(In.Instance) != 0) {
+	// ApplyInstance is set per-draw by the material renderer: TRUE only for genuine
+	// instanced draws (ShapePrimitiveInstances, which bind the real per-instance
+	// matrix buffer). Non-instanced shapes bind the 1-vertex dummy buffer to the
+	// instance stream — and on some driver/MonoGame combinations that stream
+	// delivers stale garbage instead of the dummy identity, which warped whole
+	// shapes (the black-cab report of 2026-12-28). Skipping the transform for
+	// those draws is visually identical to applying a correct identity matrix.
+	// MACGL builds skip the instance transform entirely regardless.
+	if (ApplyInstance > 0.5 && determinant(In.Instance) != 0) {
 		In.Position = mul(In.Position, transpose(In.Instance));
 		In.Normal = mul(In.Normal, (float3x3)transpose(In.Instance));
 	}
 #endif
-	// DummyVertexBuffer (Matrix.Identity) and InstanceBuffer are both bound with instanceFrequency=1,
-	// so both VSGeneral9_3 and VSGeneral9_1 safely transform instanced scenery without corrupting
-	// non-instanced draws. MACGL builds skip the instance transform entirely.
 
 	_VSNormalProjection(In, Out);
 	_VSLightsAndShadows(ShaderModel3, In.Position, Out);

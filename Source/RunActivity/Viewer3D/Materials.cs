@@ -1231,6 +1231,15 @@ namespace Orts.Viewer3D
                 {
                     shader.SetMatrix(item.XNAMatrix, ref XNAViewMatrix, ref XNAProjectionMatrix);
                     shader.ZBias = item.RenderPrimitive.ZBias;
+#if ANDROID
+                    // Apply the per-instance matrix stream ONLY for genuine instanced draws.
+                    // Non-instanced shapes (the 3D cab among them) bind the 1-vertex dummy
+                    // buffer to that stream; when the driver hands back stale garbage
+                    // instead of the dummy identity, whole shapes get warped — the
+                    // black-cab report of 2026-12-28. Skipping the transform for those
+                    // draws equals applying a correct identity matrix.
+                    shader.ApplyInstance = item.RenderPrimitive is ShapePrimitiveInstances;
+#endif
                     ShaderPasses.Current.Apply();
 
                     // SamplerStates can only be set after the ShaderPasses.Current.Apply().
@@ -1286,7 +1295,7 @@ namespace Orts.Viewer3D
                     // Draw-time geometry truth: does this batch actually carry vertices/indices?
                     string geo;
                     if (item.RenderPrimitive is ShapePrimitive sp)
-                        geo = $" prims={sp.PrimitiveCount} idx={(sp.IndexBuffer?.IndexCount ?? -1)}";
+                        geo = $" prim=ShapePrimitive prims={sp.PrimitiveCount} idx={(sp.IndexBuffer?.IndexCount ?? -1)}";
                     else if (item.RenderPrimitive != null)
                         geo = $" prim={item.RenderPrimitive.GetType().Name}";
                     else

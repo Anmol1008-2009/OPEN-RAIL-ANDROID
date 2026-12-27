@@ -40,8 +40,8 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Log.Info("OpenRails", "BuildStamp: fix/03-black-cab-diag2 (FSR-off direct-render fix; GL-safe LumProbe; CabSkipTest isolation; CabMatProbe geometry) 2026-12-28");
-        Console.WriteLine("BuildStamp: fix/03-black-cab-diag2 (FSR-off direct-render fix; GL-safe LumProbe; CabSkipTest isolation; CabMatProbe geometry) 2026-12-28");
+        Log.Info("OpenRails", "BuildStamp: fix/04-black-cab-fix1 (ApplyInstance per-draw flag: instance transform only for genuine instanced draws; cab geometry no longer warpable by the dummy stream) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/04-black-cab-fix1 (ApplyInstance per-draw flag: instance transform only for genuine instanced draws; cab geometry no longer warpable by the dummy stream) 2026-12-28");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);

@@ -1072,8 +1072,11 @@ namespace Orts.Viewer3D
         void LumProbe(GraphicsDevice graphicsDevice)
         {
             _lumProbeFrame++;
+            // 5/240/720/1800 then every 900 frames: dense enough that even a short
+            // gameplay session (the loading phase burns the first ~1800 frames) gets
+            // several in-game samples.
             bool probeNow = _lumProbeFrame == 5 || _lumProbeFrame == 240 || _lumProbeFrame == 720 || _lumProbeFrame == 1800 ||
-                            (_lumProbeFrame > 1800 && _lumProbeFrame % 1800 == 0);
+                            (_lumProbeFrame > 1800 && _lumProbeFrame % 900 == 0);
             if (!probeNow || _lumProbeCount >= 12)
                 return;
             _lumProbeCount++;

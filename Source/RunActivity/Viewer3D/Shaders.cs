@@ -120,6 +120,7 @@ namespace Orts.Viewer3D
         readonly EffectParameter overlayTexture;
         readonly EffectParameter referenceAlpha;
         readonly EffectParameter overlayScale;
+        readonly EffectParameter applyInstance;
 
         Vector3 _eyeVector;
         Vector4 _zBias_Lighting;
@@ -274,7 +275,20 @@ namespace Orts.Viewer3D
             overlayTexture = Parameters["OverlayTexture"];
             referenceAlpha = Parameters["ReferenceAlpha"];
             overlayScale = Parameters["OverlayScale"];
+            applyInstance = Parameters["ApplyInstance"];
+            // Safe default: keep the instance transform ON for every draw path that does
+            // not explicitly opt out per-item (SceneryMaterial.Render does, for Android).
+            applyInstance.SetValue(1.0f);
         }
+
+        /// <summary>
+        /// Per-draw switch for the instance-matrix transform in VSGeneral. Set to true
+        /// only for genuine instanced draws; non-instanced shapes bind a dummy buffer to
+        /// the instance stream whose contents are not trustworthy on every driver.
+        /// (Backed by a float uniform — the fx compiler has no proven file-level bool
+        /// uniform path in this codebase.)
+        /// </summary>
+        public bool ApplyInstance { set { applyInstance.SetValue(value ? 1.0f : 0.0f); } }
     }
 
     [CallOnThread("Render")]
