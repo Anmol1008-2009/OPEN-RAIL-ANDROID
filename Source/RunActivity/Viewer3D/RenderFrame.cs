@@ -416,6 +416,7 @@ namespace Orts.Viewer3D
         readonly RenderItemCollection[] RenderShadowForestItems;
         readonly RenderItemCollection[] RenderShadowTerrainItems;
         readonly RenderItemCollection RenderItemsSequence = new RenderItemCollection();
+        readonly List<ScreenMaterial> PendingScreenMaterials = new List<ScreenMaterial>(4);
 
         public bool IsScreenChanged { get; internal set; }
         ShadowMapMaterial ShadowMapMaterial;
@@ -543,6 +544,7 @@ namespace Orts.Viewer3D
             for (var i = 0; i < RenderItems.Length; i++)
                 foreach (var mat in RenderItems[i].Keys)
                     RenderItems[i][mat].Clear();
+            PendingScreenMaterials.Clear();
 
             // Clear out (reset) all of the shadow mapping RenderItem lists.
             if (Game.Settings.DynamicShadows)
@@ -697,6 +699,8 @@ namespace Orts.Viewer3D
                 }
                 items.Add(new RenderItem(material, primitive, ref xnaMatrix, flags, itemData));
             }
+            if (material is ScreenMaterial screenMat && !PendingScreenMaterials.Contains(screenMat))
+                PendingScreenMaterials.Add(screenMat);
             if (((flags & ShapeFlags.AutoZBias) != 0) && (primitive.ZBias == 0))
                 primitive.ZBias = 1;
         }
@@ -902,11 +906,24 @@ namespace Orts.Viewer3D
         /// <param name="logging"></param>
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
+            if (PendingScreenMaterials.Count > 0)
+            {
+                for (var i = 0; i < PendingScreenMaterials.Count; i++)
+                    PendingScreenMaterials[i].UpdateScreenTexture(graphicsDevice);
+                graphicsDevice.BlendState = BlendState.Opaque;
+                graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+            }
+
             bool useFsr = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null;
             bool useCombinedFsr = useFsr && FsrShader.Techniques["FsrEasuRcasCombined"] != null;
             if (RenderSurfaceMaterial != null)
             {
                 graphicsDevice.SetRenderTarget(RenderSurface);
+            }
+            else if (PendingScreenMaterials.Count > 0)
+            {
+                graphicsDevice.SetRenderTarget(null);
             }
 
             if (Game.Settings.DistantMountains)

@@ -1532,18 +1532,22 @@ namespace Orts.Viewer3D
 #endif
         }
 
+        public void UpdateScreenTexture(GraphicsDevice graphicsDevice)
+        {
+            if (ScreenRenderer == null || Texture is not RenderTarget2D rt)
+                return;
+
+            graphicsDevice.SetRenderTarget(rt);
+            graphicsDevice.Clear(ClearOptions.Target, Color.Black, 1, 0);
+            ScreenRenderer.ControlView.SpriteBatch.Begin();
+            ScreenRenderer.Draw(graphicsDevice);
+            ScreenRenderer.ControlView.SpriteBatch.End();
+        }
+
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
         {
-            if (ScreenRenderer != null)
-            {
-                var originalRenderTargets = graphicsDevice.GetRenderTargets();
-                graphicsDevice.SetRenderTarget(Texture as RenderTarget2D);
-                ScreenRenderer.ControlView.SpriteBatch.Begin();
-                ScreenRenderer.Draw(graphicsDevice);
-                ScreenRenderer.ControlView.SpriteBatch.End();
-                graphicsDevice.SetRenderTargets(originalRenderTargets);
-            }
-
+            // ScreenTexture is updated in a pre-pass before RenderSurface is bound (see RenderFrame.DrawSimple)
+            // so TBDR GPUs (Mali/Adreno) never discard the main DiscardContents scene buffer mid-pass.
             Viewer.MaterialManager.SceneryShader.ImageTexture = Texture;
 
             base.Render(graphicsDevice, renderItems, ref XNAViewMatrix, ref XNAProjectionMatrix);

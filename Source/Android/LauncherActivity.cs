@@ -64,6 +64,7 @@ public class LauncherActivity : AndroidGameActivity
     private bool _routeLaunchPending;
     private bool _storagePromptShown;
     private bool _hadAllFilesAccess;
+    private int _scanGeneration;
     private AlertDialog? _storageDialog;
 
     // Top status bar views
@@ -323,16 +324,7 @@ public class LauncherActivity : AndroidGameActivity
         try
         {
             BuildUi();
-            if (OperatingSystem.IsAndroidVersionAtLeast(30))
-            {
-                try
-                {
-                    Window?.InsetsController?.SetSystemBarsAppearance(
-                        0,
-                        (int)WindowInsetsControllerAppearance.LightStatusBars);
-                }
-                catch { }
-            }
+            HideSystemUi();
             RefreshStorageStatus();
             ScanContent();
         }
@@ -347,6 +339,49 @@ public class LauncherActivity : AndroidGameActivity
             catch { }
             throw;
         }
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus)
+            HideSystemUi();
+    }
+
+    private void HideSystemUi()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window?.DecorView != null)
+            {
+                if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+                {
+#pragma warning disable CA1422
+                    Window.SetDecorFitsSystemWindows(false);
+#pragma warning restore CA1422
+                }
+                var controller = Window.InsetsController;
+                if (controller != null)
+                {
+                    controller.SetSystemBarsAppearance(0, (int)WindowInsetsControllerAppearance.LightStatusBars);
+                    controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
+                    controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+                }
+            }
+            else if (Window?.DecorView != null)
+            {
+#pragma warning disable CA1422
+                Window.DecorView.SystemUiVisibility = (StatusBarVisibility)(
+                    SystemUiFlags.ImmersiveSticky |
+                    SystemUiFlags.HideNavigation |
+                    SystemUiFlags.Fullscreen |
+                    SystemUiFlags.LayoutHideNavigation |
+                    SystemUiFlags.LayoutFullscreen |
+                    SystemUiFlags.LayoutStable);
+#pragma warning restore CA1422
+            }
+        }
+        catch { }
     }
 
     protected override void OnPause()
@@ -367,6 +402,7 @@ public class LauncherActivity : AndroidGameActivity
     protected override void OnResume()
     {
         base.OnResume();
+        HideSystemUi();
         _activityResumed = true;
         _routeLaunchPending = false;
         SyncBuilderPreviewLifecycle();
@@ -818,8 +854,9 @@ public class LauncherActivity : AndroidGameActivity
 #pragma warning restore CA1422
             }
 
-            // Guarantee enough clearance above the Android gesture pill even when insets report 0 on some OEM ROMs.
-            int navBottom = Math.Max(bottom, MpvThemeEngine.Dp(_ctx, 18)) + MpvThemeEngine.Dp(_ctx, 12);
+            // Keep the floating bar sleek when sticky immersive mode hides the Android nav bar (bottom == 0),
+            // while still clearing the gesture pill/bar if transiently shown or on OEMs that keep it visible.
+            int navBottom = bottom > 0 ? bottom + MpvThemeEngine.Dp(_ctx, 12) : MpvThemeEngine.Dp(_ctx, 14);
             if (_navBar.LayoutParameters is FrameLayout.LayoutParams nlp && nlp.BottomMargin != navBottom)
             {
                 nlp.BottomMargin = navBottom;
@@ -3120,122 +3157,160 @@ public class LauncherActivity : AndroidGameActivity
 
     private void ScanContent()
     {
-        _heroThumbImg?.SetImageBitmap(null);
-        _metricsCache.ClearAll();
-        _routes.Clear();
-        _consists.Clear();
-        _allStock.Clear();
-
-        foreach (var root in AndroidStorageHelper.GetSavedContentFolders(this))
-        {
-            try
-            {
-                var routesDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "ROUTES"));
-                if (Directory.Exists(routesDir))
-                {
-                    foreach (var dir in Directory.EnumerateDirectories(routesDir).OrderBy(d => d))
-                    {
-                        var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly)
-                                           .Concat(Directory.EnumerateFiles(dir, "*.TRK", SearchOption.TopDirectoryOnly))
-                                           .FirstOrDefault();
-                        if (trk == null) continue;
-
-                        var trkText = ConsistMetricsCache.ReadMstsText(trk);
-                        var friendly = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Name");
-                        if (string.IsNullOrWhiteSpace(friendly))
-                            friendly = IOPath.GetFileName(dir) ?? "Route";
-                        var desc = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Description");
-                        bool electrified = Regex.IsMatch(trkText, @"\bElectrified\s*\(\s*0*1\s*\)", RegexOptions.IgnoreCase);
-                        string shortDesc = string.IsNullOrWhiteSpace(desc) ? "" : desc.Replace("\r", " ").Replace("\n", " ").Trim();
-                        if (shortDesc.Length > 200) shortDesc = shortDesc.Substring(0, 197) + "...";
-
-                        var graphic = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "Graphic");
-                        var loading = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "LoadingScreen");
-
-                        int pathCnt = 0;
-                        try
-                        {
-                            var pDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "PATHS"));
-                            if (Directory.Exists(pDir))
-                                pathCnt = Directory.EnumerateFiles(pDir, "*.pat", SearchOption.TopDirectoryOnly).Count()
-                                    + Directory.EnumerateFiles(pDir, "*.PAT", SearchOption.TopDirectoryOnly).Count();
-                        }
-                        catch { }
-
-                        int actCnt = 0;
-                        try
-                        {
-                            var aDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "ACTIVITIES"));
-                            if (Directory.Exists(aDir))
-                                actCnt = Directory.EnumerateFiles(aDir, "*.act", SearchOption.TopDirectoryOnly).Count()
-                                    + Directory.EnumerateFiles(aDir, "*.ACT", SearchOption.TopDirectoryOnly).Count();
-                        }
-                        catch { }
-
-                        _routes.Add(new RouteEntry(friendly, dir, shortDesc, electrified, graphic, loading, pathCnt, actCnt));
-                    }
-                }
-
-                var consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "CONSISTS"));
-                if (Directory.Exists(consistsDir))
-                {
-                    foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly)
-                                                .Concat(Directory.EnumerateFiles(consistsDir, "*.CON", SearchOption.TopDirectoryOnly))
-                                                .OrderBy(c => c))
-                    {
-                        var (disp, rawName) = DescribeConsistQuick(con);
-                        _consists.Add(new ConsistEntry(disp, con, rawName));
-                    }
-                }
-
-                var trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET"));
-                if (Directory.Exists(trainsetDir))
-                {
-                    foreach (var stockDir in Directory.EnumerateDirectories(trainsetDir).OrderBy(d => d))
-                    {
-                        var folderName = IOPath.GetFileName(stockDir) ?? string.Empty;
-                        foreach (var file in Directory.EnumerateFiles(stockDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
-                        {
-                            var ext = IOPath.GetExtension(file).ToLowerInvariant();
-                            if (ext != ".eng" && ext != ".wag") continue;
-                            var baseName = IOPath.GetFileNameWithoutExtension(file) ?? string.Empty;
-                            var friendly = ConsistMetricsCache.ExtractMstsQuotedValue(ConsistMetricsCache.ReadMstsText(file), "Name");
-                            if (string.IsNullOrWhiteSpace(friendly)) friendly = baseName;
-                            var tag = ext == ".eng" ? "[LOCO]" : "[CAR]";
-                            _allStock.Add(new StockEntry
-                            {
-                                DisplayName = $"{tag} {friendly}",
-                                BaseName = baseName,
-                                FolderName = folderName,
-                                RootDir = root,
-                                IsEngine = ext == ".eng"
-                            });
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn(LogTag, $"Error scanning {root}: {ex.Message}");
-            }
-        }
+        int gen = System.Threading.Interlocked.Increment(ref _scanGeneration);
+        var folders = AndroidStorageHelper.GetSavedContentFolders(this).ToList();
 
         if (_routeCountBadge != null)
-            _routeCountBadge.Text = $"{_routes.Count} routes • {_consists.Count} consists";
+            _routeCountBadge.Text = "Scanning routes & rolling stock...";
 
-        _selectedRouteIdx = _routes.Count > 0 ? 0 : -1;
-        if (!string.IsNullOrEmpty(_lastRouteDir))
+        _heroThumbImg?.SetImageBitmap(null);
+        _metricsCache.ClearAll();
+
+        Task.Run(() =>
         {
-            int savedIdx = _routes.FindIndex(r => string.Equals(r.RouteDir, _lastRouteDir, StringComparison.OrdinalIgnoreCase));
-            if (savedIdx >= 0) _selectedRouteIdx = savedIdx;
-        }
+            var routes = new List<RouteEntry>();
+            var consists = new List<ConsistEntry>();
+            var allStock = new List<StockEntry>();
 
-        ApplyRouteFilter();
-        ApplyConsistFilter();
-        ApplyStockFilter();
-        RefreshRoutePaths();
-        ScanSaves();
-        UpdateAllStatusDisplays();
+            foreach (var root in folders)
+            {
+                if (System.Threading.Volatile.Read(ref _scanGeneration) != gen)
+                    return;
+
+                try
+                {
+                    var routesDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "ROUTES"));
+                    if (Directory.Exists(routesDir))
+                    {
+                        foreach (var dir in Directory.EnumerateDirectories(routesDir).OrderBy(d => d))
+                        {
+                            if (System.Threading.Volatile.Read(ref _scanGeneration) != gen)
+                                return;
+
+                            var trk = Directory.EnumerateFiles(dir, "*.trk", SearchOption.TopDirectoryOnly)
+                                               .Concat(Directory.EnumerateFiles(dir, "*.TRK", SearchOption.TopDirectoryOnly))
+                                               .FirstOrDefault();
+                            if (trk == null) continue;
+
+                            var trkText = ConsistMetricsCache.ReadMstsText(trk);
+                            var friendly = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Name");
+                            if (string.IsNullOrWhiteSpace(friendly))
+                                friendly = IOPath.GetFileName(dir) ?? "Route";
+                            var desc = ConsistMetricsCache.ExtractMstsQuotedValue(trkText, "Description");
+                            bool electrified = Regex.IsMatch(trkText, @"\bElectrified\s*\(\s*0*1\s*\)", RegexOptions.IgnoreCase);
+                            string shortDesc = string.IsNullOrWhiteSpace(desc) ? "" : desc.Replace("\r", " ").Replace("\n", " ").Trim();
+                            if (shortDesc.Length > 200) shortDesc = shortDesc.Substring(0, 197) + "...";
+
+                            var graphic = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "Graphic");
+                            var loading = ConsistMetricsCache.ExtractMstsTokenOrQuotedValue(trkText, "LoadingScreen");
+
+                            int pathCnt = 0;
+                            try
+                            {
+                                var pDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "PATHS"));
+                                if (Directory.Exists(pDir))
+                                    pathCnt = Directory.EnumerateFiles(pDir, "*.pat", SearchOption.TopDirectoryOnly).Count()
+                                        + Directory.EnumerateFiles(pDir, "*.PAT", SearchOption.TopDirectoryOnly).Count();
+                            }
+                            catch { }
+
+                            int actCnt = 0;
+                            try
+                            {
+                                var aDir = FileSystemCompat.ResolvePath(IOPath.Combine(dir, "ACTIVITIES"));
+                                if (Directory.Exists(aDir))
+                                    actCnt = Directory.EnumerateFiles(aDir, "*.act", SearchOption.TopDirectoryOnly).Count()
+                                        + Directory.EnumerateFiles(aDir, "*.ACT", SearchOption.TopDirectoryOnly).Count();
+                            }
+                            catch { }
+
+                            routes.Add(new RouteEntry(friendly, dir, shortDesc, electrified, graphic, loading, pathCnt, actCnt));
+                        }
+                    }
+
+                    var consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "CONSISTS"));
+                    if (Directory.Exists(consistsDir))
+                    {
+                        foreach (var con in Directory.EnumerateFiles(consistsDir, "*.con", SearchOption.TopDirectoryOnly)
+                                                    .Concat(Directory.EnumerateFiles(consistsDir, "*.CON", SearchOption.TopDirectoryOnly))
+                                                    .OrderBy(c => c))
+                        {
+                            if (System.Threading.Volatile.Read(ref _scanGeneration) != gen)
+                                return;
+
+                            var (disp, rawName) = DescribeConsistQuick(con);
+                            consists.Add(new ConsistEntry(disp, con, rawName));
+                        }
+                    }
+
+                    var trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET"));
+                    if (Directory.Exists(trainsetDir))
+                    {
+                        foreach (var stockDir in Directory.EnumerateDirectories(trainsetDir).OrderBy(d => d))
+                        {
+                            if (System.Threading.Volatile.Read(ref _scanGeneration) != gen)
+                                return;
+
+                            var folderName = IOPath.GetFileName(stockDir) ?? string.Empty;
+                            foreach (var file in Directory.EnumerateFiles(stockDir, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f))
+                            {
+                                var ext = IOPath.GetExtension(file).ToLowerInvariant();
+                                if (ext != ".eng" && ext != ".wag") continue;
+                                var baseName = IOPath.GetFileNameWithoutExtension(file) ?? string.Empty;
+                                var friendly = ConsistMetricsCache.ExtractMstsNameFast(file);
+                                if (string.IsNullOrWhiteSpace(friendly)) friendly = baseName;
+                                var tag = ext == ".eng" ? "[LOCO]" : "[CAR]";
+                                allStock.Add(new StockEntry
+                                {
+                                    DisplayName = $"{tag} {friendly}",
+                                    BaseName = baseName,
+                                    FolderName = folderName,
+                                    RootDir = root,
+                                    IsEngine = ext == ".eng"
+                                });
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn(LogTag, $"Error scanning {root}: {ex.Message}");
+                }
+            }
+
+            if (System.Threading.Volatile.Read(ref _scanGeneration) != gen)
+                return;
+
+            RunOnUiThread(() =>
+            {
+                if (IsFinishing || IsDestroyed || gen != _scanGeneration)
+                    return;
+
+                _routes.Clear();
+                _routes.AddRange(routes);
+                _consists.Clear();
+                _consists.AddRange(consists);
+                _allStock.Clear();
+                _allStock.AddRange(allStock);
+
+                if (_routeCountBadge != null)
+                    _routeCountBadge.Text = $"{_routes.Count} routes • {_consists.Count} consists";
+
+                _selectedRouteIdx = _routes.Count > 0 ? 0 : -1;
+                if (!string.IsNullOrEmpty(_lastRouteDir))
+                {
+                    int savedIdx = _routes.FindIndex(r => string.Equals(r.RouteDir, _lastRouteDir, StringComparison.OrdinalIgnoreCase));
+                    if (savedIdx >= 0) _selectedRouteIdx = savedIdx;
+                }
+
+                ApplyRouteFilter();
+                ApplyConsistFilter();
+                ApplyStockFilter();
+                RefreshRoutePaths();
+                ScanSaves();
+                UpdateAllStatusDisplays();
+            });
+        });
     }
 
     private static (string DisplayName, string RawName) DescribeConsistQuick(string conPath)
@@ -3342,7 +3417,8 @@ public class LauncherActivity : AndroidGameActivity
             else
             {
                 int firstValid = 0;
-                for (int i = 0; i < _filteredConsists.Count; i++)
+                int probeLimit = Math.Min(_filteredConsists.Count, 10);
+                for (int i = 0; i < probeLimit; i++)
                 {
                     if (TryValidateConsistRollingStock(_filteredConsists[i].FilePath, out _))
                     {
@@ -4197,45 +4273,90 @@ public class LauncherActivity : AndroidGameActivity
         string safeFile = new string(name.Select(ch => Array.IndexOf(invalid, ch) >= 0 ? '_' : ch).ToArray()).Trim();
         if (string.IsNullOrEmpty(safeFile)) safeFile = "Custom_Consist";
 
-        string targetRoot = _builderCars.FirstOrDefault(c => !string.IsNullOrEmpty(c.RootDir))?.RootDir
-            ?? AndroidStorageHelper.GetSavedContentFolders(this).FirstOrDefault()
-            ?? AndroidStorageHelper.GetAppExternalContentDir(this);
-        string consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(targetRoot, "TRAINS", "CONSISTS"));
-        Directory.CreateDirectory(consistsDir);
-        string outPath = IOPath.Combine(consistsDir, safeFile + ".con");
-
-        var sb = new StringBuilder();
-        sb.AppendLine("SIMISA@@@@@@@@@@JINX0D0t______");
-        sb.AppendLine();
-        sb.AppendLine("Train (");
-        sb.AppendLine($"\tTrainCfg ( \"{name.Replace("\"", "")}\"");
-        sb.AppendLine("\t\tSerial ( 1 )");
-        sb.AppendLine("\t\tMaxVelocity ( 40.00000 1.00000 )");
-        sb.AppendLine($"\t\tNextWagonUID ( {_builderCars.Count} )");
-        sb.AppendLine("\t\tDurability ( 1.00000 )");
-        for (int i = 0; i < _builderCars.Count; i++)
+        try
         {
-            var car = _builderCars[i];
-            string block = car.IsEngine ? "Engine" : "Wagon";
-            string dataTag = car.IsEngine ? "EngineData" : "WagonData";
-            sb.AppendLine($"\t\t{block} (");
-            if (car.Flip) sb.AppendLine("\t\t\tFlip ( )");
-            sb.AppendLine($"\t\t\tUiD ( {i} )");
-            sb.AppendLine($"\t\t\t{dataTag} ( {QuoteMstsToken(car.BaseName)} {QuoteMstsToken(car.FolderName)} )");
-            sb.AppendLine("\t\t)");
-        }
-        sb.AppendLine("\t)");
-        sb.AppendLine(")");
+            string targetRoot = _builderCars.FirstOrDefault(c => !string.IsNullOrEmpty(c.RootDir))?.RootDir
+                ?? AndroidStorageHelper.GetSavedContentFolders(this).FirstOrDefault()
+                ?? AndroidStorageHelper.GetAppExternalContentDir(this);
+            string consistsDir = FileSystemCompat.ResolvePath(IOPath.Combine(targetRoot, "TRAINS", "CONSISTS"));
+            Directory.CreateDirectory(consistsDir);
+            string outPath = IOPath.Combine(consistsDir, safeFile + ".con");
 
-        File.WriteAllText(outPath, sb.ToString(), Encoding.Unicode);
-        _lastConsistFile = outPath;
-        if (_driveConsistSearch != null && !string.IsNullOrEmpty(_driveConsistSearch.Text))
-            _driveConsistSearch.Text = string.Empty;
-        if (_studioConsistSearch != null && !string.IsNullOrEmpty(_studioConsistSearch.Text))
-            _studioConsistSearch.Text = string.Empty;
-        ScanContent();
-        SetStatusBanner($"Saved '{safeFile}.con' and set it active!", LauncherTheme.AccentGreen);
-        SelectTab(0);
+            var sb = new StringBuilder();
+            sb.AppendLine("SIMISA@@@@@@@@@@JINX0D0t______");
+            sb.AppendLine();
+            sb.AppendLine("Train (");
+            sb.AppendLine($"\tTrainCfg ( \"{name.Replace("\"", "")}\"");
+            sb.AppendLine("\t\tSerial ( 1 )");
+            sb.AppendLine("\t\tMaxVelocity ( 40.00000 1.00000 )");
+            sb.AppendLine($"\t\tNextWagonUID ( {_builderCars.Count} )");
+            sb.AppendLine("\t\tDurability ( 1.00000 )");
+            for (int i = 0; i < _builderCars.Count; i++)
+            {
+                var car = _builderCars[i];
+                string block = car.IsEngine ? "Engine" : "Wagon";
+                string dataTag = car.IsEngine ? "EngineData" : "WagonData";
+                sb.AppendLine($"\t\t{block} (");
+                if (car.Flip) sb.AppendLine("\t\t\tFlip ( )");
+                sb.AppendLine($"\t\t\tUiD ( {i} )");
+                sb.AppendLine($"\t\t\t{dataTag} ( {QuoteMstsToken(car.BaseName)} {QuoteMstsToken(car.FolderName)} )");
+                sb.AppendLine("\t\t)");
+            }
+            sb.AppendLine("\t)");
+            sb.AppendLine(")");
+
+            File.WriteAllText(outPath, sb.ToString(), Encoding.Unicode);
+
+            // Update _consists in place instead of rescanning every route/eng/wag on disk.
+            int locos = 0;
+            for (int i = 0; i < _builderCars.Count; i++)
+                if (_builderCars[i].IsEngine) locos++;
+            int wagons = _builderCars.Count - locos;
+            string dispName = $"{name} ({locos}L+{wagons}W)";
+            int existingIdx = _consists.FindIndex(c => string.Equals(c.FilePath, outPath, StringComparison.OrdinalIgnoreCase));
+            var entry = new ConsistEntry(dispName, outPath, name);
+            if (existingIdx >= 0)
+                _consists[existingIdx] = entry;
+            else
+            {
+                _consists.Add(entry);
+                _consists.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.FilePath, b.FilePath));
+            }
+
+            _lastConsistFile = outPath;
+            SavePrefs();
+
+            _syncingConsistSearch = true;
+            try
+            {
+                if (_driveConsistSearch != null && !string.IsNullOrEmpty(_driveConsistSearch.Text))
+                    _driveConsistSearch.Text = string.Empty;
+                if (_studioConsistSearch != null && !string.IsNullOrEmpty(_studioConsistSearch.Text))
+                    _studioConsistSearch.Text = string.Empty;
+            }
+            finally
+            {
+                _syncingConsistSearch = false;
+            }
+
+            if (_routeCountBadge != null)
+                _routeCountBadge.Text = $"{_routes.Count} routes • {_consists.Count} consists";
+
+            ApplyConsistFilter(overrideQuery: string.Empty);
+            SetStatusBanner($"Saved '{safeFile}.con' and set it active!", LauncherTheme.AccentGreen);
+            SelectTab(0);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(LogTag, $"SaveCustomConsist failed: {ex}");
+            try
+            {
+                Directory.CreateDirectory("/storage/emulated/0/OpenRails");
+                File.WriteAllText("/storage/emulated/0/OpenRails/launcher_crash.log", $"{DateTime.Now:O}\nSaveCustomConsist:\n{ex}\n");
+            }
+            catch { }
+            SetStatusBanner($"Could not save consist: {ex.Message}", LauncherTheme.AccentRed);
+        }
     }
 
     private sealed class StudioConsistAdapter : BaseAdapter<ConsistEntry>

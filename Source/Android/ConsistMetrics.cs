@@ -503,4 +503,41 @@ internal sealed class ConsistMetricsCache
         string raw = !string.IsNullOrEmpty(m.Groups[1].Value) ? m.Groups[1].Value : m.Groups[2].Value;
         return raw.Trim();
     }
+
+    private static readonly Regex FastNameRegex = new(@"\bName\s*\(\s*""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Streams an MSTS text file line-by-line to locate the first Name ( "..." ) entry
+    /// without allocating the entire file into memory.
+    /// </summary>
+    public static string ExtractMstsNameFast(string path)
+    {
+        try
+        {
+            var resolved = FileSystemCompat.ResolvePath(path);
+            using var fs = new FileStream(resolved, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+            Encoding enc = Encoding.UTF8;
+            int b0 = fs.ReadByte();
+            int b1 = fs.ReadByte();
+            if (b0 == 0xFF && b1 == 0xFE)
+                enc = Encoding.Unicode;
+            else if (b0 == 0xFE && b1 == 0xFF)
+                enc = Encoding.BigEndianUnicode;
+            else
+                fs.Position = 0;
+
+            using var sr = new StreamReader(fs, enc, detectEncodingFromByteOrderMarks: false, bufferSize: 4096);
+            string? line;
+            while ((line = sr.ReadLine()) != null)
+            {
+                if (line.IndexOf("Name", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                var m = FastNameRegex.Match(line);
+                if (m.Success)
+                    return m.Groups[1].Value.Replace("\\n", "\n").Trim();
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
 }
