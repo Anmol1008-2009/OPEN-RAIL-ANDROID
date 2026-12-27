@@ -1428,7 +1428,7 @@ namespace Orts.Viewer3D
                         bool allBelow = true;
                         for (int i = 0; i < VariableTriggers.Count; i++)
                         {
-                            if (!VariableTriggers[i].IsBellow)
+                            if (!(VariableTriggers[i] is ORTSVariableTrigger vt && vt.IsBellow))
                             {
                                 allBelow = false;
                                 break;
