@@ -118,7 +118,7 @@ public sealed class AndroidPerformanceManager : IDisposable
         try
         {
             var mode = isLoading ? GameStateMode.None : GameStateMode.Content;
-            _gameManager.SetGameState(new GameState(isLoading, mode));
+            _gameManager.SetGameState(new GameState(isLoading, (int)mode));
             Log.Info(LogTag, $"GameManager.SetGameState(isLoading={isLoading}, mode={mode})");
         }
         catch (Exception ex)
