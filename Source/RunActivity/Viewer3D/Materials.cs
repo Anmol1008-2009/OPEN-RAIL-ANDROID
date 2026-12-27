@@ -1104,8 +1104,6 @@ namespace Orts.Viewer3D
             shader.LightingDiffuse = (Options & SceneryMaterialOptions.Diffuse) != 0 ? 1 : 0;
 
             // Set up for alpha blending and alpha test 
-            bool isOpaque = false;
-
             if (GetBlending())
             {
                 // Skip blend for near transparent alpha's (eliminates sorting issues for many simple alpha'd textures )
@@ -1144,16 +1142,8 @@ namespace Orts.Viewer3D
                 }
                 else
                 {
-                    // Solid rendering — route to no-clip opaque technique only when texture/material has no alpha.
-                    if (AceAlphaBits == 0 && (Options & SceneryMaterialOptions.AlphaBlendingMask) == SceneryMaterialOptions.AlphaBlendingNone)
-                    {
-                        shader.ReferenceAlpha = -1;
-                        isOpaque = true;
-                    }
-                    else
-                    {
-                        shader.ReferenceAlpha = 0;
-                    }
+                    // Solid rendering — restore pre-d9c2a2f ReferenceAlpha=-1 with standard techniques.
+                    shader.ReferenceAlpha = -1;
                 }
             }
 
@@ -1161,28 +1151,20 @@ namespace Orts.Viewer3D
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
-                    shader.CurrentTechnique = shader.Techniques[isOpaque
-                        ? (simplifyVariants ? "ImageLevel9_1Opaque" : "ImageLevel9_3Opaque")
-                        : (simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3")];
-                    ShaderPasses = isOpaque ? ShaderPassesImageOpaque : ShaderPassesImage;
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
+                    ShaderPasses = ShaderPassesImage;
                     break;
                 case SceneryMaterialOptions.ShaderDarkShade:
-                    shader.CurrentTechnique = shader.Techniques[isOpaque
-                        ? (simplifyVariants ? "DarkShadeLevel9_1Opaque" : "DarkShadeLevel9_3Opaque")
-                        : (simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3")];
-                    ShaderPasses = isOpaque ? ShaderPassesDarkShadeOpaque : ShaderPassesDarkShade;
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
+                    ShaderPasses = ShaderPassesDarkShade;
                     break;
                 case SceneryMaterialOptions.ShaderHalfBright:
-                    shader.CurrentTechnique = shader.Techniques[isOpaque
-                        ? (simplifyVariants ? "HalfBrightLevel9_1Opaque" : "HalfBrightLevel9_3Opaque")
-                        : (simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3")];
-                    ShaderPasses = isOpaque ? ShaderPassesHalfBrightOpaque : ShaderPassesHalfBright;
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
+                    ShaderPasses = ShaderPassesHalfBright;
                     break;
                 case SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[isOpaque
-                        ? (simplifyVariants ? "FullBrightLevel9_1Opaque" : "FullBrightLevel9_3Opaque")
-                        : (simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3")];
-                    ShaderPasses = isOpaque ? ShaderPassesFullBrightOpaque : ShaderPassesFullBright;
+                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
+                    ShaderPasses = ShaderPassesFullBright;
                     break;
                 case SceneryMaterialOptions.ShaderVegetation:
                 case SceneryMaterialOptions.ShaderVegetation | SceneryMaterialOptions.ShaderFullBright:
