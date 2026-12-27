@@ -325,24 +325,24 @@ namespace Orts.Viewer3D
 
 #if ANDROID
             // Safety valve: during initial World.Load() all textures are marked so Sweep()
-            // cannot evict them. If VRAM blows past the user's budget (e.g. 384MB -> 857MB
+            // cannot evict them. If VRAM approaches the user's budget (e.g. 384MB -> 857MB
             // on heavy routes like INDRAILV2), step down newly loaded world textures so the
             // process does not hit a Gen2 GC death spiral and get OOM-killed by Android.
-            if (TotalTextureBytes > AndroidTextureBudgetBytes)
+            if (TotalTextureBytes > (long)(AndroidTextureBudgetBytes * 0.85)
+                && Formats.Msts.MobileTextureCache.TextureMode == Formats.Msts.MobileTextureMode.FullRgba)
             {
-                if (Formats.Msts.MobileTextureCache.MaxTextureSize > 512)
-                {
-                    Formats.Msts.MobileTextureCache.MaxTextureSize = 512;
-                    Trace.TraceWarning("VRAM {0}MB exceeded budget {1}MB — lowering MaxTextureSize to 512 for remaining textures.",
-                        TotalTextureBytes / (1024 * 1024), AndroidTextureBudgetBytes / (1024 * 1024));
-                }
-                if (TotalTextureBytes > (long)(AndroidTextureBudgetBytes * 1.15)
-                    && Formats.Msts.MobileTextureCache.TextureMode == Formats.Msts.MobileTextureMode.FullRgba)
-                {
-                    Formats.Msts.MobileTextureCache.TextureMode = Formats.Msts.MobileTextureMode.Compact16Bit;
-                    Trace.TraceWarning("VRAM {0}MB > 115% budget — switching remaining non-cab textures to Compact16Bit.",
-                        TotalTextureBytes / (1024 * 1024));
-                }
+                var nextMode = Formats.Msts.MobileTextureCache.Etc2Supported
+                    ? Formats.Msts.MobileTextureMode.Etc2Hardware
+                    : Formats.Msts.MobileTextureMode.Compact16Bit;
+                Formats.Msts.MobileTextureCache.TextureMode = nextMode;
+                Trace.TraceWarning("VRAM {0}MB reached 85% of budget {1}MB — switching remaining non-cab textures to {2}.",
+                    TotalTextureBytes / (1024 * 1024), AndroidTextureBudgetBytes / (1024 * 1024), nextMode);
+            }
+            if (TotalTextureBytes > AndroidTextureBudgetBytes && Formats.Msts.MobileTextureCache.MaxTextureSize > 512)
+            {
+                Formats.Msts.MobileTextureCache.MaxTextureSize = 512;
+                Trace.TraceWarning("VRAM {0}MB exceeded budget {1}MB — lowering MaxTextureSize to 512 for remaining textures.",
+                    TotalTextureBytes / (1024 * 1024), AndroidTextureBudgetBytes / (1024 * 1024));
             }
 #endif
 

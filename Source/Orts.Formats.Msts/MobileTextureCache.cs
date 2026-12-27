@@ -25,6 +25,7 @@ namespace Orts.Formats.Msts
         public static MobileTextureMode TextureMode { get; set; } = MobileTextureMode.FullRgba;
         public static int MaxTextureSize { get; set; } = 1024;
         public static string CacheDirectory { get; set; } = string.Empty;
+        public static bool Etc2Supported { get; set; } = true;
 
         static readonly int[][] EtcModifierTable =
         {
@@ -45,9 +46,71 @@ namespace Orts.Formats.Msts
         {
             return TextureMode switch
             {
+                MobileTextureMode.Etc2Hardware when Etc2Supported => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
+                MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
                 MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
                 _ => SurfaceFormat.Color
             };
+        }
+
+        public static void ReportFormatFailure(SurfaceFormat failedFormat)
+        {
+            if (failedFormat == SurfaceFormat.Rgb8Etc2 || failedFormat == SurfaceFormat.Rgba8Etc2)
+            {
+                Etc2Supported = false;
+                if (TextureMode == MobileTextureMode.Etc2Hardware)
+                    TextureMode = MobileTextureMode.Compact16Bit;
+                Console.WriteLine($"MobileTextureCache: driver rejected {failedFormat}; disabling ETC2 and falling back to Compact16Bit.");
+            }
+            else if (failedFormat != SurfaceFormat.Color)
+            {
+                TextureMode = MobileTextureMode.FullRgba;
+                Console.WriteLine($"MobileTextureCache: driver rejected {failedFormat}; falling back to FullRgba.");
+            }
+        }
+
+        public static bool IsPowerOfTwo(int v) => v > 0 && (v & (v - 1)) == 0;
+
+        /// <summary>
+        /// Generates a full RGBA8888 box-filtered mipmap chain for non-mipmapped 3D world/stock textures.
+        /// </summary>
+        public static byte[][] GenerateBoxMipChainRgba(byte[] level0, int width, int height)
+        {
+            int levels = 1 + (int)Math.Floor(Math.Log(Math.Max(width, height), 2));
+            var chain = new byte[levels][];
+            chain[0] = level0;
+            int prevW = width;
+            int prevH = height;
+            for (int lvl = 1; lvl < levels; lvl++)
+            {
+                int curW = Math.Max(1, prevW / 2);
+                int curH = Math.Max(1, prevH / 2);
+                var prev = chain[lvl - 1];
+                var cur = new byte[curW * curH * 4];
+                for (int y = 0; y < curH; y++)
+                {
+                    int sy0 = Math.Min(y * 2, prevH - 1);
+                    int sy1 = Math.Min(sy0 + 1, prevH - 1);
+                    for (int x = 0; x < curW; x++)
+                    {
+                        int sx0 = Math.Min(x * 2, prevW - 1);
+                        int sx1 = Math.Min(sx0 + 1, prevW - 1);
+                        int i00 = (sy0 * prevW + sx0) * 4;
+                        int i10 = (sy0 * prevW + sx1) * 4;
+                        int i01 = (sy1 * prevW + sx0) * 4;
+                        int i11 = (sy1 * prevW + sx1) * 4;
+                        int o = (y * curW + x) * 4;
+                        cur[o] = (byte)((prev[i00] + prev[i10] + prev[i01] + prev[i11] + 2) >> 2);
+                        cur[o + 1] = (byte)((prev[i00 + 1] + prev[i10 + 1] + prev[i01 + 1] + prev[i11 + 1] + 2) >> 2);
+                        cur[o + 2] = (byte)((prev[i00 + 2] + prev[i10 + 2] + prev[i01 + 2] + prev[i11 + 2] + 2) >> 2);
+                        cur[o + 3] = (byte)((prev[i00 + 3] + prev[i10 + 3] + prev[i01 + 3] + prev[i11 + 3] + 2) >> 2);
+                    }
+                }
+                chain[lvl] = cur;
+                prevW = curW;
+                prevH = curH;
+            }
+            return chain;
         }
 
         public static byte[] TranscodeRgbaLevel(byte[] rgba, int width, int height, SurfaceFormat targetFormat)
@@ -66,8 +129,20 @@ namespace Orts.Formats.Msts
         {
             if (string.IsNullOrEmpty(CacheDirectory) || string.IsNullOrEmpty(sourcePath))
                 return null;
+            long len = 0;
+            long ticks = 0;
+            try
+            {
+                var fi = new FileInfo(sourcePath);
+                if (fi.Exists)
+                {
+                    len = fi.Length;
+                    ticks = fi.LastWriteTimeUtc.Ticks;
+                }
+            }
+            catch { }
             using var sha = SHA256.Create();
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{(int)TextureMode}|{MaxTextureSize}|v3");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v4");
             var hash = sha.ComputeHash(raw);
             return Path.Combine(CacheDirectory, BitConverter.ToString(hash, 0, 12).Replace("-", "") + ".otc");
         }

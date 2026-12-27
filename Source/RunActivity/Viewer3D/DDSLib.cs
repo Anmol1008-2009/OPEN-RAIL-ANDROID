@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2014 by the Open Rails project.
+// COPYRIGHT 2014 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -1302,7 +1302,7 @@ namespace Orts.Viewer3D
                         catch when (fallbackMips != null)
                         {
                             try { ddsTex?.Dispose(); } catch { }
-                            Orts.Formats.Msts.MobileTextureCache.TextureMode = Orts.Formats.Msts.MobileTextureMode.FullRgba;
+                            Orts.Formats.Msts.MobileTextureCache.ReportFormatFailure(finalFmt);
                             finalFmt = SurfaceFormat.Color;
                             encodedMips = fallbackMips;
                             ddsTex = new Texture2D(device, effWidth, effHeight, hasMipMaps, finalFmt);

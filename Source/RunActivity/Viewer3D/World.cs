@@ -131,6 +131,9 @@ namespace Orts.Viewer3D
                     Viewer.MaterialManager.Sweep();
                     Viewer.TextureManager.Sweep();
                     Viewer.SignalTypeDataManager.Sweep();
+#if ANDROID
+                    GC.Collect(1, GCCollectionMode.Optimized);
+#endif
                 }
                 catch (Exception error)
                 {

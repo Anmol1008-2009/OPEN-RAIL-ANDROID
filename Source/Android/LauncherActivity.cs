@@ -515,8 +515,7 @@ public class LauncherActivity : AndroidGameActivity
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
-        _textureMode = p.GetInt("textureMode", 0);
-        if (_textureMode == 2) _textureMode = 0;
+        _textureMode = Math.Clamp(p.GetInt("textureMode", 0), 0, 2);
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
@@ -2224,7 +2223,7 @@ public class LauncherActivity : AndroidGameActivity
         anisoScroll.AddView(anisoRow);
         gfxCard.AddView(anisoScroll);
 
-        string TexModeLabel(int m) => m == 1 ? "16-bit Opaque" : "32-bit RGBA";
+        string TexModeLabel(int m) => m == 2 ? "ETC2 (4-8×)" : (m == 1 ? "16-bit Opaque" : "32-bit RGBA");
         var texLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%", LauncherTheme.TextPrimary, 13f, true);
 
         var texRowScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
@@ -2234,7 +2233,7 @@ public class LauncherActivity : AndroidGameActivity
         {
             foreach (var (b, v) in texModeGroup) LauncherTheme.StyleChipButton(this, b, _textureMode == v, LauncherTheme.AccentAmber);
         }
-        foreach (var (lbl, mv) in new[] { ("32-bit RGBA", 0), ("16-bit Low RAM", 1) })
+        foreach (var (lbl, mv) in new[] { ("32-bit RGBA", 0), ("16-bit Low RAM", 1), ("ETC2 (4-8×)", 2) })
         {
             var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentAmber);
             texModeGroup.Add((chip, mv));

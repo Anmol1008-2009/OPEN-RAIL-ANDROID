@@ -227,12 +227,42 @@ namespace Orts.Formats.Msts
                         }
                     }
                 }
+                bool createMipMaps = (options & SimisAceFormatOptions.MipMaps) != 0;
+                // Generate full mipmap chain for non-cab power-of-two textures missing mipmaps
+                // (reduces shimmering on distant track/wires/coaches and saves GPU bandwidth).
+                if (!isCabTexture && keptCount == 1 && decompressDxt
+                    && effWidth >= 64 && effHeight >= 64
+                    && MobileTextureCache.IsPowerOfTwo(effWidth)
+                    && MobileTextureCache.IsPowerOfTwo(effHeight))
+                {
+                    var level0Rgba = fallbackRgba != null ? fallbackRgba[0] : keptMips[0];
+                    var rgbaChain = MobileTextureCache.GenerateBoxMipChainRgba(level0Rgba, effWidth, effHeight);
+                    if (textureFormat != SurfaceFormat.Color)
+                    {
+                        fallbackRgba = rgbaChain;
+                        keptMips = new byte[rgbaChain.Length][];
+                        int mw = effWidth, mh = effHeight;
+                        for (int i = 0; i < rgbaChain.Length; i++)
+                        {
+                            keptMips[i] = MobileTextureCache.TranscodeRgbaLevel(rgbaChain[i], mw, mh, textureFormat);
+                            mw = Math.Max(1, mw / 2);
+                            mh = Math.Max(1, mh / 2);
+                        }
+                    }
+                    else
+                    {
+                        keptMips = rgbaChain;
+                    }
+                    keptCount = keptMips.Length;
+                    createMipMaps = keptCount > 1;
+                }
+
                 var finalFormat = textureFormat;
                 GraphicsMarshal.Run(() =>
                 {
                     try
                     {
-                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, createMipMaps, finalFormat);
                         texture.Tag = aceInfo;
                         for (int i = 0; i < keptCount; i++)
                             texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);
@@ -240,10 +270,10 @@ namespace Orts.Formats.Msts
                     catch when (fallbackRgba != null)
                     {
                         try { texture?.Dispose(); } catch { }
-                        MobileTextureCache.TextureMode = MobileTextureMode.FullRgba;
+                        MobileTextureCache.ReportFormatFailure(finalFormat);
                         finalFormat = SurfaceFormat.Color;
                         keptMips = fallbackRgba;
-                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, (options & SimisAceFormatOptions.MipMaps) != 0, finalFormat);
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, createMipMaps, finalFormat);
                         texture.Tag = aceInfo;
                         for (int i = 0; i < keptCount; i++)
                             texture.SetData(i, null, keptMips[i], 0, keptMips[i].Length);

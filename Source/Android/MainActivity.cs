@@ -138,7 +138,7 @@ public class MainActivity : AndroidGameActivity
                 ParticleEmitterViewer.AndroidParticlesEnabled = particles;
                 SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;
 
-                MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode) && texMode != (int)MobileTextureMode.Etc2Hardware
+                MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode)
                     ? (MobileTextureMode)texMode
                     : MobileTextureMode.FullRgba;
                 MobileTextureCache.MaxTextureSize = Math.Clamp(maxTexSize, 256, 4096);
