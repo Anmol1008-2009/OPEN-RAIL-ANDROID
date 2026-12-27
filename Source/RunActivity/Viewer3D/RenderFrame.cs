@@ -965,11 +965,11 @@ namespace Orts.Viewer3D
             if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
             {
                 CabTestState.Frame++;
-                int phase = CabTestState.Frame <= 180 ? 1 : CabTestState.Frame <= 420 ? 2 : CabTestState.Frame <= 660 ? 3 : 4;
+                int phase = CabTestState.Frame <= 180 ? 1 : CabTestState.Frame <= 360 ? 2 : CabTestState.Frame <= 540 ? 3 : CabTestState.Frame <= 720 ? 4 : 5;
                 if (phase != CabTestState.Phase)
                 {
                     CabTestState.Phase = phase;
-                    Console.WriteLine($"CabBisectTest: phase {phase} entered at frame {CabTestState.Frame} (1=hide all interior, 2=hide cabview-material prims only, 3=hide non-cabview interior prims only, 4=normal).");
+                    Console.WriteLine($"CabBisectTest: phase {phase} entered at frame {CabTestState.Frame} (1=hide all, 2=hide big3 shell/panels/controllers, 3=hide small7 meters/seats/markings/valsad/blank, 4=hide MARKINGS only, 5=normal).");
                     _cabBisectLumPending = true;
                 }
                 if (!_cabManifestLogged)
@@ -1044,9 +1044,9 @@ namespace Orts.Viewer3D
                 DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
             }
 #if ANDROID
-            // End-of-frame diagnostics: bisection luma at fixed phase frames + general probe.
+            // End-of-frame diagnostics: bisection luma mid-phase + at transitions + general probe.
             if (CabTestState.Phase != 0 &&
-                (CabTestState.Frame == 120 || CabTestState.Frame == 300 || CabTestState.Frame == 540 || CabTestState.Frame == 700 || _cabBisectLumPending))
+                (CabTestState.Frame == 120 || CabTestState.Frame == 270 || CabTestState.Frame == 450 || CabTestState.Frame == 630 || CabTestState.Frame == 810 || _cabBisectLumPending))
             {
                 _cabBisectLumPending = false;
                 CabBisectLumProbe(graphicsDevice);
@@ -1073,7 +1073,7 @@ namespace Orts.Viewer3D
                     {
                         var tex = sm.DebugTexture;
                         string texInfo = tex == null ? "null" : (tex.IsDisposed ? "DISPOSED!!" : $"{tex.Format} {tex.Width}x{tex.Height}");
-                        desc += $" cabview={sm.IsCabViewMaterial} tex={texInfo} path={sm.TexturePath}";
+                        desc += $" cabview={sm.IsCabViewMaterial} tex={texInfo} {CabTexGpuInfo(sm)} path={sm.TexturePath}";
                     }
                     int tris = 0;
                     foreach (var it in kvp.Value)
@@ -1086,6 +1086,39 @@ namespace Orts.Viewer3D
             catch (Exception ex)
             {
                 Console.WriteLine($"CabBisectTest manifest error: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Reads the CENTER 4x4 pixels straight off the GPU texture (Texture2D.GetData) and
+        /// reports average/min/max luma + the first pixel. This is the ground truth for
+        /// "is the cab texture actually black in VRAM" — the C# object can be perfectly
+        /// healthy while the GPU contents are garbage if the upload path corrupted them.
+        /// One-shot (manifest time), tiny rect, fully exception-guarded.
+        /// </summary>
+        static string CabTexGpuInfo(SceneryMaterial sm)
+        {
+            try
+            {
+                var tex = sm.DebugTexture;
+                if (tex == null || tex.IsDisposed || tex == SharedMaterialManager.MissingTexture || tex.Width < 4 || tex.Height < 4)
+                    return "gpu=n/a";
+                var px = new Color[16];
+                tex.GetData(0, new Rectangle(tex.Width / 2 - 2, tex.Height / 2 - 2, 4, 4), px, 0, 16);
+                long sum = 0;
+                int mn = 999, mx = -1;
+                for (int i = 0; i < 16; i++)
+                {
+                    int l = px[i].R + px[i].G + px[i].B;
+                    sum += l;
+                    if (l < mn) mn = l;
+                    if (l > mx) mx = l;
+                }
+                return $"gpuCenter(avg={sum / 48} min={mn} max={mx} p0={px[0].R},{px[0].G},{px[0].B},{px[0].A})";
+            }
+            catch (Exception ex)
+            {
+                return $"gpuReadbackERR:{ex.GetType().Name}:{ex.Message}";
             }
         }
 
@@ -1110,19 +1143,48 @@ namespace Orts.Viewer3D
 
 #if ANDROID
         /// <summary>
-        /// Shared state of the automatic black-cab BISECTION test (render thread only).
-        /// Phase 1 (frames 1-180):   hide ALL interior prims (re-verify the world shows).
-        /// Phase 2 (181-420):        hide ONLY cabview SceneryMaterial prims (the cab shell)
-        ///                           — any other interior prims (gauges/digits/etc.) show.
-        /// Phase 3 (421-660):        hide ONLY the non-cabview interior prims — the shell shows.
-        /// Phase 4 (661+):           normal rendering.
-        /// Whichever phase goes black names the guilty group. Back-buffer luma is
-        /// read automatically at fixed frames so the log answers even without eyeballs.
+        /// Shared state of the automatic black-cab BISECTION test v2 (render thread only).
+        /// fix/05 verdict: the cabview SceneryMaterial group paints the screen black
+        /// (phase lum (0,0) with shell shown, (157,*) with it hidden). ALL 28 interior
+        /// prims are cabview materials, so v2 splits them by texture name:
+        ///   Phase 1 (frames 1-180):  hide ALL interior prims (baseline re-verify)
+        ///   Phase 2 (181-360):       hide shell+panels+controllers (the "big 3") — small 7 show
+        ///   Phase 3 (361-540):       hide meters/seats/markings/valsad/blank (the "small 7") — big 3 show
+        ///   Phase 4 (541-720):       hide ONLY KRG_WAP4_MARKINGS.ace (the NPOT 2000x2000 suspect)
+        ///   Phase 5 (721+):          normal rendering
+        /// Back-buffer luma at fixed frames + transitions gives an objective verdict per
+        /// phase in the log — no eyeballs required.
         /// </summary>
         public static class CabTestState
         {
             public static int Phase;
             public static int Frame;
+        }
+
+        static readonly string[] CabBig3 = { "KRG_CAB_ShellG.ace", "KRG_CAB_Panels.ace", "KRG_CAB_Controllers.ace" };
+        static readonly string[] CabSmall7 = { "blank.ace", "KRG_CABMeters.ace", "PATCHSeat.ace", "KRG_CAB_Seat.ace", "KRG_CAB_SeatMetal.ace", "KRG_WAP4_MARKINGS.ace", "KRG_WAP4_VALSAD_22940.ace" };
+
+        static bool InNameList(string[] list, string name)
+        {
+            for (int i = 0; i < list.Length; i++)
+                if (string.Equals(list[i], name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>Per-phase interior-material visibility filter (true = hidden).</summary>
+        static bool CabGroupHidden(Material m, int phase)
+        {
+            if (phase == 1) return true;                     // hide everything
+            if (!(m is SceneryMaterial sm)) return false;    // other/unknown interior materials: show
+            string name = System.IO.Path.GetFileName(sm.TexturePath ?? string.Empty);
+            bool inBig3 = InNameList(CabBig3, name);
+            switch (phase)
+            {
+                case 2: return inBig3;                                                          // small 7 show
+                case 3: return InNameList(CabSmall7, name);                                     // big 3 show
+                case 4: return string.Equals(name, "KRG_WAP4_MARKINGS.ace", StringComparison.OrdinalIgnoreCase);
+                default: return false;
+            }
         }
 
         int _lumProbeFrame;
@@ -1255,13 +1317,11 @@ namespace Orts.Viewer3D
                     if (sequenceMaterial.Value.Count == 0)
                         continue;
 #if ANDROID
-                    // Bisection filter: selectively hide interior materials per phase.
-                    if (CabTestState.Phase >= 1 && CabTestState.Phase <= 3 &&
+                    // Bisection filter v2: per-group interior hiding (see CabGroupHidden).
+                    if (CabTestState.Phase >= 1 && CabTestState.Phase <= 4 &&
                         (i == (int)RenderPrimitiveSequence.InteriorOpaque || i == (int)RenderPrimitiveSequence.InteriorBlended))
                     {
-                        bool isCabMat = sequenceMaterial.Key is SceneryMaterial smF && smF.IsCabViewMaterial;
-                        bool skip = CabTestState.Phase == 1 || (CabTestState.Phase == 2 && isCabMat) || (CabTestState.Phase == 3 && !isCabMat);
-                        if (skip)
+                        if (CabGroupHidden(sequenceMaterial.Key, CabTestState.Phase))
                             continue;
                     }
 #endif
