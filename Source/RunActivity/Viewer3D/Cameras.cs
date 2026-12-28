@@ -1872,6 +1872,14 @@ namespace Orts.Viewer3D
             // Zoom
             ZoomByMouseWheel(speed);
 
+            // Touch: pinch to MOVE the viewpoint along the line of sight — pinch OUT
+            // pulls back from the windshield, pinch IN leans forward (same convention
+            // as TrackingCamera's pinch zoom: delta > 0 = pinch out = move away).
+            // Covers ThreeDimCabCamera (3D cab) and PassengerCamera (coach interior),
+            // both derived from this class. Single-finger drag stays "look around".
+            if (Math.Abs(UserInput.TouchPinchDelta) > 0.5f)
+                MoveCameraXYZ(0, 0, -UserInput.TouchPinchDelta * 0.005f);
+
             // Support for replaying camera rotation movements
             if (UserInput.IsPressed(UserCommand.CameraPanUp) || UserInput.IsPressed(UserCommand.CameraPanDown))
                 CommandStartTime = Viewer.Simulator.ClockTime;

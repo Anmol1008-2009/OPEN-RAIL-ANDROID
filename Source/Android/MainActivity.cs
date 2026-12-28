@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: fix/09b-early-z-all (no-clip opaque technique for ALL solid materials — track/scenery/cab Early-ZS+FPK; forward-view fill-rate fix) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/10-cab-camera-move (pinch-to-move viewpoint in 3D cab + coach views; BACK/FWD/UP/DOWN hold pills in camera sheet) 2026-12-28");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);

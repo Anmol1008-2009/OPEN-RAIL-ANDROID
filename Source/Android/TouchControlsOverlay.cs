@@ -487,6 +487,15 @@ public sealed class TouchControlsOverlay : FrameLayout
         AddHoldPill(ctx, r3, "FIT", UserCommand.CameraToggleLetterboxCab, _pal.SurfaceContainerHigh, 42, 32, 10.5f); AddGapRight(r3.GetChildAt(r3.ChildCount - 1)!, 4);
         AddHoldPill(ctx, r3, "RST", UserCommand.CameraReset, _pal.SurfaceContainerHigh, 44, 32, 10.5f);
         sheet.AddView(r3);
+
+        // Camera POSITION movement (3D cab + coach views): hold to glide along the
+        // viewpoint axes. Same commands the desktop numpad/mouse-wheel use.
+        var r4 = CreateRow(ctx);
+        AddHoldPill(ctx, r4, "BACK", UserCommand.CameraZoomOut, _pal.SurfaceContainerHigh, 56, 32, 10.5f); AddGapRight(r4.GetChildAt(r4.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r4, "FWD", UserCommand.CameraZoomIn, _pal.SurfaceContainerHigh, 52, 32, 10.5f); AddGapRight(r4.GetChildAt(r4.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r4, "UP", UserCommand.CameraRotateUp, _pal.SurfaceContainerHigh, 46, 32, 10.5f); AddGapRight(r4.GetChildAt(r4.ChildCount - 1)!, 4);
+        AddHoldPill(ctx, r4, "DOWN", UserCommand.CameraRotateDown, _pal.SurfaceContainerHigh, 58, 32, 10.5f);
+        sheet.AddView(r4);
         return sheet;
     }
 
