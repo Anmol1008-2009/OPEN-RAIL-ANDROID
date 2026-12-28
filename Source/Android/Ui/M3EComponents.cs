@@ -3,7 +3,10 @@
 using System;
 using System.Collections.Generic;
 using Android.Content;
+using Android.Content.Res;
 using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.OS;
 using Android.Text;
 using Android.Views;
 using Android.Widget;
@@ -167,6 +170,140 @@ public static class M3EComponents
         MpvMotion.AttachPressFeedback(card, 0.96f, haptics: true);
         parent.AddView(card);
         return (card, Refresh);
+    }
+
+    /// <summary>
+    /// Handle for an M3E switch row. User taps (switch or row) raise the callback;
+    /// PROGRAMMATIC Checked assignment (profile presets syncing the UI) stays silent —
+    /// matching the old LauncherTheme.MakeSwitchRow proxy semantics so profile-apply
+    /// code cannot accidentally mark the profile "Custom".
+    /// </summary>
+    public sealed class M3ESwitchRow
+    {
+        readonly Google.Android.Material.Switches.MaterialSwitch _sw;
+        readonly Action<bool> _onChanged;
+        bool _suppressCallback;
+
+        internal M3ESwitchRow(Google.Android.Material.Switches.MaterialSwitch sw, Action<bool> onChanged)
+        {
+            _sw = sw;
+            _onChanged = onChanged;
+            sw.CheckedChange += (_, e) =>
+            {
+                if (!_suppressCallback) _onChanged(e.IsChecked);
+            };
+        }
+
+        public bool Checked
+        {
+            get => _sw.Checked;
+            set { _suppressCallback = true; try { _sw.Checked = value; } finally { _suppressCallback = false; } }
+        }
+
+        /// <summary>User-visible toggle path (raises the callback).</summary>
+        internal void ToggleFromUser() => _sw.Checked = !_sw.Checked;
+
+        public Google.Android.Material.Switches.MaterialSwitch Inner => _sw;
+    }
+
+    /// <summary>
+    /// Official Material 3 switch row — Google's Material Components MaterialSwitch
+    /// (real M3E geometry + motion) tinted per-instance from the engine's CURRENT
+    /// palette, so all 32 palettes / AMOLED / dynamic color keep driving it while the
+    /// launcher theme stays palette-neutral. Whole row is clickable (56dp M3 list-item
+    /// height); the switch itself must NOT get its own Click handler (it toggles
+    /// internally — a second toggle would cancel out).
+    /// </summary>
+    public static M3ESwitchRow MakeSwitchRow(Context ctx, LinearLayout parent, string label, bool initial, Action<bool> onChanged)
+    {
+        var p = MpvThemeEngine.Current;
+        var row = new LinearLayout(ctx) { Orientation = Orientation.Horizontal, Clickable = true, Focusable = true };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetMinimumHeight(MpvThemeEngine.Dp(ctx, 56));
+        row.SetPadding(MpvThemeEngine.Dp(ctx, 16), MpvThemeEngine.Dp(ctx, 4), MpvThemeEngine.Dp(ctx, 12), MpvThemeEngine.Dp(ctx, 4));
+        row.Background = MpvShapes.WithRipple(new ColorDrawable(Color.Transparent), MpvThemeEngine.WithAlpha(p.OnSurface, 0.06f));
+
+        var lbl = MpvComponents.MakeText(ctx, label, 14f, p.OnSurface, MpvThemeEngine.BodyMedium);
+        lbl.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
+        {
+            RightMargin = MpvThemeEngine.Dp(ctx, 12),
+        };
+        row.AddView(lbl);
+
+        var sw = new Google.Android.Material.Switches.MaterialSwitch(ctx) { Checked = initial };
+        var stateArray = new[] { new[] { global::Android.Resource.Attribute.StateChecked }, new[] { 0 } };
+        sw.ThumbTintList = new ColorStateList(stateArray, new[] { p.OnPrimary, p.Outline });
+        sw.TrackTintList = new ColorStateList(stateArray, new[] { p.Primary, p.SurfaceContainerHighest });
+
+        var handle = new M3ESwitchRow(sw, onChanged);
+        row.Click += (_, _) => handle.ToggleFromUser();
+        MpvMotion.AttachPressFeedback(row, 0.985f);
+        parent.AddView(row);
+        return handle;
+    }
+
+    /// <summary>
+    /// M3E expressive slider: thick 14dp rounded track (accent-filled active portion over
+    /// surface-container inactive), large stroked thumb that reads as "cut out" of the
+    /// track, generous 44dp touch height. Drop-in styled SeekBar — same ProgressChanged
+    /// wiring as the old MakeSeekBar.
+    /// </summary>
+    public static SeekBar MakeSlider(Context ctx, int max, int progress, string? accentHex = null)
+    {
+        var p = MpvThemeEngine.Current;
+        var accent = string.IsNullOrEmpty(accentHex) ? p.Primary : LauncherTheme.ResolveAccent(accentHex!);
+        var sb = new SeekBar(ctx) { Max = Math.Max(1, max), Progress = Math.Clamp(progress, 0, Math.Max(1, max)), SplitTrack = false };
+        sb.SetMinimumHeight(MpvThemeEngine.Dp(ctx, 44));
+        sb.SetPadding(MpvThemeEngine.Dp(ctx, 12), MpvThemeEngine.Dp(ctx, 6), MpvThemeEngine.Dp(ctx, 12), MpvThemeEngine.Dp(ctx, 6));
+
+        var thumb = new GradientDrawable();
+        thumb.SetColor(accent);
+        thumb.SetCornerRadius(MpvThemeEngine.DpF(ctx, 6f));
+        thumb.SetSize(MpvThemeEngine.Dp(ctx, 10), MpvThemeEngine.Dp(ctx, 34));
+        thumb.SetStroke(MpvThemeEngine.Dp(ctx, 3), p.Background);
+        sb.SetThumb(thumb);
+
+        var trackBg = new GradientDrawable();
+        trackBg.SetColor(p.SurfaceContainerHighest);
+        trackBg.SetCornerRadius(MpvThemeEngine.DpF(ctx, 7f));
+        var trackFill = new ScaleDrawable(MpvShapes.Rounded(ctx, accent, 7f), GravityFlags.Left, 1f, 0f);
+        trackFill.SetLevel(1);
+        var layer = new LayerDrawable(new Drawable[] { trackBg, trackFill });
+        layer.SetId(0, global::Android.Resource.Id.Background);
+        layer.SetId(1, global::Android.Resource.Id.Progress);
+        layer.SetLayerHeight(0, MpvThemeEngine.Dp(ctx, 14));
+        layer.SetLayerGravity(0, GravityFlags.CenterVertical);
+        layer.SetLayerHeight(1, MpvThemeEngine.Dp(ctx, 14));
+        layer.SetLayerGravity(1, GravityFlags.CenterVertical);
+        sb.ProgressDrawable = layer;
+        return sb;
+    }
+
+    /// <summary>
+    /// M3E section header for grouped settings: expressive 17sp semi-bold title with an
+    /// optional 12sp helper line. Replaces the old one-accent-bar-per-card walls —
+    /// sections group controls by the TASK they serve, cards only where containment
+    /// has a purpose.
+    /// </summary>
+    public static LinearLayout MakeSectionTitle(Context ctx, LinearLayout parent, string title, string? subtitle = null, int topMarginDp = 22)
+    {
+        var p = MpvThemeEngine.Current;
+        var box = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        box.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = MpvThemeEngine.Dp(ctx, topMarginDp),
+            BottomMargin = MpvThemeEngine.Dp(ctx, 10),
+        };
+        var t = MpvComponents.MakeText(ctx, title, 17f, p.OnSurface, MpvThemeEngine.BodySemiBold);
+        box.AddView(t);
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            var s = MpvComponents.MakeText(ctx, subtitle!, 12f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
+            s.SetPadding(0, MpvThemeEngine.Dp(ctx, 2), 0, 0);
+            box.AddView(s);
+        }
+        parent.AddView(box);
+        return box;
     }
 
     /// <summary>
