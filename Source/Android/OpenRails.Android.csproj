@@ -27,6 +27,10 @@
 
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6" />
+    <!-- Google's official Material Components (MaterialButton/MaterialSwitch/MaterialSlider/
+         Chips/Cards, M3 themes, Material You dynamic color) via the .NET bindings — used by
+         the M3 Expressive launcher redesign (Settings + Consist Studio). -->
+    <PackageReference Include="Xamarin.Google.Android.Material" Version="1.14.0.6" />
   </ItemGroup>
 
   <ItemGroup>

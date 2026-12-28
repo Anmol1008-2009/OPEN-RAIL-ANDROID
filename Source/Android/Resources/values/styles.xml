@@ -3,4 +3,15 @@
   <style name="AppTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
     <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
   </style>
+
+  <!-- Material 3 Expressive platform theme for the launcher (ui/11 redesign).
+       Official Material Components (MaterialButton/MaterialSwitch/MaterialSlider/
+       Chip/MaterialCardView) resolve their color roles, shapes and motion from a
+       Material3 theme; the engine's hand-built screens keep painting explicit
+       palette colors, so this change is visually neutral for them. Fullscreen +
+       cutout behavior preserved from AppTheme. The game activity keeps AppTheme. -->
+  <style name="LauncherM3Theme" parent="Theme.Material3.Dark.NoActionBar">
+    <item name="android:windowFullscreen">true</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+  </style>
 </resources>

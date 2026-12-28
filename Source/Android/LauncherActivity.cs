@@ -314,6 +314,10 @@ public class LauncherActivity : AndroidGameActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        // M3 Expressive platform theme (ui/11): must be set before the theme engine
+        // and ANY view construction so official Material Components resolve their
+        // theme attributes (color roles, shapes, typography) from Material3.
+        SetTheme(Resource.Style.LauncherM3Theme);
         ORTS.Common.CrashLogger.Install();
         MpvThemeEngine.Init(this);
         ControlLayoutPreferences.Load(this);
