@@ -180,11 +180,11 @@ public static class M3EComponents
     /// </summary>
     public sealed class M3ESwitchRow
     {
-        readonly Google.Android.Material.Switches.MaterialSwitch _sw;
+        readonly Google.Android.Material.MaterialSwitch _sw;
         readonly Action<bool> _onChanged;
         bool _suppressCallback;
 
-        internal M3ESwitchRow(Google.Android.Material.Switches.MaterialSwitch sw, Action<bool> onChanged)
+        internal M3ESwitchRow(Google.Android.Material.MaterialSwitch sw, Action<bool> onChanged)
         {
             _sw = sw;
             _onChanged = onChanged;
@@ -203,7 +203,7 @@ public static class M3EComponents
         /// <summary>User-visible toggle path (raises the callback).</summary>
         internal void ToggleFromUser() => _sw.Checked = !_sw.Checked;
 
-        public Google.Android.Material.Switches.MaterialSwitch Inner => _sw;
+        public Google.Android.Material.MaterialSwitch Inner => _sw;
     }
 
     /// <summary>
@@ -230,7 +230,7 @@ public static class M3EComponents
         };
         row.AddView(lbl);
 
-        var sw = new Google.Android.Material.Switches.MaterialSwitch(ctx) { Checked = initial };
+        var sw = new Google.Android.Material.MaterialSwitch(ctx) { Checked = initial };
         var stateArray = new[] { new[] { global::Android.Resource.Attribute.StateChecked }, new[] { 0 } };
         sw.ThumbTintList = new ColorStateList(stateArray, new[] { p.OnPrimary, p.Outline });
         sw.TrackTintList = new ColorStateList(stateArray, new[] { p.Primary, p.SurfaceContainerHighest });
