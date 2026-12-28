@@ -965,11 +965,18 @@ namespace Orts.Viewer3D
             if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
             {
                 CabTestState.Frame++;
-                int phase = CabTestState.Frame <= 180 ? 1 : CabTestState.Frame <= 360 ? 2 : CabTestState.Frame <= 540 ? 3 : CabTestState.Frame <= 720 ? 4 : 5;
+                if (!_fsrTestSaved)
+                {
+                    _fsrTestSaved = true;
+                    _userUpscaleMode = Processes.RenderProcess.AndroidUpscaleMode;
+                }
+                int phase = CabTestState.Frame <= 240 ? 1 : CabTestState.Frame <= 480 ? 2 : 3;
                 if (phase != CabTestState.Phase)
                 {
                     CabTestState.Phase = phase;
-                    Console.WriteLine($"CabBisectTest: phase {phase} entered at frame {CabTestState.Frame} (1=hide all, 2=hide big3 shell/panels/controllers, 3=hide small7 meters/seats/markings/valsad/blank, 4=hide MARKINGS only, 5=normal).");
+                    // A/B/A causality test for "interior draws + FSR resolve = black frame".
+                    Processes.RenderProcess.AndroidUpscaleMode = phase == 2 ? Math.Max(0, _userUpscaleMode) : 0;
+                    Console.WriteLine($"CabFSRTest: phase {phase} at frame {CabTestState.Frame} — upscaleMode={Processes.RenderProcess.AndroidUpscaleMode} (1=cab drawn FSR OFF, 2=cab drawn FSR ON, 3=cab drawn FSR OFF permanent). Cab visible in 1/3 but black in 2 => FSR+interior interaction confirmed; phase 3 leaves the session playable.");
                     _cabBisectLumPending = true;
                 }
                 if (!_cabManifestLogged)
@@ -1065,7 +1072,7 @@ namespace Orts.Viewer3D
         {
             try
             {
-                Console.WriteLine("CabBisectTest: interior manifest (first cab frame):");
+                Console.WriteLine("CabFSRTest: interior manifest (first cab frame):");
                 foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque])
                 {
                     string desc = kvp.Key?.GetType().Name ?? "null-material";
@@ -1101,20 +1108,35 @@ namespace Orts.Viewer3D
             try
             {
                 var tex = sm.DebugTexture;
-                if (tex == null || tex.IsDisposed || tex == SharedMaterialManager.MissingTexture || tex.Width < 4 || tex.Height < 4)
+                if (tex == null || tex.IsDisposed || tex == SharedMaterialManager.MissingTexture || tex.Width < 16 || tex.Height < 16)
                     return "gpu=n/a";
-                var px = new Color[16];
-                tex.GetData(0, new Rectangle(tex.Width / 2 - 2, tex.Height / 2 - 2, 4, 4), px, 0, 16);
-                long sum = 0;
-                int mn = 999, mx = -1;
-                for (int i = 0; i < 16; i++)
+                var px = new Color[256];
+                string P(int fx, int fy)
                 {
-                    int l = px[i].R + px[i].G + px[i].B;
-                    sum += l;
-                    if (l < mn) mn = l;
-                    if (l > mx) mx = l;
+                    int x = Math.Min(Math.Max(0, tex.Width * fx / 4 - 8), tex.Width - 16);
+                    int y = Math.Min(Math.Max(0, tex.Height * fy / 4 - 8), tex.Height - 16);
+                    tex.GetData(0, new Rectangle(x, y, 16, 16), px, 0, 256);
+                    long sum = 0;
+                    int mn = 999999, mx = -1;
+                    for (int i = 0; i < 256; i++)
+                    {
+                        int l = px[i].R + px[i].G + px[i].B;
+                        sum += l;
+                        if (l < mn) mn = l;
+                        if (l > mx) mx = l;
+                    }
+                    return $"{sum / 768}/{mn / 3}-{mx / 3}";
                 }
-                return $"gpuCenter(avg={sum / 48} min={mn} max={mx} p0={px[0].R},{px[0].G},{px[0].B},{px[0].A})";
+                // avg/perChannel min-max at center for every cab texture; quarter+third points
+                // additionally for the ones that read dark in fix/06 (Controllers, CABMeters,
+                // PATCHSeat) to tell "dark artwork center" from "black everywhere".
+                string name = System.IO.Path.GetFileName(sm.TexturePath ?? string.Empty);
+                bool extra = string.Equals(name, "KRG_CAB_Controllers.ace", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(name, "KRG_CABMeters.ace", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(name, "PATCHSeat.ace", StringComparison.OrdinalIgnoreCase);
+                string s = $"gpu c={P(2, 2)}";
+                if (extra) s += $" q={P(1, 1)} t={P(3, 3)}";
+                return s + " (avg/min-max per channel)";
             }
             catch (Exception ex)
             {
@@ -1143,17 +1165,15 @@ namespace Orts.Viewer3D
 
 #if ANDROID
         /// <summary>
-        /// Shared state of the automatic black-cab BISECTION test v2 (render thread only).
-        /// fix/05 verdict: the cabview SceneryMaterial group paints the screen black
-        /// (phase lum (0,0) with shell shown, (157,*) with it hidden). ALL 28 interior
-        /// prims are cabview materials, so v2 splits them by texture name:
-        ///   Phase 1 (frames 1-180):  hide ALL interior prims (baseline re-verify)
-        ///   Phase 2 (181-360):       hide shell+panels+controllers (the "big 3") — small 7 show
-        ///   Phase 3 (361-540):       hide meters/seats/markings/valsad/blank (the "small 7") — big 3 show
-        ///   Phase 4 (541-720):       hide ONLY KRG_WAP4_MARKINGS.ace (the NPOT 2000x2000 suspect)
-        ///   Phase 5 (721+):          normal rendering
-        /// Back-buffer luma at fixed frames + transitions gives an objective verdict per
-        /// phase in the log — no eyeballs required.
+        /// Shared state of the automatic black-cab FSR A/B/A causality test (render thread).
+        /// fix/06 verdict: ANY interior (cabview) subset blacks the ENTIRE frame — even the
+        /// sky strip no cab geometry covers — so the frame itself is corrupted when interior
+        /// prims draw with the FSR resolve active. This test proves causality:
+        ///   Phase 1 (frames 1-240):   cab drawn, FSR OFF (direct render — baseline path)
+        ///   Phase 2 (241-480):        cab drawn, FSR back ON (user's upscale mode)
+        ///   Phase 3 (481+):           cab drawn, FSR OFF permanently (fix candidate)
+        /// Cab visible in 1/3 + black in 2 => FSR-resolve + interior interaction is the
+        /// black cab, and phase 3 leaves the session playable. Luma probes per phase.
         /// </summary>
         public static class CabTestState
         {
@@ -1161,36 +1181,12 @@ namespace Orts.Viewer3D
             public static int Frame;
         }
 
-        static readonly string[] CabBig3 = { "KRG_CAB_ShellG.ace", "KRG_CAB_Panels.ace", "KRG_CAB_Controllers.ace" };
-        static readonly string[] CabSmall7 = { "blank.ace", "KRG_CABMeters.ace", "PATCHSeat.ace", "KRG_CAB_Seat.ace", "KRG_CAB_SeatMetal.ace", "KRG_WAP4_MARKINGS.ace", "KRG_WAP4_VALSAD_22940.ace" };
-
-        static bool InNameList(string[] list, string name)
-        {
-            for (int i = 0; i < list.Length; i++)
-                if (string.Equals(list[i], name, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
-
-        /// <summary>Per-phase interior-material visibility filter (true = hidden).</summary>
-        static bool CabGroupHidden(Material m, int phase)
-        {
-            if (phase == 1) return true;                     // hide everything
-            if (!(m is SceneryMaterial sm)) return false;    // other/unknown interior materials: show
-            string name = System.IO.Path.GetFileName(sm.TexturePath ?? string.Empty);
-            bool inBig3 = InNameList(CabBig3, name);
-            switch (phase)
-            {
-                case 2: return inBig3;                                                          // small 7 show
-                case 3: return InNameList(CabSmall7, name);                                     // big 3 show
-                case 4: return string.Equals(name, "KRG_WAP4_MARKINGS.ace", StringComparison.OrdinalIgnoreCase);
-                default: return false;
-            }
-        }
-
         int _lumProbeFrame;
         int _lumProbeCount;
         bool _cabBisectLumPending;
         bool _cabManifestLogged;
+        bool _fsrTestSaved;
+        int _userUpscaleMode = 2;
 
         /// <summary>
         /// Reads two tiny 16x16 strips off the CURRENTLY BOUND framebuffer (the back buffer at
@@ -1316,15 +1312,6 @@ namespace Orts.Viewer3D
                 {
                     if (sequenceMaterial.Value.Count == 0)
                         continue;
-#if ANDROID
-                    // Bisection filter v2: per-group interior hiding (see CabGroupHidden).
-                    if (CabTestState.Phase >= 1 && CabTestState.Phase <= 4 &&
-                        (i == (int)RenderPrimitiveSequence.InteriorOpaque || i == (int)RenderPrimitiveSequence.InteriorBlended))
-                    {
-                        if (CabGroupHidden(sequenceMaterial.Key, CabTestState.Phase))
-                            continue;
-                    }
-#endif
                     if (sequenceMaterial.Key == DummyBlendedMaterial)
                     {
                         // Blended: multiple materials, group by material as much as possible without destroying ordering.

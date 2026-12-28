@@ -40,8 +40,8 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Log.Info("OpenRails", "BuildStamp: fix/06-cab-truth (bisect v2: big3/small7/MARKINGS group verdicts + GPU texture readback in manifest) 2026-12-28");
-        Console.WriteLine("BuildStamp: fix/06-cab-truth (bisect v2: big3/small7/MARKINGS group verdicts + GPU texture readback in manifest) 2026-12-28");
+        Log.Info("OpenRails", "BuildStamp: fix/07-fsr-cab (FSR A/B/A causality test: cab drawn FSR-off / FSR-on / FSR-off-permanent + multi-point GPU texture sampling) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/07-fsr-cab (FSR A/B/A causality test: cab drawn FSR-off / FSR-on / FSR-off-permanent + multi-point GPU texture sampling) 2026-12-28");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
