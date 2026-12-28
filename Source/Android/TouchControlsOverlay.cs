@@ -1084,7 +1084,8 @@ public sealed class TouchControlsOverlay : FrameLayout
             Focusable = true,
             ContentDescription = contentDesc,
         };
-        pill.SetImportantForAccessibility((int)ImportantForAccessibility.Yes);
+        // (ContentDescription + auto a11y focus is sufficient; SetImportantForAccessibility
+        // is not bound in this API level's View binding.)
         pill.LayoutParameters = new LinearLayout.LayoutParams(DpS(widthDp), DpS(heightDp));
 
         Color fill = isTinted
@@ -1099,7 +1100,7 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         var iconTint = isTinted ? MpvThemeEngine.AccessibleContentColor(fill) : _pal.OnSurface;
         var icon = MpvComponents.MakeIcon(ctx, iconRes, iconDp, iconTint);
-        icon.LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, (int)GravityFlags.Center);
+        icon.LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center);
         pill.AddView(icon);
 
         AttachHoldCommand(pill, command);
