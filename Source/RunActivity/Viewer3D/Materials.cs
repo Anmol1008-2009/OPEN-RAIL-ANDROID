@@ -61,9 +61,6 @@ namespace Orts.Viewer3D
         readonly List<string> SweepKeysScratch = new List<string>();
         readonly List<Texture2D> SweepDisposeScratch = new List<Texture2D>();
         readonly List<KeyValuePair<string, long>> EvictSortScratch = new List<KeyValuePair<string, long>>();
-#if ANDROID
-        readonly HashSet<string> _sweptCabProtected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-#endif
         long TotalTextureBytes;
         long LruClock;
 
@@ -301,15 +298,10 @@ namespace Orts.Viewer3D
                 if (!kvp.Value)
                 {
 #if ANDROID
-                    // Cab textures are few and small: never sweep them mid-session. A disposed
-                    // cab texture handle renders the whole cab interior black (user-reported
-                    // Dec 27), and re-loading them mid-drive would stutter — just keep them.
+                    // Cab textures are few and small: never sweep them mid-session — a disposed
+                    // cab texture handle renders the cab interior black.
                     if (kvp.Key.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        if (_sweptCabProtected.Add(kvp.Key))
-                            Console.WriteLine($"TexSweep: protected cabview texture from disposal: {kvp.Key}");
                         continue;
-                    }
 #endif
                     SweepKeysScratch.Add(kvp.Key);
                 }
@@ -993,7 +985,7 @@ namespace Orts.Viewer3D
         readonly SceneryMaterialOptions Options;
         readonly float MipMapBias;
         protected Texture2D Texture;
-        internal readonly string TexturePath;
+        private readonly string TexturePath;
         protected Texture2D NightTexture;
         byte AceAlphaBits;   // the number of bits in the ace file's alpha channel 
         IEnumerator<EffectPass> ShaderPassesDarkShade;
@@ -1219,9 +1211,6 @@ namespace Orts.Viewer3D
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
         {
-#if ANDROID
-            CabMatProbe(renderItems);
-#endif
             var shader = Viewer.MaterialManager.SceneryShader;
 
             ShaderPasses.Reset();
@@ -1249,73 +1238,6 @@ namespace Orts.Viewer3D
                 }
             }
         }
-
-#if ANDROID
-        internal bool IsCabViewMaterial => !string.IsNullOrEmpty(TexturePath) && TexturePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
-        internal Texture2D DebugTexture => Texture;
-
-        static int _cabMatProbeCount;
-        static int _worldMatProbeCount;
-        static readonly HashSet<string> _cabMatProbed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>
-        /// One-shot diagnostics for the black-cab hunt: logs the full render state of the first
-        /// few cabview materials (and 3 world materials for comparison) while the 3D cab camera
-        /// is active — texture health, technique, alpha, lighting and the first item's world
-        /// matrix. Everything is bounded so this can never spam or stall the render thread.
-        /// </summary>
-        void CabMatProbe(IEnumerable<RenderItem> renderItems)
-        {
-            try
-            {
-                if (Viewer.Camera == null || Viewer.Camera.Style != Camera.Styles.ThreeDimCab)
-                    return;
-                bool isCab = !string.IsNullOrEmpty(TexturePath) && TexturePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (isCab)
-                {
-                    if (_cabMatProbeCount >= 8 || !_cabMatProbed.Add(TexturePath))
-                        return;
-                    _cabMatProbeCount++;
-                }
-                else
-                {
-                    if (_worldMatProbeCount >= 3)
-                        return;
-                    _worldMatProbeCount++;
-                }
-
-                string texInfo;
-                if (Texture == null) texInfo = "null";
-                else if (Texture.IsDisposed) texInfo = "DISPOSED!!";
-                else if (Texture == SharedMaterialManager.MissingTexture) texInfo = "MISSING(gray)";
-                else texInfo = $"{Texture.Format} {Texture.Width}x{Texture.Height}";
-
-                string itemInfo = "no-items";
-                foreach (var item in renderItems)
-                {
-                    var m = item.XNAMatrix;
-                    float c0 = (float)Math.Sqrt(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13);
-                    // Draw-time geometry truth: does this batch actually carry vertices/indices?
-                    string geo;
-                    if (item.RenderPrimitive is ShapePrimitive sp)
-                        geo = $" prim=ShapePrimitive prims={sp.PrimitiveCount} idx={(sp.IndexBuffer?.IndexCount ?? -1)}";
-                    else if (item.RenderPrimitive != null)
-                        geo = $" prim={item.RenderPrimitive.GetType().Name}";
-                    else
-                        geo = " prim=null!!";
-                    itemInfo = $"finite={float.IsFinite(m.M11) && float.IsFinite(m.M22) && float.IsFinite(m.M33) && float.IsFinite(m.M44)} col0len={c0:F2} pos=({m.M41:F1},{m.M42:F1},{m.M43:F1}){geo}";
-                    break;
-                }
-
-                var shader = Viewer.MaterialManager.SceneryShader;
-                Console.WriteLine($"{(isCab ? "CabMatProbe" : "WorldMatProbe")}[{(isCab ? _cabMatProbeCount : _worldMatProbeCount)}]: path={TexturePath} tex={texInfo} aceAlpha={AceAlphaBits} tech={shader.CurrentTechnique?.Name} litDiff={shader.LightingDiffuse} sunY={Viewer.MaterialManager.sunDirection.Y:F2} opts={Options} item0={itemInfo}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"CabMatProbe error: {ex.Message}");
-            }
-        }
-#endif
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {

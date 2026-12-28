@@ -42,50 +42,6 @@ namespace Orts.Viewer3D
         [DllImport("libGLESv3.so", EntryPoint = "glGetError")]
         static extern int glGetError();
 
-        [DllImport("libGLESv3.so", EntryPoint = "glReadPixels")]
-        static extern void glReadPixels(int x, int y, int width, int height, int format, int type, IntPtr pixels);
-
-        const int GL_RGBA = 0x1908;
-        const int GL_UNSIGNED_BYTE = 0x1401;
-
-        /// <summary>
-        /// Reads a small strip from the CURRENTLY BOUND framebuffer (the back buffer at the
-        /// end of the frame) and returns its average luma (0-255). out luma is -1 when the
-        /// read could not be performed.
-        /// SAFETY: this deliberately does NOT call glBindFramebuffer — binding an FBO behind
-        /// MonoGame's state cache desynced it and corrupted subsequent frames (the Dec 28
-        /// "quarter display" regression). glReadPixels itself changes no state.
-        /// Diagnostics only: keep strips tiny and calls rare (each read forces a pipeline flush).
-        /// NOTE: GL origin is bottom-left, so callers pass y measured from the bottom.
-        /// </summary>
-        public static bool TryReadBackbufferStripLuma(int x, int y, int width, int height, out int luma)
-        {
-            luma = -1;
-            if (_disabled || width <= 0 || height <= 0) return false;
-            if (!EnsureGles3Supported()) return false;
-            IntPtr buf = IntPtr.Zero;
-            try
-            {
-                buf = Marshal.AllocHGlobal(width * height * 4);
-                glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-                var bytes = new byte[width * height * 4];
-                Marshal.Copy(buf, bytes, 0, bytes.Length);
-                long sum = 0;
-                for (int i = 0; i + 2 < bytes.Length; i += 4) sum += bytes[i] + bytes[i + 1] + bytes[i + 2];
-                luma = (int)(sum / (width * height * 3L));
-                return true;
-            }
-            catch
-            {
-                luma = -1;
-                return false;
-            }
-            finally
-            {
-                if (buf != IntPtr.Zero) Marshal.FreeHGlobal(buf);
-            }
-        }
-
         static bool EnsureGles3Supported()
         {
             if (_checkedGles3) return !_disabled;

@@ -960,31 +960,6 @@ namespace Orts.Viewer3D
                 }
             }
 
-            // Black-cab bisection test — see CabTestState. Frame counter advances only
-            // while the 3D cab camera is active, so switching views pauses the test.
-            if (Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
-            {
-                CabTestState.Frame++;
-                if (!_fsrTestSaved)
-                {
-                    _fsrTestSaved = true;
-                    _userUpscaleMode = Processes.RenderProcess.AndroidUpscaleMode;
-                }
-                int phase = CabTestState.Frame <= 240 ? 1 : CabTestState.Frame <= 480 ? 2 : 3;
-                if (phase != CabTestState.Phase)
-                {
-                    CabTestState.Phase = phase;
-                    // A/B/A causality test for "interior draws + FSR resolve = black frame".
-                    Processes.RenderProcess.AndroidUpscaleMode = phase == 2 ? Math.Max(0, _userUpscaleMode) : 0;
-                    Console.WriteLine($"CabFSRTest: phase {phase} at frame {CabTestState.Frame} — upscaleMode={Processes.RenderProcess.AndroidUpscaleMode} (1=cab drawn FSR OFF, 2=cab drawn FSR ON, 3=cab drawn FSR OFF permanent). Cab visible in 1/3 but black in 2 => FSR+interior interaction confirmed; phase 3 leaves the session playable.");
-                    _cabBisectLumPending = true;
-                }
-                if (!_cabManifestLogged)
-                {
-                    _cabManifestLogged = true;
-                    LogInteriorManifest();
-                }
-            }
 #endif
             if (PendingScreenMaterials.Count > 0)
             {
@@ -1018,14 +993,22 @@ namespace Orts.Viewer3D
                 if (logging) Console.WriteLine("  }");
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1, 0);
-                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+                // fix/08: when FSR is active the interior (3D cab) and Labels sequences are
+                // EXCLUDED from the off-screen scene surface — they draw full-resolution after
+                // the resolve instead (see the useFsr tail below). User-confirmed (fix/07 A/B/A
+                // test): interior draws into the FSR scene surface corrupt the whole frame.
+                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.InteriorOpaque : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
             else
             {
                 if (logging) Console.WriteLine("  DrawSimple {");
                 graphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
-                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.CabBlended : (int)RenderPrimitiveSequence.Sentinel);
+                // fix/08: when FSR is active the interior (3D cab) and Labels sequences are
+                // EXCLUDED from the off-screen scene surface — they draw full-resolution after
+                // the resolve instead (see the useFsr tail below). User-confirmed (fix/07 A/B/A
+                // test): interior draws into the FSR scene surface corrupt the whole frame.
+                DrawSequencesRange(graphicsDevice, logging, useFsr ? (int)RenderPrimitiveSequence.Sky : 0, useFsr ? (int)RenderPrimitiveSequence.InteriorOpaque : (int)RenderPrimitiveSequence.Sentinel);
                 if (logging) Console.WriteLine("  }");
             }
 
@@ -1048,189 +1031,14 @@ namespace Orts.Viewer3D
                 graphicsDevice.BlendState = BlendState.Opaque;
                 graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                 DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
-                DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabBlended, (int)RenderPrimitiveSequence.Sentinel);
-            }
-#if ANDROID
-            // End-of-frame diagnostics: bisection luma mid-phase + at transitions + general probe.
-            if (CabTestState.Phase != 0 &&
-                (CabTestState.Frame == 120 || CabTestState.Frame == 270 || CabTestState.Frame == 450 || CabTestState.Frame == 630 || CabTestState.Frame == 810 || _cabBisectLumPending))
-            {
-                _cabBisectLumPending = false;
-                CabBisectLumProbe(graphicsDevice);
-            }
-            LumProbe(graphicsDevice);
-#endif
-        }
-
-#if ANDROID
-        /// <summary>
-        /// One-shot manifest of everything queued in the interior sequences on the first
-        /// cab frame: material type, item/triangle counts and cabview texture health.
-        /// This is the cast list of the 28 interior prims the bisection test flips on/off.
-        /// </summary>
-        void LogInteriorManifest()
-        {
-            try
-            {
-                Console.WriteLine("CabFSRTest: interior manifest (first cab frame):");
-                foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorOpaque])
-                {
-                    string desc = kvp.Key?.GetType().Name ?? "null-material";
-                    if (kvp.Key is SceneryMaterial sm)
-                    {
-                        var tex = sm.DebugTexture;
-                        string texInfo = tex == null ? "null" : (tex.IsDisposed ? "DISPOSED!!" : $"{tex.Format} {tex.Width}x{tex.Height}");
-                        desc += $" cabview={sm.IsCabViewMaterial} tex={texInfo} {CabTexGpuInfo(sm)} path={sm.TexturePath}";
-                    }
-                    int tris = 0;
-                    foreach (var it in kvp.Value)
-                        if (it.RenderPrimitive is ShapePrimitive spM) tris += spM.PrimitiveCount;
-                    Console.WriteLine($"  {desc} items={kvp.Value.Count} tris={tris}");
-                }
-                foreach (var kvp in RenderItems[(int)RenderPrimitiveSequence.InteriorBlended])
-                    Console.WriteLine($"  [blended] {kvp.Key?.GetType().Name ?? "null-material"} items={kvp.Value.Count}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"CabBisectTest manifest error: {ex.Message}");
+                // fix/08: Interior (3D cab) + Labels + CabBlended + Overlay draw here, at full
+                // resolution onto the back buffer, AFTER the FSR resolve. The cab is only queued
+                // in ThreeDimCab style (never in outside views), so this costs nothing elsewhere.
+                // Depth was cleared above => cab occludes correctly among itself; the FSR world
+                // keeps its performance and the cab renders crisp instead of corrupting the frame.
+                DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.InteriorOpaque, (int)RenderPrimitiveSequence.Sentinel);
             }
         }
-
-        /// <summary>
-        /// Reads the CENTER 4x4 pixels straight off the GPU texture (Texture2D.GetData) and
-        /// reports average/min/max luma + the first pixel. This is the ground truth for
-        /// "is the cab texture actually black in VRAM" — the C# object can be perfectly
-        /// healthy while the GPU contents are garbage if the upload path corrupted them.
-        /// One-shot (manifest time), tiny rect, fully exception-guarded.
-        /// </summary>
-        static string CabTexGpuInfo(SceneryMaterial sm)
-        {
-            try
-            {
-                var tex = sm.DebugTexture;
-                if (tex == null || tex.IsDisposed || tex == SharedMaterialManager.MissingTexture || tex.Width < 16 || tex.Height < 16)
-                    return "gpu=n/a";
-                var px = new Color[256];
-                string P(int fx, int fy)
-                {
-                    int x = Math.Min(Math.Max(0, tex.Width * fx / 4 - 8), tex.Width - 16);
-                    int y = Math.Min(Math.Max(0, tex.Height * fy / 4 - 8), tex.Height - 16);
-                    tex.GetData(0, new Rectangle(x, y, 16, 16), px, 0, 256);
-                    long sum = 0;
-                    int mn = 999999, mx = -1;
-                    for (int i = 0; i < 256; i++)
-                    {
-                        int l = px[i].R + px[i].G + px[i].B;
-                        sum += l;
-                        if (l < mn) mn = l;
-                        if (l > mx) mx = l;
-                    }
-                    return $"{sum / 768}/{mn / 3}-{mx / 3}";
-                }
-                // avg/perChannel min-max at center for every cab texture; quarter+third points
-                // additionally for the ones that read dark in fix/06 (Controllers, CABMeters,
-                // PATCHSeat) to tell "dark artwork center" from "black everywhere".
-                string name = System.IO.Path.GetFileName(sm.TexturePath ?? string.Empty);
-                bool extra = string.Equals(name, "KRG_CAB_Controllers.ace", StringComparison.OrdinalIgnoreCase)
-                          || string.Equals(name, "KRG_CABMeters.ace", StringComparison.OrdinalIgnoreCase)
-                          || string.Equals(name, "PATCHSeat.ace", StringComparison.OrdinalIgnoreCase);
-                string s = $"gpu c={P(2, 2)}";
-                if (extra) s += $" q={P(1, 1)} t={P(3, 3)}";
-                return s + " (avg/min-max per channel)";
-            }
-            catch (Exception ex)
-            {
-                return $"gpuReadbackERR:{ex.GetType().Name}:{ex.Message}";
-            }
-        }
-
-        void CabBisectLumProbe(GraphicsDevice graphicsDevice)
-        {
-            try
-            {
-                int backW = graphicsDevice.PresentationParameters.BackBufferWidth;
-                int backH = graphicsDevice.PresentationParameters.BackBufferHeight;
-                const int strip = 16;
-                int t = -1, c = -1;
-                AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, backH - strip, strip, strip, out t);
-                AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, (backH - strip) / 2, strip, strip, out c);
-                Console.WriteLine($"CabBisectLum: phase={CabTestState.Phase} f={CabTestState.Frame} back(t,c)=({t},{c}) bb={backW}x{backH}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"CabBisectLum error: {ex.Message}");
-            }
-        }
-#endif
-
-#if ANDROID
-        /// <summary>
-        /// Shared state of the automatic black-cab FSR A/B/A causality test (render thread).
-        /// fix/06 verdict: ANY interior (cabview) subset blacks the ENTIRE frame — even the
-        /// sky strip no cab geometry covers — so the frame itself is corrupted when interior
-        /// prims draw with the FSR resolve active. This test proves causality:
-        ///   Phase 1 (frames 1-240):   cab drawn, FSR OFF (direct render — baseline path)
-        ///   Phase 2 (241-480):        cab drawn, FSR back ON (user's upscale mode)
-        ///   Phase 3 (481+):           cab drawn, FSR OFF permanently (fix candidate)
-        /// Cab visible in 1/3 + black in 2 => FSR-resolve + interior interaction is the
-        /// black cab, and phase 3 leaves the session playable. Luma probes per phase.
-        /// </summary>
-        public static class CabTestState
-        {
-            public static int Phase;
-            public static int Frame;
-        }
-
-        int _lumProbeFrame;
-        int _lumProbeCount;
-        bool _cabBisectLumPending;
-        bool _cabManifestLogged;
-        bool _fsrTestSaved;
-        int _userUpscaleMode = 2;
-
-        /// <summary>
-        /// Reads two tiny 16x16 strips off the CURRENTLY BOUND framebuffer (the back buffer at
-        /// this point in the frame) and logs their average luma (0-255). Sparse schedule:
-        /// frames 5/240/720/1800 then every 1800, max 12 probes.
-        /// SAFETY: no glBindFramebuffer, no render-target GetData — the previous diag round's
-        /// raw FBO binding desynced MonoGame's state cache and corrupted the following frames
-        /// ("quarter display" regression, user-verified Dec 28). glReadPixels alone does not
-        /// change any GL state.
-        /// </summary>
-        void LumProbe(GraphicsDevice graphicsDevice)
-        {
-            _lumProbeFrame++;
-            // 5/240/720/1800 then every 900 frames: dense enough that even a short
-            // gameplay session (the loading phase burns the first ~1800 frames) gets
-            // several in-game samples.
-            bool probeNow = _lumProbeFrame == 5 || _lumProbeFrame == 240 || _lumProbeFrame == 720 || _lumProbeFrame == 1800 ||
-                            (_lumProbeFrame > 1800 && _lumProbeFrame % 900 == 0);
-            if (!probeNow || _lumProbeCount >= 12)
-                return;
-            _lumProbeCount++;
-
-            try
-            {
-                int backW = graphicsDevice.PresentationParameters.BackBufferWidth;
-                int backH = graphicsDevice.PresentationParameters.BackBufferHeight;
-                const int strip = 16;
-
-                // GL origin is bottom-left: "top" strip is the high-y one.
-                int backTop = -1, backCenter = -1;
-                bool topOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, backH - strip, strip, strip, out backTop);
-                bool centerOk = AndroidGlHelpers.TryReadBackbufferStripLuma((backW - strip) / 2, (backH - strip) / 2, strip, strip, out backCenter);
-                if (!topOk) backTop = -1;
-                if (!centerOk) backCenter = -1;
-
-                bool fsrLive = Processes.RenderProcess.AndroidUpscaleMode > 0 && RenderSurfaceMaterial != null && FsrShader != null && RenderSurface != null;
-                Console.WriteLine($"LumProbe[{_lumProbeCount}]: f={_lumProbeFrame} fsr={fsrLive} mode={Processes.RenderProcess.AndroidUpscaleMode} back(t,c)=({backTop},{backCenter}) bb={backW}x{backH} cab={Camera?.Style}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"LumProbe error: {ex.Message}");
-            }
-        }
-#endif
 
         void ResolveFsr(GraphicsDevice gd)
         {
