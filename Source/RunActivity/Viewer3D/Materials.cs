@@ -1157,15 +1157,16 @@ namespace Orts.Viewer3D
                 }
                 else
                 {
-                    // Solid rendering. Route to the no-clip *Opaque technique ONLY when the
-                    // material truly has no alpha (texture has no alpha channel AND no alpha
-                    // blending option). No clip() in the pixel shader => Mali Early-ZS/FPK and
-                    // Adreno LRZ stay active => hidden fragments (cab dash layers, overlapping
-                    // scenery) are rejected before pixel shading — a large fill-rate win in
-                    // cab-forward views. Alpha-cutout/blended materials keep their clip test.
+                    // Solid rendering — NO blending and NO alpha test requested, so the clip
+                    // test in PSImage can never fire (ReferenceAlpha=-1 => clip(a+eps) always
+                    // passes) and the no-clip *Opaque technique is PIXEL-IDENTICAL for every
+                    // solid material, even ones whose texture carries an unused alpha channel
+                    // (track ballast/sleepers!). Routing them through *Opaque keeps Mali
+                    // Early-ZS/FPK and Adreno LRZ active: hidden fragments (layered track,
+                    // cab dash stack, overlapping scenery) are rejected before pixel shading.
+                    // This is the forward-view fill-rate win in cab AND outside views.
                     shader.ReferenceAlpha = -1;
-                    if (AceAlphaBits == 0 && (Options & SceneryMaterialOptions.AlphaBlendingMask) == SceneryMaterialOptions.AlphaBlendingNone)
-                        isOpaque = true;
+                    isOpaque = true;
                 }
             }
 
