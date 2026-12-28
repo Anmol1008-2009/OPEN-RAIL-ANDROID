@@ -2222,14 +2222,14 @@ public class LauncherActivity : AndroidGameActivity
         var resVals = new[] { 0.50f, 0.65f, 0.75f, 0.90f, 1.00f };
         var (resSegRow, RefreshResSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "50%", "65%", "75%", "90%", "100%" },
             FindFloatIdx(resVals, _renderScale, 0.03f),
-            i => { _renderScale = resVals[i]; RefreshResSeg(i); MarkCustomIfUser(); },
+            i => { _renderScale = resVals[i];  MarkCustomIfUser(); },
             LauncherTheme.AccentCyan);
         resUpscaleCard.AddView(resSegRow);
 
         RowLabel(resUpscaleCard, "Upscaler");
         var (fsrSegRow, RefreshFsrSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "HW Bilinear", "FSR RCAS", "FSR 1.0 Full" },
             Math.Clamp(_upscaleMode, 0, 2),
-            i => { _upscaleMode = i; RefreshFsrSeg(i); MarkCustomIfUser(); },
+            i => { _upscaleMode = i;  MarkCustomIfUser(); },
             LauncherTheme.AccentAmber);
         resUpscaleCard.AddView(fsrSegRow);
 
@@ -2306,7 +2306,7 @@ public class LauncherActivity : AndroidGameActivity
         var forestVals = new[] { 0.50f, 0.75f, 0.90f };
         var (forestSegRow, RefreshForestSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "50%", "75%", "95%" },
             FindFloatIdx(forestVals, _forestDensity, 0.08f),
-            i => { _forestDensity = forestVals[i]; RefreshForestSeg(i); MarkCustomIfUser(); },
+            i => { _forestDensity = forestVals[i];  MarkCustomIfUser(); },
             LauncherTheme.AccentGreen);
         worldCard.AddView(forestSegRow);
 
@@ -2314,7 +2314,7 @@ public class LauncherActivity : AndroidGameActivity
         RowLabel(texCard, "Texture Format");
         var (texModeSegRow, RefreshTexModeSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "32-bit RGBA", "16-bit Low RAM", "ETC2 (4-8×)" },
             Math.Clamp(_textureMode, 0, 2),
-            i => { _textureMode = i; RefreshTexModeSeg(i); MarkCustomIfUser(); },
+            i => { _textureMode = i;  MarkCustomIfUser(); },
             LauncherTheme.AccentAmber);
         texCard.AddView(texModeSegRow);
 
@@ -2322,7 +2322,7 @@ public class LauncherActivity : AndroidGameActivity
         var texSzVals = new[] { 512, 1024, 2048 };
         var (texSzSegRow, RefreshTexSzSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "512px", "1024px", "2048px" },
             FindIntIdx(texSzVals, _maxTextureSize),
-            i => { _maxTextureSize = texSzVals[i]; RefreshTexSzSeg(i); MarkCustomIfUser(); },
+            i => { _maxTextureSize = texSzVals[i];  MarkCustomIfUser(); },
             LauncherTheme.AccentCyan);
         texCard.AddView(texSzSegRow);
 
@@ -2330,7 +2330,7 @@ public class LauncherActivity : AndroidGameActivity
         var budgetVals = new[] { 256, 384, 500, 1024 };
         var (budgetSegRow, RefreshBudgetSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "256 MB", "384 MB", "500 MB", "1024 MB" },
             FindIntIdx(budgetVals, _textureBudgetMb),
-            i => { _textureBudgetMb = budgetVals[i]; RefreshBudgetSeg(i); MarkCustomIfUser(); },
+            i => { _textureBudgetMb = budgetVals[i];  MarkCustomIfUser(); },
             LauncherTheme.AccentCyan);
         texCard.AddView(budgetSegRow);
 
@@ -2343,7 +2343,7 @@ public class LauncherActivity : AndroidGameActivity
             {
                 _maxAnisotropy = anisoVals[i];
                 _mipBias = mipBiasVals[i];
-                RefreshAnisoSeg(i);
+                
                 MarkCustomIfUser();
             },
             LauncherTheme.AccentCyan);
@@ -2353,7 +2353,7 @@ public class LauncherActivity : AndroidGameActivity
         RowLabel(effectsCard, "Shadow Resolution", 12.5f, false);
         var (shResSegRow, RefreshShResSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "512px", "1024px", "2048px" },
             FindIntIdx(texSzVals, _shadowResolution),
-            i => { _shadowResolution = texSzVals[i]; RefreshShResSeg(i); },
+            i => { _shadowResolution = texSzVals[i];  },
             LauncherTheme.AccentCyan);
         effectsCard.AddView(shResSegRow);
         var swShadows = M3EComponents.MakeSwitchRow(this, effectsCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; MarkCustomIfUser(); });
@@ -2417,7 +2417,7 @@ public class LauncherActivity : AndroidGameActivity
         var sndVals = new[] { 1, 3, 5 };
         var (sndSegRow, RefreshSndSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "Low", "Medium", "High" },
             FindIntIdx(sndVals, _soundDetailLevel),
-            i => { _soundDetailLevel = sndVals[i]; RefreshSndSeg(i); },
+            i => { _soundDetailLevel = sndVals[i];  },
             LauncherTheme.AccentCyan);
         audioCard.AddView(sndSegRow);
 
@@ -2444,7 +2444,7 @@ public class LauncherActivity : AndroidGameActivity
         var bpVals = new[] { 21, 42, 1000 };
         var (bpSegRow, RefreshBpSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "21 Std", "42 Fast", "1000 Max" },
             FindIntIdx(bpVals, _brakeChargingRate),
-            i => { _brakeChargingRate = bpVals[i]; RefreshBpSeg(i); },
+            i => { _brakeChargingRate = bpVals[i];  },
             LauncherTheme.AccentCyan);
         simCard.AddView(bpSegRow);
 
@@ -2467,7 +2467,7 @@ public class LauncherActivity : AndroidGameActivity
         RowLabel(simCard, "Cab Camera Vibration Level", 12.5f, false);
         var (vibSegRow, RefreshVibSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "Off", "Subtle", "Medium", "Heavy" },
             Math.Clamp(_carVibratingLevel, 0, 3),
-            i => { _carVibratingLevel = i; RefreshVibSeg(i); },
+            i => { _carVibratingLevel = i;  },
             LauncherTheme.AccentGreen);
         simCard.AddView(vibSegRow);
 
@@ -2480,14 +2480,14 @@ public class LauncherActivity : AndroidGameActivity
         RowLabel(unitsCard, "Speed & Distance Units", 12.5f, false);
         var (unitsSegRow, RefreshUnitsSeg) = M3EComponents.MakeSegmentedRow(this, UnitsValues,
             Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1),
-            i => { _unitsIdx = i; RefreshUnitsSeg(i); },
+            i => { _unitsIdx = i;  },
             LauncherTheme.AccentCyan);
         unitsCard.AddView(unitsSegRow);
 
         RowLabel(unitsCard, "Air Brake Pressure Units", 12.5f, false);
         var (pUnitsSegRow, RefreshPUnitsSeg) = M3EComponents.MakeSegmentedRow(this, PressureUnitsValues,
             Math.Clamp(_pressureUnitIdx, 0, PressureUnitsValues.Length - 1),
-            i => { _pressureUnitIdx = i; RefreshPUnitsSeg(i); },
+            i => { _pressureUnitIdx = i;  },
             LauncherTheme.AccentAmber);
         unitsCard.AddView(pUnitsSegRow);
 

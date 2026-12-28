@@ -82,7 +82,12 @@ public static class M3EComponents
                 RightMargin = i == labels.Length - 1 ? 0 : MpvThemeEngine.Dp(ctx, 2),
             };
             int idx = i;
-            b.Click += (_, _) => onSelected(idx);
+            // The row refreshes its OWN selection visual on click (component concern),
+            // then notifies the caller. Callers therefore never need to reference the
+            // Refresh action from inside their onSelected lambda — which would be a
+            // CS0841 "use before declaration" because Refresh is destructured from the
+            // same statement that creates this lambda.
+            b.Click += (_, _) => { Refresh(idx); onSelected(idx); };
             MpvMotion.AttachPressFeedback(b, 0.97f, haptics: true);
             row.AddView(b);
             segs.Add(b);
