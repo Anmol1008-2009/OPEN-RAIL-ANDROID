@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: fix/08-cab-fsr (cab draws full-res AFTER FSR resolve; all diag scaffolding removed) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/09-early-z (no-clip opaque techniques for alpha-free materials: Mali Early-ZS/FPK restored; cab-forward fill-rate fix) 2026-12-28");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);

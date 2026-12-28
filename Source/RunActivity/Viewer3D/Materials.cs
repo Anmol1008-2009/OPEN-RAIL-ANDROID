@@ -989,9 +989,13 @@ namespace Orts.Viewer3D
         protected Texture2D NightTexture;
         byte AceAlphaBits;   // the number of bits in the ace file's alpha channel 
         IEnumerator<EffectPass> ShaderPassesDarkShade;
+        IEnumerator<EffectPass> ShaderPassesDarkShadeOpaque;
         IEnumerator<EffectPass> ShaderPassesFullBright;
+        IEnumerator<EffectPass> ShaderPassesFullBrightOpaque;
         IEnumerator<EffectPass> ShaderPassesHalfBright;
+        IEnumerator<EffectPass> ShaderPassesHalfBrightOpaque;
         IEnumerator<EffectPass> ShaderPassesImage;
+        IEnumerator<EffectPass> ShaderPassesImageOpaque;
         IEnumerator<EffectPass> ShaderPassesVegetation;
         IEnumerator<EffectPass> ShaderPasses;
         public static readonly DepthStencilState DepthReadCompareLess = new DepthStencilState
@@ -1102,14 +1106,19 @@ namespace Orts.Viewer3D
             bool simplifyVariants = AndroidSimplifyVariants || !level9_3;
             bool useLevel9_3 = !simplifyVariants;
             if (ShaderPassesDarkShade == null) ShaderPassesDarkShade = shader.Techniques[useLevel9_3 ? "DarkShadeLevel9_3" : "DarkShadeLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesDarkShadeOpaque == null) ShaderPassesDarkShadeOpaque = shader.Techniques[useLevel9_3 ? "DarkShadeLevel9_3Opaque" : "DarkShadeLevel9_1Opaque"].Passes.GetEnumerator();
             if (ShaderPassesFullBright == null) ShaderPassesFullBright = shader.Techniques[useLevel9_3 ? "FullBrightLevel9_3" : "FullBrightLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesFullBrightOpaque == null) ShaderPassesFullBrightOpaque = shader.Techniques[useLevel9_3 ? "FullBrightLevel9_3Opaque" : "FullBrightLevel9_1Opaque"].Passes.GetEnumerator();
             if (ShaderPassesHalfBright == null) ShaderPassesHalfBright = shader.Techniques[useLevel9_3 ? "HalfBrightLevel9_3" : "HalfBrightLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesHalfBrightOpaque == null) ShaderPassesHalfBrightOpaque = shader.Techniques[useLevel9_3 ? "HalfBrightLevel9_3Opaque" : "HalfBrightLevel9_1Opaque"].Passes.GetEnumerator();
             if (ShaderPassesImage == null) ShaderPassesImage = shader.Techniques[useLevel9_3 ? "ImageLevel9_3" : "ImageLevel9_1"].Passes.GetEnumerator();
+            if (ShaderPassesImageOpaque == null) ShaderPassesImageOpaque = shader.Techniques[useLevel9_3 ? "ImageLevel9_3Opaque" : "ImageLevel9_1Opaque"].Passes.GetEnumerator();
             if (ShaderPassesVegetation == null) ShaderPassesVegetation = shader.Techniques[useLevel9_3 ? "VegetationLevel9_3" : "VegetationLevel9_1"].Passes.GetEnumerator();
 
             shader.LightingDiffuse = (Options & SceneryMaterialOptions.Diffuse) != 0 ? 1 : 0;
 
             // Set up for alpha blending and alpha test 
+            bool isOpaque = false;
             if (GetBlending())
             {
                 // Skip blend for near transparent alpha's (eliminates sorting issues for many simple alpha'd textures )
@@ -1148,8 +1157,15 @@ namespace Orts.Viewer3D
                 }
                 else
                 {
-                    // Solid rendering — restore pre-d9c2a2f ReferenceAlpha=-1 with standard techniques.
+                    // Solid rendering. Route to the no-clip *Opaque technique ONLY when the
+                    // material truly has no alpha (texture has no alpha channel AND no alpha
+                    // blending option). No clip() in the pixel shader => Mali Early-ZS/FPK and
+                    // Adreno LRZ stay active => hidden fragments (cab dash layers, overlapping
+                    // scenery) are rejected before pixel shading — a large fill-rate win in
+                    // cab-forward views. Alpha-cutout/blended materials keep their clip test.
                     shader.ReferenceAlpha = -1;
+                    if (AceAlphaBits == 0 && (Options & SceneryMaterialOptions.AlphaBlendingMask) == SceneryMaterialOptions.AlphaBlendingNone)
+                        isOpaque = true;
                 }
             }
 
@@ -1157,20 +1173,28 @@ namespace Orts.Viewer3D
             switch (Options & SceneryMaterialOptions.ShaderMask)
             {
                 case SceneryMaterialOptions.ShaderImage:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3"];
-                    ShaderPasses = ShaderPassesImage;
+                    shader.CurrentTechnique = shader.Techniques[isOpaque
+                        ? (simplifyVariants ? "ImageLevel9_1Opaque" : "ImageLevel9_3Opaque")
+                        : (simplifyVariants ? "ImageLevel9_1" : "ImageLevel9_3")];
+                    ShaderPasses = isOpaque ? ShaderPassesImageOpaque : ShaderPassesImage;
                     break;
                 case SceneryMaterialOptions.ShaderDarkShade:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3"];
-                    ShaderPasses = ShaderPassesDarkShade;
+                    shader.CurrentTechnique = shader.Techniques[isOpaque
+                        ? (simplifyVariants ? "DarkShadeLevel9_1Opaque" : "DarkShadeLevel9_3Opaque")
+                        : (simplifyVariants ? "DarkShadeLevel9_1" : "DarkShadeLevel9_3")];
+                    ShaderPasses = isOpaque ? ShaderPassesDarkShadeOpaque : ShaderPassesDarkShade;
                     break;
                 case SceneryMaterialOptions.ShaderHalfBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3"];
-                    ShaderPasses = ShaderPassesHalfBright;
+                    shader.CurrentTechnique = shader.Techniques[isOpaque
+                        ? (simplifyVariants ? "HalfBrightLevel9_1Opaque" : "HalfBrightLevel9_3Opaque")
+                        : (simplifyVariants ? "HalfBrightLevel9_1" : "HalfBrightLevel9_3")];
+                    ShaderPasses = isOpaque ? ShaderPassesHalfBrightOpaque : ShaderPassesHalfBright;
                     break;
                 case SceneryMaterialOptions.ShaderFullBright:
-                    shader.CurrentTechnique = shader.Techniques[simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3"];
-                    ShaderPasses = ShaderPassesFullBright;
+                    shader.CurrentTechnique = shader.Techniques[isOpaque
+                        ? (simplifyVariants ? "FullBrightLevel9_1Opaque" : "FullBrightLevel9_3Opaque")
+                        : (simplifyVariants ? "FullBrightLevel9_1" : "FullBrightLevel9_3")];
+                    ShaderPasses = isOpaque ? ShaderPassesFullBrightOpaque : ShaderPassesFullBright;
                     break;
                 case SceneryMaterialOptions.ShaderVegetation:
                 case SceneryMaterialOptions.ShaderVegetation | SceneryMaterialOptions.ShaderFullBright:
