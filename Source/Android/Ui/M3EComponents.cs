@@ -70,7 +70,7 @@ public static class M3EComponents
             b.SetSingleLine(true);
             b.Ellipsize = TextUtils.TruncateAt.End;
             b.SetIncludeFontPadding(false);
-            b.Gravity = (int)(GravityFlags.Center | GravityFlags.CenterVertical);
+            b.Gravity = GravityFlags.Center | GravityFlags.CenterVertical;
             b.SetMinWidth(0);
             b.SetMinHeight(0);
             b.SetPadding(MpvThemeEngine.Dp(ctx, 6), 0, MpvThemeEngine.Dp(ctx, 6), 0);
