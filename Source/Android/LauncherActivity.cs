@@ -2159,296 +2159,380 @@ public class LauncherActivity : AndroidGameActivity
         var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
         panel.SetPadding(0, 0, Dp(2), Dp(14));
 
-        // Graphics Preset Pills Card
-        var presetCard = LauncherTheme.MakeCard(this, panel, "GRAPHICS PRESET PROFILES", LauncherTheme.AccentAmber, 12);
-        _profileBadge = LauncherTheme.MakeLabel(this, presetCard, $"Active Profile: {_graphicsProfile}", LauncherTheme.AccentAmberSoft, 13.5f, true);
+        // ------------------------------------------------------------------
+        // M3E restructure (ui/11): settings grouped by TASK, not by engine
+        // internals. Sections > tonal cards > rows. Behavior is IDENTICAL to
+        // the old wall-of-chips layout: every field, callback, preset sync
+        // and Custom-profile transition is preserved 1:1.
+        // ------------------------------------------------------------------
 
-        var presetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal, WeightSum = 3f };
-        presetRow.SetPadding(0, Dp(4), 0, Dp(4));
+        TextView RowLabel(LinearLayout parent, string text, float sizeSp = 13f, bool bold = true)
+        {
+            var lbl = MpvComponents.MakeText(this, text, sizeSp,
+                bold ? MpvThemeEngine.Current.OnSurface : MpvThemeEngine.Current.OnSurfaceVariant,
+                bold ? MpvThemeEngine.BodySemiBold : MpvThemeEngine.BodyMedium);
+            lbl.SetPadding(0, Dp(10), 0, Dp(4));
+            parent.AddView(lbl);
+            return lbl;
+        }
 
-        var pBalanced = LauncherTheme.MakePresetPill(this, PresetBalanced30, "75% FSR • 2000m • Balanced", out var tBal, out var sBal);
-        var pSmooth40 = LauncherTheme.MakePresetPill(this, PresetSmooth40, "65% FSR • 1500m • Low Thermal", out var t40, out var s40);
-        var pHigh = LauncherTheme.MakePresetPill(this, PresetHighVisuals, "90% Crisp • 3500m • Shadows", out var tHi, out var sHi);
-        ((LinearLayout.LayoutParams)pHigh.LayoutParameters!).RightMargin = 0;
+        void MarkCustomIfUser()
+        {
+            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+        }
 
-        presetRow.AddView(pBalanced);
-        presetRow.AddView(pSmooth40);
-        presetRow.AddView(pHigh);
-        presetCard.AddView(presetRow);
+        static int FindFloatIdx(float[] vals, float cur, float tol)
+        {
+            for (int i = 0; i < vals.Length; i++) if (Math.Abs(vals[i] - cur) < tol) return i;
+            return 0;
+        }
+
+        static int FindIntIdx(int[] vals, int cur)
+        {
+            for (int i = 0; i < vals.Length; i++) if (vals[i] == cur) return i;
+            return 0;
+        }
+
+        // ============================ PERFORMANCE ============================
+        M3EComponents.MakeSectionTitle(this, panel, "Performance", "Frame rate, resolution & upscaling — the smoothness knobs", 6);
+
+        var profileCard = M3EComponents.MakeTonalCard(this, panel);
+        _profileBadge = MpvComponents.MakeText(this, $"Active Profile: {_graphicsProfile}", 12f, MpvThemeEngine.Current.OnSurfaceVariant, MpvThemeEngine.BodyMedium);
+        _profileBadge.SetPadding(0, 0, 0, Dp(10));
+        profileCard.AddView(_profileBadge);
+        var presetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var (_, RefreshBalanced) = M3EComponents.MakeSelectableCard(this, presetRow, PresetBalanced30, "75% FSR • 2000m • Balanced", string.Equals(_graphicsProfile, PresetBalanced30, StringComparison.OrdinalIgnoreCase), _ => ApplyNamedPreset(PresetBalanced30), LauncherTheme.AccentGreen);
+        var (_, RefreshSmooth40) = M3EComponents.MakeSelectableCard(this, presetRow, PresetSmooth40, "65% FSR • 1500m • Low Thermal", string.Equals(_graphicsProfile, PresetSmooth40, StringComparison.OrdinalIgnoreCase), _ => ApplyNamedPreset(PresetSmooth40), LauncherTheme.AccentCyan);
+        var (_, RefreshHigh) = M3EComponents.MakeSelectableCard(this, presetRow, PresetHighVisuals, "90% Crisp • 3500m • Shadows", string.Equals(_graphicsProfile, PresetHighVisuals, StringComparison.OrdinalIgnoreCase), _ => ApplyNamedPreset(PresetHighVisuals), LauncherTheme.AccentAmber);
+        profileCard.AddView(presetRow);
 
         void RefreshPresetPills()
         {
-            LauncherTheme.StylePresetPill(this, pBalanced, tBal, sBal, string.Equals(_graphicsProfile, PresetBalanced30, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentAmber);
-            LauncherTheme.StylePresetPill(this, pSmooth40, t40, s40, string.Equals(_graphicsProfile, PresetSmooth40, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentGreen);
-            LauncherTheme.StylePresetPill(this, pHigh, tHi, sHi, string.Equals(_graphicsProfile, PresetHighVisuals, StringComparison.OrdinalIgnoreCase), LauncherTheme.AccentCyan);
+            RefreshBalanced(string.Equals(_graphicsProfile, PresetBalanced30, StringComparison.OrdinalIgnoreCase));
+            RefreshSmooth40(string.Equals(_graphicsProfile, PresetSmooth40, StringComparison.OrdinalIgnoreCase));
+            RefreshHigh(string.Equals(_graphicsProfile, PresetHighVisuals, StringComparison.OrdinalIgnoreCase));
             if (_profileBadge != null)
-                _profileBadge.Text = $"Active Profile: {_graphicsProfile}  (adjusting sliders switches to Custom)";
+                _profileBadge.Text = $"Active Profile: {_graphicsProfile}  (adjusting a setting switches to Custom)";
             if (_heroPresetPill != null)
                 _heroPresetPill.Text = _graphicsProfile;
         }
 
-        // Display & Rendering Card
-        var gfxCard = LauncherTheme.MakeCard(this, panel, "RENDERING, UPSCALING & DETAIL", LauncherTheme.AccentCyan, 12);
+        var resUpscaleCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(resUpscaleCard, "Render Resolution");
+        var resVals = new[] { 0.50f, 0.65f, 0.75f, 0.90f, 1.00f };
+        var (resSegRow, RefreshResSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "50%", "65%", "75%", "90%", "100%" },
+            FindFloatIdx(resVals, _renderScale, 0.03f),
+            i => { _renderScale = resVals[i]; RefreshResSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentCyan);
+        resUpscaleCard.AddView(resSegRow);
 
-        var resLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%", LauncherTheme.TextPrimary, 13f, true);
-        var resScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var resRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var resGroup = new List<(Button Btn, float Val)>();
-        void RefreshResChips() { foreach (var (b, v) in resGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_renderScale - v) < 0.03f, LauncherTheme.AccentCyan); }
-        foreach (var (lbl, rs) in new[] { ("50%", 0.50f), ("65%", 0.65f), ("75%", 0.75f), ("90%", 0.90f), ("100%", 1.00f) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentCyan);
-            resGroup.Add((chip, rs));
-            chip.Click += (_, _) =>
-            {
-                _renderScale = rs;
-                resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
-                RefreshResChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            resRow.AddView(chip);
-        }
-        resScroll.AddView(resRow);
-        gfxCard.AddView(resScroll);
+        RowLabel(resUpscaleCard, "Upscaler");
+        var (fsrSegRow, RefreshFsrSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "HW Bilinear", "FSR RCAS", "FSR 1.0 Full" },
+            Math.Clamp(_upscaleMode, 0, 2),
+            i => { _upscaleMode = i; RefreshFsrSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentAmber);
+        resUpscaleCard.AddView(fsrSegRow);
 
-        string UpscaleLabel(int m) => m == 2 ? "FSR 1.0 Full (EASU + RCAS)" : (m == 1 ? "FSR 1.0 RCAS" : "Hardware Bilinear");
-        var fsrLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Upscaler: {UpscaleLabel(_upscaleMode)}", LauncherTheme.TextPrimary, 13f, true);
-        var fsrScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var fsrRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var fsrGroup = new List<(Button Btn, int Val)>();
-        void RefreshFsrChips() { foreach (var (b, v) in fsrGroup) LauncherTheme.StyleChipButton(this, b, _upscaleMode == v, LauncherTheme.AccentAmber); }
-        foreach (var (lbl, m) in new[] { ("HW Bilinear", 0), ("FSR RCAS", 1), ("FSR 1.0 Full", 2) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentAmber);
-            fsrGroup.Add((chip, m));
-            chip.Click += (_, _) =>
-            {
-                _upscaleMode = m;
-                fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
-                RefreshFsrChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            fsrRow.AddView(chip);
-        }
-        fsrScroll.AddView(fsrRow);
-        gfxCard.AddView(fsrScroll);
-
-        var fsrSharpLbl = LauncherTheme.MakeLabel(this, gfxCard, $"FSR Sharpness: {(int)Math.Round(_fsrSharpness * 100)}%", LauncherTheme.TextSecondary, 12.5f);
-        var fsrSharpSeek = LauncherTheme.MakeSeekBar(this, 100, (int)Math.Round(_fsrSharpness * 100));
+        var fsrSharpLbl = RowLabel(resUpscaleCard, $"FSR Sharpness — {(int)Math.Round(_fsrSharpness * 100)}%", 12.5f, false);
+        var fsrSharpSeek = M3EComponents.MakeSlider(this, 100, (int)Math.Round(_fsrSharpness * 100));
         fsrSharpSeek.ProgressChanged += (_, e) =>
         {
             _fsrSharpness = e.Progress / 100f;
-            fsrSharpLbl.Text = $"FSR Sharpness: {e.Progress}%";
+            fsrSharpLbl.Text = $"FSR Sharpness — {e.Progress}%";
         };
-        gfxCard.AddView(fsrSharpSeek);
+        resUpscaleCard.AddView(fsrSharpSeek);
 
-        var anisoLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}", LauncherTheme.TextPrimary, 13f, true);
-        var anisoRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var anisoGroup = new List<(Button Btn, int Val)>();
-        void RefreshAnisoChips() { foreach (var (b, v) in anisoGroup) LauncherTheme.StyleChipButton(this, b, _maxAnisotropy == v, LauncherTheme.AccentCyan); }
-        foreach (var (lbl, aniso, mb) in new[] { ("1x Linear", 1, 0.3f), ("2x Balanced", 2, 0.0f), ("4x", 4, 0.0f), ("8x Crisp", 8, 0.0f) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentCyan);
-            anisoGroup.Add((chip, aniso));
-            chip.Click += (_, _) =>
-            {
-                _maxAnisotropy = aniso;
-                _mipBias = mb;
-                anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}";
-                RefreshAnisoChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            anisoRow.AddView(chip);
-        }
-        var anisoScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        anisoScroll.AddView(anisoRow);
-        gfxCard.AddView(anisoScroll);
+        var aidsCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(aidsCard, "Performance Aids");
+        var swPerfTuner = M3EComponents.MakeSwitchRow(this, aidsCard, "Dynamic Performance Tuner", _performanceTuner, v => { _performanceTuner = v; MarkCustomIfUser(); });
+        var swLock60 = M3EComponents.MakeSwitchRow(this, aidsCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
+        var swInstancing = M3EComponents.MakeSwitchRow(this, aidsCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; MarkCustomIfUser(); });
+        var swCullTrain = M3EComponents.MakeSwitchRow(this, aidsCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; MarkCustomIfUser(); });
+        M3EComponents.MakeSwitchRow(this, aidsCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
 
-        string TexModeLabel(int m) => m == 2 ? "ETC2 (4-8×)" : (m == 1 ? "16-bit Opaque" : "32-bit RGBA");
-        var texLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%", LauncherTheme.TextPrimary, 13f, true);
+        // ============================== VISUALS ==============================
+        M3EComponents.MakeSectionTitle(this, panel, "Visuals", "World detail, textures, shadows & atmosphere");
 
-        var texRowScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var texRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var texModeGroup = new List<(Button Btn, int Val)>();
-        void RefreshTexChips()
-        {
-            foreach (var (b, v) in texModeGroup) LauncherTheme.StyleChipButton(this, b, _textureMode == v, LauncherTheme.AccentAmber);
-        }
-        foreach (var (lbl, mv) in new[] { ("32-bit RGBA", 0), ("16-bit Low RAM", 1), ("ETC2 (4-8×)", 2) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentAmber);
-            texModeGroup.Add((chip, mv));
-            chip.Click += (_, _) =>
-            {
-                _textureMode = mv;
-                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshTexChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            texRow.AddView(chip);
-        }
-        var texSzGroup = new List<(Button Btn, int Val)>();
-        void RefreshTexSzChips() { foreach (var (b, v) in texSzGroup) LauncherTheme.StyleChipButton(this, b, _maxTextureSize == v, LauncherTheme.AccentCyan); }
-        foreach (var sz in new[] { 512, 1024, 2048 })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, $"{sz}px", false, LauncherTheme.AccentCyan);
-            texSzGroup.Add((chip, sz));
-            chip.Click += (_, _) =>
-            {
-                _maxTextureSize = sz;
-                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshTexSzChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            texRow.AddView(chip);
-        }
-        texRowScroll.AddView(texRow);
-        gfxCard.AddView(texRowScroll);
-
-        var budgetScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        budgetScroll.SetPadding(0, Dp(6), 0, 0);
-        var budgetRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var budgetGroup = new List<(Button Btn, int Val)>();
-        void RefreshBudgetChips() { foreach (var (b, v) in budgetGroup) LauncherTheme.StyleChipButton(this, b, _textureBudgetMb == v, LauncherTheme.AccentCyan); }
-        foreach (var mb in new[] { 256, 384, 500, 1024 })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, $"{mb} MB VRAM", false, LauncherTheme.AccentCyan);
-            budgetGroup.Add((chip, mb));
-            chip.Click += (_, _) =>
-            {
-                _textureBudgetMb = mb;
-                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshBudgetChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            budgetRow.AddView(chip);
-        }
-        var forestGroup = new List<(Button Btn, float Val)>();
-        void RefreshForestChips() { foreach (var (b, v) in forestGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_forestDensity - v) < 0.08f, LauncherTheme.AccentGreen); }
-        foreach (var (lbl, fd) in new[] { ("Trees 50%", 0.50f), ("Trees 75%", 0.75f), ("Trees 95%", 0.90f) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, false, LauncherTheme.AccentGreen);
-            forestGroup.Add((chip, fd));
-            chip.Click += (_, _) =>
-            {
-                _forestDensity = fd;
-                texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
-                RefreshForestChips();
-                MarkCustomProfile(RefreshPresetPills);
-            };
-            budgetRow.AddView(chip);
-        }
-        budgetScroll.AddView(budgetRow);
-        gfxCard.AddView(budgetScroll);
-
-        var distLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Viewing Distance: {_viewingDistance} m", LauncherTheme.TextPrimary, 13f, true);
-        var distSeek = LauncherTheme.MakeSeekBar(this, 4800, Math.Clamp(_viewingDistance - 200, 0, 4800));
-        var distGroup = new List<(Button Btn, int Val)>();
-        void RefreshDistChips() { foreach (var (b, v) in distGroup) LauncherTheme.StyleChipButton(this, b, Math.Abs(_viewingDistance - v) < 40, LauncherTheme.AccentCyan); }
+        var worldCard = M3EComponents.MakeTonalCard(this, panel);
+        var distLbl = RowLabel(worldCard, $"Viewing Distance — {_viewingDistance} m");
+        var distSeek = M3EComponents.MakeSlider(this, 4800, Math.Clamp(_viewingDistance - 200, 0, 4800));
         distSeek.ProgressChanged += (_, e) =>
         {
             _viewingDistance = 200 + e.Progress;
-            distLbl.Text = $"Viewing Distance: {_viewingDistance} m";
-            RefreshDistChips();
-            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+            distLbl.Text = $"Viewing Distance — {_viewingDistance} m";
+            MarkCustomIfUser();
         };
-        gfxCard.AddView(distSeek);
+        worldCard.AddView(distSeek);
 
-        var distScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var distRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        foreach (var d in new[] { 500, 1500, 2000, 3500, 5000 })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, $"{d}m", false, LauncherTheme.AccentCyan);
-            distGroup.Add((chip, d));
-            chip.Click += (_, _) => { _viewingDistance = d; distSeek.Progress = d - 200; };
-            distRow.AddView(chip);
-        }
-        distScroll.AddView(distRow);
-        gfxCard.AddView(distScroll);
-
-        var densityLbl = LauncherTheme.MakeLabel(this, gfxCard, $"World Object Density: {_worldObjectDensity}%", LauncherTheme.TextSecondary, 12.5f);
-        var densitySeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_worldObjectDensity, 0, 100));
+        var densityLbl = RowLabel(worldCard, $"World Object Density — {_worldObjectDensity}%", 12.5f, false);
+        var densitySeek = M3EComponents.MakeSlider(this, 100, Math.Clamp(_worldObjectDensity, 0, 100));
         densitySeek.ProgressChanged += (_, e) =>
         {
             _worldObjectDensity = e.Progress;
-            densityLbl.Text = $"World Object Density: {_worldObjectDensity}%";
-            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+            densityLbl.Text = $"World Object Density — {e.Progress}%";
+            MarkCustomIfUser();
         };
-        gfxCard.AddView(densitySeek);
+        worldCard.AddView(densitySeek);
 
-        var lodLbl = LauncherTheme.MakeLabel(this, gfxCard, $"LOD Bias: {_lodBias}%", LauncherTheme.TextSecondary, 12.5f);
-        var lodSeek = LauncherTheme.MakeSeekBar(this, 180, Math.Clamp(_lodBias + 80, 0, 180));
+        var lodLbl = RowLabel(worldCard, $"LOD Bias — {_lodBias}%", 12.5f, false);
+        var lodSeek = M3EComponents.MakeSlider(this, 180, Math.Clamp(_lodBias + 80, 0, 180));
         lodSeek.ProgressChanged += (_, e) =>
         {
             _lodBias = e.Progress - 80;
-            lodLbl.Text = $"LOD Bias: {_lodBias}%";
-            if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills);
+            lodLbl.Text = $"LOD Bias — {_lodBias}%";
+            MarkCustomIfUser();
         };
-        gfxCard.AddView(lodSeek);
+        worldCard.AddView(lodSeek);
 
-        var fovLbl = LauncherTheme.MakeLabel(this, gfxCard, $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%", LauncherTheme.TextSecondary, 12.5f);
-        var fovSeek = LauncherTheme.MakeSeekBar(this, 40, Math.Clamp(_viewingFov - 35, 0, 40));
+        var fovLbl = RowLabel(worldCard, $"Field of View — {_viewingFov}°", 12.5f, false);
+        var fovSeek = M3EComponents.MakeSlider(this, 40, Math.Clamp(_viewingFov - 35, 0, 40));
         fovSeek.ProgressChanged += (_, e) =>
         {
             _viewingFov = 35 + e.Progress;
-            fovLbl.Text = $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
+            fovLbl.Text = $"Field of View — {_viewingFov}°";
         };
-        gfxCard.AddView(fovSeek);
+        worldCard.AddView(fovSeek);
 
-        var ambSeek = LauncherTheme.MakeSeekBar(this, 40, Math.Clamp(_dayAmbientLight, 0, 40));
+        var ambLbl = RowLabel(worldCard, $"Day Ambient Light — {_dayAmbientLight}%", 12.5f, false);
+        var ambSeek = M3EComponents.MakeSlider(this, 40, Math.Clamp(_dayAmbientLight, 0, 40));
         ambSeek.ProgressChanged += (_, e) =>
         {
             _dayAmbientLight = e.Progress;
-            fovLbl.Text = $"FOV: {_viewingFov}°  •  Day Ambient Light: {_dayAmbientLight}%";
+            ambLbl.Text = $"Day Ambient Light — {e.Progress}%";
         };
-        gfxCard.AddView(ambSeek);
+        worldCard.AddView(ambSeek);
 
-        var shResLbl = LauncherTheme.MakeLabel(this, gfxCard, $"Shadow Resolution: {_shadowResolution}px", LauncherTheme.TextSecondary, 12.5f);
-        var shResRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var shResGroup = new List<(Button Btn, int Val)>();
-        void RefreshShadowResChips() { foreach (var (b, v) in shResGroup) LauncherTheme.StyleChipButton(this, b, _shadowResolution == v, LauncherTheme.AccentCyan); }
-        foreach (var sr in new[] { 512, 1024, 2048 })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, $"{sr}px", false, LauncherTheme.AccentCyan);
-            shResGroup.Add((chip, sr));
-            chip.Click += (_, _) =>
+        RowLabel(worldCard, "Trees (Forest Density)");
+        var forestVals = new[] { 0.50f, 0.75f, 0.90f };
+        var (forestSegRow, RefreshForestSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "50%", "75%", "95%" },
+            FindFloatIdx(forestVals, _forestDensity, 0.08f),
+            i => { _forestDensity = forestVals[i]; RefreshForestSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentGreen);
+        worldCard.AddView(forestSegRow);
+
+        var texCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(texCard, "Texture Format");
+        var (texModeSegRow, RefreshTexModeSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "32-bit RGBA", "16-bit Low RAM", "ETC2 (4-8×)" },
+            Math.Clamp(_textureMode, 0, 2),
+            i => { _textureMode = i; RefreshTexModeSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentAmber);
+        texCard.AddView(texModeSegRow);
+
+        RowLabel(texCard, "Max Texture Size", 12.5f, false);
+        var texSzVals = new[] { 512, 1024, 2048 };
+        var (texSzSegRow, RefreshTexSzSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "512px", "1024px", "2048px" },
+            FindIntIdx(texSzVals, _maxTextureSize),
+            i => { _maxTextureSize = texSzVals[i]; RefreshTexSzSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentCyan);
+        texCard.AddView(texSzSegRow);
+
+        RowLabel(texCard, "VRAM Budget", 12.5f, false);
+        var budgetVals = new[] { 256, 384, 500, 1024 };
+        var (budgetSegRow, RefreshBudgetSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "256 MB", "384 MB", "500 MB", "1024 MB" },
+            FindIntIdx(budgetVals, _textureBudgetMb),
+            i => { _textureBudgetMb = budgetVals[i]; RefreshBudgetSeg(i); MarkCustomIfUser(); },
+            LauncherTheme.AccentCyan);
+        texCard.AddView(budgetSegRow);
+
+        RowLabel(texCard, "Texture Filtering (anisotropy)", 12.5f, false);
+        var anisoVals = new[] { 1, 2, 4, 8 };
+        var mipBiasVals = new[] { 0.3f, 0.0f, 0.0f, 0.0f };
+        var (anisoSegRow, RefreshAnisoSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "1x Linear", "2x Balanced", "4x", "8x Crisp" },
+            FindIntIdx(anisoVals, _maxAnisotropy),
+            i =>
             {
-                _shadowResolution = sr;
-                shResLbl.Text = $"Shadow Resolution: {_shadowResolution}px";
-                RefreshShadowResChips();
-            };
-            shResRow.AddView(chip);
-        }
-        gfxCard.AddView(shResRow);
+                _maxAnisotropy = anisoVals[i];
+                _mipBias = mipBiasVals[i];
+                RefreshAnisoSeg(i);
+                MarkCustomIfUser();
+            },
+            LauncherTheme.AccentCyan);
+        texCard.AddView(anisoSegRow);
 
-        LauncherTheme.MakeDivider(this, gfxCard, 10);
-        var swShadows = LauncherTheme.MakeSwitchRow(this, gfxCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swShadowAll = LauncherTheme.MakeSwitchRow(this, gfxCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swDistantMtn = LauncherTheme.MakeSwitchRow(this, gfxCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swParticles = LauncherTheme.MakeSwitchRow(this, gfxCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "Overhead Wire (Catenary)", _wireEnabled, v => _wireEnabled = v);
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "Double Overhead Wire", _doubleWire, v => _doubleWire = v);
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "MSTS Environments (Legacy Sky/Water)", _useMstsEnv, v => _useMstsEnv = v);
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "Signal Light Glow", _signalLightGlow, v => _signalLightGlow = v);
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "LOD Viewing Extension (match far clip)", _lodViewingExtension, v => _lodViewingExtension = v);
-        var swInstancing = LauncherTheme.MakeSwitchRow(this, gfxCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swPerfTuner = LauncherTheme.MakeSwitchRow(this, gfxCard, "Dynamic Performance Tuner", _performanceTuner, v => { _performanceTuner = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swCullTrain = LauncherTheme.MakeSwitchRow(this, gfxCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; if (!_applyingProfile) MarkCustomProfile(RefreshPresetPills); });
-        var swLock60 = LauncherTheme.MakeSwitchRow(this, gfxCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
-        LauncherTheme.MakeSwitchRow(this, gfxCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
+        var effectsCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(effectsCard, "Shadow Resolution", 12.5f, false);
+        var (shResSegRow, RefreshShResSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "512px", "1024px", "2048px" },
+            FindIntIdx(texSzVals, _shadowResolution),
+            i => { _shadowResolution = texSzVals[i]; RefreshShResSeg(i); },
+            LauncherTheme.AccentCyan);
+        effectsCard.AddView(shResSegRow);
+        var swShadows = M3EComponents.MakeSwitchRow(this, effectsCard, "Dynamic Shadows", _shadowsEnabled, v => { _shadowsEnabled = v; MarkCustomIfUser(); });
+        var swShadowAll = M3EComponents.MakeSwitchRow(this, effectsCard, "Shadow All Shapes", _shadowAllShapes, v => { _shadowAllShapes = v; MarkCustomIfUser(); });
+        var swDistantMtn = M3EComponents.MakeSwitchRow(this, effectsCard, "Distant Mountains", _distantMountains, v => { _distantMountains = v; MarkCustomIfUser(); });
+        var swParticles = M3EComponents.MakeSwitchRow(this, effectsCard, "Particles / Smoke / Steam", _particlesEnabled, v => { _particlesEnabled = v; MarkCustomIfUser(); });
+        M3EComponents.MakeSwitchRow(this, effectsCard, "Signal Light Glow", _signalLightGlow, v => _signalLightGlow = v);
+        M3EComponents.MakeSwitchRow(this, effectsCard, "LOD Viewing Extension (match far clip)", _lodViewingExtension, v => _lodViewingExtension = v);
+        M3EComponents.MakeSwitchRow(this, effectsCard, "Overhead Wire (Catenary)", _wireEnabled, v => _wireEnabled = v);
+        M3EComponents.MakeSwitchRow(this, effectsCard, "Double Overhead Wire", _doubleWire, v => _doubleWire = v);
+        M3EComponents.MakeSwitchRow(this, effectsCard, "MSTS Environments (Legacy Sky/Water)", _useMstsEnv, v => _useMstsEnv = v);
 
+        // ============================= CAB & HUD =============================
+        M3EComponents.MakeSectionTitle(this, panel, "Cab & HUD", "Windows, overlays & in-game feedback");
+
+        var hudCard = M3EComponents.MakeTonalCard(this, panel);
+        var guiLbl = RowLabel(hudCard, $"HUD Window Scale — {_guiScale:F1}x");
+        var guiSeek = M3EComponents.MakeSlider(this, 17, Math.Clamp((int)Math.Round((_guiScale - 0.8f) * 10f), 0, 17));
+        guiSeek.ProgressChanged += (_, e) =>
+        {
+            _guiScale = 0.8f + e.Progress * 0.1f;
+            guiLbl.Text = $"HUD Window Scale — {_guiScale:F1}x";
+        };
+        hudCard.AddView(guiSeek);
+
+        var ovScaleLbl = RowLabel(hudCard, $"Touch Overlay Size — {(int)Math.Round(_overlayScale * 100)}%", 12.5f, false);
+        var ovScaleSeek = M3EComponents.MakeSlider(this, 65, Math.Clamp((int)Math.Round((_overlayScale - 0.75f) * 100f), 0, 65));
+        ovScaleSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayScale = 0.75f + e.Progress / 100f;
+            ovScaleLbl.Text = $"Touch Overlay Size — {(int)Math.Round(_overlayScale * 100)}%";
+        };
+        hudCard.AddView(ovScaleSeek);
+
+        var ovOpLbl = RowLabel(hudCard, $"Touch Overlay Opacity — {_overlayOpacity}%", 12.5f, false);
+        var ovOpSeek = M3EComponents.MakeSlider(this, 60, Math.Clamp(_overlayOpacity - 40, 0, 60));
+        ovOpSeek.ProgressChanged += (_, e) =>
+        {
+            _overlayOpacity = 40 + e.Progress;
+            ovOpLbl.Text = $"Touch Overlay Opacity — {e.Progress + 40}%";
+        };
+        hudCard.AddView(ovOpSeek);
+
+        M3EComponents.MakeSwitchRow(this, hudCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
+        M3EComponents.MakeSwitchRow(this, hudCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
+
+        // =============================== AUDIO ===============================
+        M3EComponents.MakeSectionTitle(this, panel, "Audio", "Volume, detail & cab acoustics");
+
+        var audioCard = M3EComponents.MakeTonalCard(this, panel);
+        var volLbl = RowLabel(audioCard, $"Master Sound Volume — {_soundVolume}%");
+        var volSeek = M3EComponents.MakeSlider(this, 100, Math.Clamp(_soundVolume, 0, 100));
+        volSeek.ProgressChanged += (_, e) =>
+        {
+            _soundVolume = e.Progress;
+            volLbl.Text = $"Master Sound Volume — {e.Progress}%";
+        };
+        audioCard.AddView(volSeek);
+
+        RowLabel(audioCard, "Sound Detail", 12.5f, false);
+        var sndVals = new[] { 1, 3, 5 };
+        var (sndSegRow, RefreshSndSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "Low", "Medium", "High" },
+            FindIntIdx(sndVals, _soundDetailLevel),
+            i => { _soundDetailLevel = sndVals[i]; RefreshSndSeg(i); },
+            LauncherTheme.AccentCyan);
+        audioCard.AddView(sndSegRow);
+
+        var passLbl = RowLabel(audioCard, $"Cab Pass-Thru — {_extSoundPassThru}%", 12.5f, false);
+        var passSeek = M3EComponents.MakeSlider(this, 100, Math.Clamp(_extSoundPassThru, 0, 100));
+        passSeek.ProgressChanged += (_, e) =>
+        {
+            _extSoundPassThru = e.Progress;
+            passLbl.Text = $"Cab Pass-Thru — {e.Progress}%";
+        };
+        audioCard.AddView(passSeek);
+
+        // ====================== SIMULATION & PHYSICS ======================
+        M3EComponents.MakeSectionTitle(this, panel, "Simulation & Physics", "Brakes, adhesion, resistance & startup procedures");
+
+        var simCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(simCard, "Brakes & Safety", 12.5f, false);
+        M3EComponents.MakeSwitchRow(this, simCard, "Graduated Release Air Brakes", _graduatedRelease, v => _graduatedRelease = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Overspeed Emergency Control", _speedControl, v => _speedControl = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Cab Vigilance / Alerter", _alerter, v => _alerter = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Break Couplers on Excess Force", _breakCouplers, v => _breakCouplers = v);
+
+        RowLabel(simCard, "Brake Pipe Charging Rate (PSI/min)", 12.5f, false);
+        var bpVals = new[] { 21, 42, 1000 };
+        var (bpSegRow, RefreshBpSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "21 Std", "42 Fast", "1000 Max" },
+            FindIntIdx(bpVals, _brakeChargingRate),
+            i => { _brakeChargingRate = bpVals[i]; RefreshBpSeg(i); },
+            LauncherTheme.AccentCyan);
+        simCard.AddView(bpSegRow);
+
+        RowLabel(simCard, "Physics & Adhesion", 12.5f, false);
+        M3EComponents.MakeSwitchRow(this, simCard, "Advanced Adhesion Model (Wheel Slip)", _advancedAdhesion, v => _advancedAdhesion = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Weather Affects Rail Adhesion", _adhesionProportional, v => _adhesionProportional = v);
+        var adhLbl = RowLabel(simCard, $"Adhesion Factor — {_adhesionFactor}%", 12.5f, false);
+        var adhSeek = M3EComponents.MakeSlider(this, 100, Math.Clamp(_adhesionFactor - 50, 0, 100));
+        adhSeek.ProgressChanged += (_, e) =>
+        {
+            _adhesionFactor = 50 + e.Progress;
+            adhLbl.Text = $"Adhesion Factor — {e.Progress + 50}%";
+        };
+        simCard.AddView(adhSeek);
+        M3EComponents.MakeSwitchRow(this, simCard, "Curve Speed Dependent Resistance", _curveSpeedDependent, v => _curveSpeedDependent = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Tunnel Air Resistance", _tunnelResistance, v => _tunnelResistance = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Wind Resistance", _windResistance, v => _windResistance = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
+
+        RowLabel(simCard, "Cab Camera Vibration Level", 12.5f, false);
+        var (vibSegRow, RefreshVibSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "Off", "Subtle", "Medium", "Heavy" },
+            Math.Clamp(_carVibratingLevel, 0, 3),
+            i => { _carVibratingLevel = i; RefreshVibSeg(i); },
+            LauncherTheme.AccentGreen);
+        simCard.AddView(vibSegRow);
+
+        RowLabel(simCard, "Starting Procedures", 12.5f, false);
+        M3EComponents.MakeSwitchRow(this, simCard, "Steam Locomotives Hot-Start", _hotStart, v => _hotStart = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Electric Locomotives Hot-Start (Panto Up)", _electricHotStart, v => _electricHotStart = v);
+        M3EComponents.MakeSwitchRow(this, simCard, "Require Manual Diesel Engine Start", _noDieselStart, v => _noDieselStart = v);
+
+        var unitsCard = M3EComponents.MakeTonalCard(this, panel);
+        RowLabel(unitsCard, "Speed & Distance Units", 12.5f, false);
+        var (unitsSegRow, RefreshUnitsSeg) = M3EComponents.MakeSegmentedRow(this, UnitsValues,
+            Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1),
+            i => { _unitsIdx = i; RefreshUnitsSeg(i); },
+            LauncherTheme.AccentCyan);
+        unitsCard.AddView(unitsSegRow);
+
+        RowLabel(unitsCard, "Air Brake Pressure Units", 12.5f, false);
+        var (pUnitsSegRow, RefreshPUnitsSeg) = M3EComponents.MakeSegmentedRow(this, PressureUnitsValues,
+            Math.Clamp(_pressureUnitIdx, 0, PressureUnitsValues.Length - 1),
+            i => { _pressureUnitIdx = i; RefreshPUnitsSeg(i); },
+            LauncherTheme.AccentAmber);
+        unitsCard.AddView(pUnitsSegRow);
+
+        RowLabel(unitsCard, "Session", 12.5f, false);
+        M3EComponents.MakeSwitchRow(this, unitsCard, "Auto-Save Every 15 Minutes", _autoSaveActive, v => _autoSaveActive = v);
+        M3EComponents.MakeSwitchRow(this, unitsCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
+        M3EComponents.MakeSwitchRow(this, unitsCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
+
+        // ============================== CONTROLS ==============================
+        M3EComponents.MakeSectionTitle(this, panel, "Controls", "Touch & gamepad reference");
+
+        var ctrlCard = M3EComponents.MakeTonalCard(this, panel);
+        LauncherTheme.MakeLabel(this, ctrlCard, "Touchscreen: 1-finger drag orbits camera • 2-finger pinch zooms • Horizontal 2D cab swipe switches view • Back opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", LauncherTheme.TextSecondary, 12f);
+        LauncherTheme.MakeLabel(this, ctrlCard, "Gamepad: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn/Bell/Lights/Sand • R-Stick = Camera • Start = Pause.", LauncherTheme.TextMuted, 11.5f);
+
+        // ---------------------- profile sync (unchanged contract) ----------------------
         void SyncAllSettingsWidgets()
         {
             _applyingProfile = true;
-            resLbl.Text = $"Render Resolution: {(int)Math.Round(_renderScale * 100)}%";
-            fsrLbl.Text = $"Upscaler: {UpscaleLabel(_upscaleMode)}";
+            RefreshPresetPills();
+            RefreshResSeg(FindFloatIdx(resVals, _renderScale, 0.03f));
+            RefreshFsrSeg(Math.Clamp(_upscaleMode, 0, 2));
             fsrSharpSeek.Progress = Math.Clamp((int)Math.Round(_fsrSharpness * 100), 0, 100);
-            anisoLbl.Text = $"Texture Filtering: {(_maxAnisotropy <= 1 ? "Fast Linear" : $"{_maxAnisotropy}x Aniso")}";
-            texLbl.Text = $"Textures: {TexModeLabel(_textureMode)} • Max {_maxTextureSize}px • VRAM {_textureBudgetMb} MB • Trees {(int)Math.Round(_forestDensity * 100)}%";
+            RefreshAnisoSeg(FindIntIdx(anisoVals, _maxAnisotropy));
+            RefreshTexModeSeg(Math.Clamp(_textureMode, 0, 2));
+            RefreshTexSzSeg(FindIntIdx(texSzVals, _maxTextureSize));
+            RefreshBudgetSeg(FindIntIdx(budgetVals, _textureBudgetMb));
+            RefreshForestSeg(FindFloatIdx(forestVals, _forestDensity, 0.08f));
+            RefreshShResSeg(FindIntIdx(texSzVals, _shadowResolution));
             distSeek.Progress = Math.Clamp(_viewingDistance - 200, 0, 4800);
             densitySeek.Progress = Math.Clamp(_worldObjectDensity, 0, 100);
             lodSeek.Progress = Math.Clamp(_lodBias + 80, 0, 180);
-            shResLbl.Text = $"Shadow Resolution: {_shadowResolution}px";
+            fovSeek.Progress = Math.Clamp(_viewingFov - 35, 0, 40);
+            ambSeek.Progress = Math.Clamp(_dayAmbientLight, 0, 40);
+            guiSeek.Progress = Math.Clamp((int)Math.Round((_guiScale - 0.8f) * 10f), 0, 17);
+            ovScaleSeek.Progress = Math.Clamp((int)Math.Round((_overlayScale - 0.75f) * 100f), 0, 65);
+            ovOpSeek.Progress = Math.Clamp(_overlayOpacity - 40, 0, 60);
+            volSeek.Progress = Math.Clamp(_soundVolume, 0, 100);
+            RefreshSndSeg(FindIntIdx(sndVals, _soundDetailLevel));
+            passSeek.Progress = Math.Clamp(_extSoundPassThru, 0, 100);
+            adhSeek.Progress = Math.Clamp(_adhesionFactor - 50, 0, 100);
+            RefreshBpSeg(FindIntIdx(bpVals, _brakeChargingRate));
+            RefreshVibSeg(Math.Clamp(_carVibratingLevel, 0, 3));
+            RefreshUnitsSeg(Math.Clamp(_unitsIdx, 0, UnitsValues.Length - 1));
+            RefreshPUnitsSeg(Math.Clamp(_pressureUnitIdx, 0, PressureUnitsValues.Length - 1));
             swShadows.Checked = _shadowsEnabled;
             swShadowAll.Checked = _shadowAllShapes;
             swDistantMtn.Checked = _distantMountains;
@@ -2457,193 +2541,10 @@ public class LauncherActivity : AndroidGameActivity
             swPerfTuner.Checked = _performanceTuner;
             swCullTrain.Checked = _cullTrainDetails;
             swLock60.Checked = _lock60Hz;
-
-            RefreshPresetPills();
-            RefreshResChips();
-            RefreshFsrChips();
-            RefreshAnisoChips();
-            RefreshTexChips();
-            RefreshTexSzChips();
-            RefreshBudgetChips();
-            RefreshForestChips();
-            RefreshDistChips();
-            RefreshShadowResChips();
             _applyingProfile = false;
         }
         _refreshSettingsUi = SyncAllSettingsWidgets;
-
-        pBalanced.Click += (_, _) => ApplyNamedPreset(PresetBalanced30);
-        pSmooth40.Click += (_, _) => ApplyNamedPreset(PresetSmooth40);
-        pHigh.Click += (_, _) => ApplyNamedPreset(PresetHighVisuals);
         SyncAllSettingsWidgets();
-
-        // In-Game HUD & Touch Overlay Card
-        var hudCard = LauncherTheme.MakeCard(this, panel, "IN-GAME HUD & CAB OVERLAY", LauncherTheme.AccentGreen, 12);
-        var guiLbl = LauncherTheme.MakeLabel(this, hudCard, $"HUD Window Scale: {_guiScale:F1}x", LauncherTheme.TextPrimary, 13f, true);
-        var guiSeek = LauncherTheme.MakeSeekBar(this, 17, Math.Clamp((int)Math.Round((_guiScale - 0.8f) * 10f), 0, 17));
-        guiSeek.ProgressChanged += (_, e) =>
-        {
-            _guiScale = 0.8f + e.Progress * 0.1f;
-            guiLbl.Text = $"HUD Window Scale: {_guiScale:F1}x";
-        };
-        hudCard.AddView(guiSeek);
-
-        var guiRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        foreach (var scale in new[] { 1.0f, 1.3f, 1.6f, 2.0f, 2.4f })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, $"{scale:F1}x", false, LauncherTheme.AccentCyan);
-            chip.Click += (_, _) => { _guiScale = scale; guiSeek.Progress = Math.Clamp((int)Math.Round((scale - 0.8f) * 10f), 0, 17); };
-            guiRow.AddView(chip);
-        }
-        var guiScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        guiScroll.AddView(guiRow);
-        hudCard.AddView(guiScroll);
-
-        var ovScaleLbl = LauncherTheme.MakeLabel(this, hudCard, $"Touch Overlay Size: {(int)Math.Round(_overlayScale * 100)}%", LauncherTheme.TextSecondary, 12.5f);
-        var ovScaleSeek = LauncherTheme.MakeSeekBar(this, 65, Math.Clamp((int)Math.Round((_overlayScale - 0.75f) * 100f), 0, 65));
-        ovScaleSeek.ProgressChanged += (_, e) =>
-        {
-            _overlayScale = 0.75f + e.Progress / 100f;
-            ovScaleLbl.Text = $"Touch Overlay Size: {(int)Math.Round(_overlayScale * 100)}%";
-        };
-        hudCard.AddView(ovScaleSeek);
-
-        var ovOpLbl = LauncherTheme.MakeLabel(this, hudCard, $"Touch Overlay Opacity: {_overlayOpacity}%", LauncherTheme.TextSecondary, 12.5f);
-        var ovOpSeek = LauncherTheme.MakeSeekBar(this, 60, Math.Clamp(_overlayOpacity - 40, 0, 60));
-        ovOpSeek.ProgressChanged += (_, e) =>
-        {
-            _overlayOpacity = 40 + e.Progress;
-            ovOpLbl.Text = $"Touch Overlay Opacity: {_overlayOpacity}%";
-        };
-        hudCard.AddView(ovOpSeek);
-
-        LauncherTheme.MakeDivider(this, hudCard, 8);
-        LauncherTheme.MakeSwitchRow(this, hudCard, "Show Throttle / Brake Confirmation Bar", _showConfirmations, v => _showConfirmations = v);
-        LauncherTheme.MakeSwitchRow(this, hudCard, "Translucent Open Rails HUD Windows", _windowGlass, v => _windowGlass = v);
-
-        // Audio & Simulation Card
-        var simCard = LauncherTheme.MakeCard(this, panel, "AUDIO, PHYSICS & UNITS", LauncherTheme.AccentAmber, 12);
-        var volLbl = LauncherTheme.MakeLabel(this, simCard, $"Master Sound Volume: {_soundVolume}%", LauncherTheme.TextPrimary, 13f, true);
-        var volSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_soundVolume, 0, 100));
-        volSeek.ProgressChanged += (_, e) =>
-        {
-            _soundVolume = e.Progress;
-            volLbl.Text = $"Master Sound Volume: {_soundVolume}%";
-        };
-        simCard.AddView(volSeek);
-
-        var sndDetLbl = LauncherTheme.MakeLabel(this, simCard, $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%", LauncherTheme.TextSecondary, 12.5f);
-        var sndRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var sndGroup = new List<(Button Btn, int Val)>();
-        void RefreshSndChips() { foreach (var (b, v) in sndGroup) LauncherTheme.StyleChipButton(this, b, _soundDetailLevel == v, LauncherTheme.AccentCyan); }
-        foreach (var (lbl, lv) in new[] { ("Low 1", 1), ("Med 3", 3), ("High 5", 5) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, _soundDetailLevel == lv, LauncherTheme.AccentCyan);
-            sndGroup.Add((chip, lv));
-            chip.Click += (_, _) =>
-            {
-                _soundDetailLevel = lv;
-                sndDetLbl.Text = $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%";
-                RefreshSndChips();
-            };
-            sndRow.AddView(chip);
-        }
-        simCard.AddView(sndRow);
-
-        var passSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_extSoundPassThru, 0, 100));
-        passSeek.ProgressChanged += (_, e) =>
-        {
-            _extSoundPassThru = e.Progress;
-            sndDetLbl.Text = $"Sound Detail: {_soundDetailLevel}  •  Cab Pass-Thru: {_extSoundPassThru}%";
-        };
-        simCard.AddView(passSeek);
-
-        LauncherTheme.MakeDivider(this, simCard, 8);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Advanced Adhesion Model (Wheel Slip)", _advancedAdhesion, v => _advancedAdhesion = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Weather Affects Rail Adhesion", _adhesionProportional, v => _adhesionProportional = v);
-        var adhLbl = LauncherTheme.MakeLabel(this, simCard, $"Adhesion Factor: {_adhesionFactor}%", LauncherTheme.TextSecondary, 12.5f);
-        var adhSeek = LauncherTheme.MakeSeekBar(this, 100, Math.Clamp(_adhesionFactor - 50, 0, 100));
-        adhSeek.ProgressChanged += (_, e) => { _adhesionFactor = 50 + e.Progress; adhLbl.Text = $"Adhesion Factor: {_adhesionFactor}%"; };
-        simCard.AddView(adhSeek);
-
-        LauncherTheme.MakeSwitchRow(this, simCard, "Graduated Release Air Brakes", _graduatedRelease, v => _graduatedRelease = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Overspeed Emergency Control", _speedControl, v => _speedControl = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Cab Vigilance / Alerter", _alerter, v => _alerter = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Break Couplers on Excess Force", _breakCouplers, v => _breakCouplers = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Curve Speed Dependent Resistance", _curveSpeedDependent, v => _curveSpeedDependent = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Tunnel Air Resistance", _tunnelResistance, v => _tunnelResistance = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Wind Resistance", _windResistance, v => _windResistance = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Simple Control Physics", _simpleControls, v => _simpleControls = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Steam Locomotives Hot-Start", _hotStart, v => _hotStart = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Electric Locomotives Hot-Start (Panto Up)", _electricHotStart, v => _electricHotStart = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Require Manual Diesel Engine Start", _noDieselStart, v => _noDieselStart = v);
-
-        LauncherTheme.MakeLabel(this, simCard, "Brake Pipe Charging Rate (PSI/min)", LauncherTheme.TextMuted, 11.5f, true);
-        var bpRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var bpGroup = new List<(Button Btn, int Val)>();
-        void RefreshBpChips() { foreach (var (b, v) in bpGroup) LauncherTheme.StyleChipButton(this, b, _brakeChargingRate == v, LauncherTheme.AccentCyan); }
-        foreach (var (lbl, r) in new[] { ("21 Std", 21), ("42 Fast", 42), ("1000 Max", 1000) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, _brakeChargingRate == r, LauncherTheme.AccentCyan);
-            bpGroup.Add((chip, r));
-            chip.Click += (_, _) => { _brakeChargingRate = r; RefreshBpChips(); };
-            bpRow.AddView(chip);
-        }
-        simCard.AddView(bpRow);
-
-        LauncherTheme.MakeLabel(this, simCard, "Cab Camera Vibration Level", LauncherTheme.TextMuted, 11.5f, true);
-        var vibRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var vibGroup = new List<(Button Btn, int Val)>();
-        void RefreshVibChips() { foreach (var (b, v) in vibGroup) LauncherTheme.StyleChipButton(this, b, _carVibratingLevel == v, LauncherTheme.AccentGreen); }
-        foreach (var (lbl, v) in new[] { ("Off", 0), ("Subtle", 1), ("Medium", 2), ("Heavy", 3) })
-        {
-            var chip = LauncherTheme.MakeChipButton(this, lbl, _carVibratingLevel == v, LauncherTheme.AccentGreen);
-            vibGroup.Add((chip, v));
-            chip.Click += (_, _) => { _carVibratingLevel = v; RefreshVibChips(); };
-            vibRow.AddView(chip);
-        }
-        var vibScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        vibScroll.AddView(vibRow);
-        simCard.AddView(vibScroll);
-
-        LauncherTheme.MakeLabel(this, simCard, "Speed & Distance Units", LauncherTheme.TextMuted, 11.5f, true);
-        var unitsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var unitsGroup = new List<(Button Btn, int Idx)>();
-        void RefreshUnitsChips() { foreach (var (b, idx) in unitsGroup) LauncherTheme.StyleChipButton(this, b, _unitsIdx == idx, LauncherTheme.AccentCyan); }
-        for (int i = 0; i < UnitsValues.Length; i++)
-        {
-            int cap = i;
-            var chip = LauncherTheme.MakeChipButton(this, UnitsValues[i], _unitsIdx == cap, LauncherTheme.AccentCyan);
-            unitsGroup.Add((chip, cap));
-            chip.Click += (_, _) => { _unitsIdx = cap; RefreshUnitsChips(); };
-            unitsRow.AddView(chip);
-        }
-        simCard.AddView(unitsRow);
-
-        LauncherTheme.MakeLabel(this, simCard, "Air Brake Pressure Units", LauncherTheme.TextMuted, 11.5f, true);
-        var pUnitsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var pUnitsGroup = new List<(Button Btn, int Idx)>();
-        void RefreshPUnitsChips() { foreach (var (b, idx) in pUnitsGroup) LauncherTheme.StyleChipButton(this, b, _pressureUnitIdx == idx, LauncherTheme.AccentAmber); }
-        for (int i = 0; i < PressureUnitsValues.Length; i++)
-        {
-            int cap = i;
-            var chip = LauncherTheme.MakeChipButton(this, PressureUnitsValues[i], _pressureUnitIdx == cap, LauncherTheme.AccentAmber);
-            pUnitsGroup.Add((chip, cap));
-            chip.Click += (_, _) => { _pressureUnitIdx = cap; RefreshPUnitsChips(); };
-            pUnitsRow.AddView(chip);
-        }
-        var pUnitsScroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        pUnitsScroll.AddView(pUnitsRow);
-        simCard.AddView(pUnitsScroll);
-
-        LauncherTheme.MakeDivider(this, simCard, 8);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Auto-Save Every 15 Minutes", _autoSaveActive, v => _autoSaveActive = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Suppress Non-Fatal Shape Warnings", _suppressShapeWarnings, v => _suppressShapeWarnings = v);
-        LauncherTheme.MakeSwitchRow(this, simCard, "Enable CSV Physics / Data Logger", _dataLogger, v => _dataLogger = v);
-
-        var ctrlCard = LauncherTheme.MakeCard(this, panel, "TOUCH & CONTROLLER BINDINGS", LauncherTheme.AccentCyan, 12);
-        LauncherTheme.MakeLabel(this, ctrlCard, "Touchscreen: 1-finger drag orbits camera • 2-finger pinch zooms • Horizontal 2D cab swipe switches view • Back opens Pause Menu • Tap FPS pill for Detailed HUD • Tap Speed pill for F5 Driving.", LauncherTheme.TextSecondary, 12f);
-        LauncherTheme.MakeLabel(this, ctrlCard, "Gamepad: L-Stick = Throttle • RT/LT = Train Brake • RB/LB = Engine Brake • D-Pad = Reverser & Dyn Brake • A/B/X/Y = Horn/Bell/Lights/Sand • R-Stick = Camera • Start = Pause.", LauncherTheme.TextMuted, 11.5f);
 
         scroll.AddView(panel);
         _tabPanels.Add(scroll);

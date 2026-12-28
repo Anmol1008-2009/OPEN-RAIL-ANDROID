@@ -232,8 +232,8 @@ public static class M3EComponents
 
         var sw = new Google.Android.Material.MaterialSwitch.MaterialSwitch(ctx) { Checked = initial };
         var stateArray = new[] { new[] { global::Android.Resource.Attribute.StateChecked }, new[] { 0 } };
-        sw.ThumbTintList = new ColorStateList(stateArray, new[] { p.OnPrimary, p.Outline });
-        sw.TrackTintList = new ColorStateList(stateArray, new[] { p.Primary, p.SurfaceContainerHighest });
+        sw.ThumbTintList = new ColorStateList(stateArray, new[] { p.OnPrimary.ToArgb(), p.Outline.ToArgb() });
+        sw.TrackTintList = new ColorStateList(stateArray, new[] { p.Primary.ToArgb(), p.SurfaceContainerHighest.ToArgb() });
 
         var handle = new M3ESwitchRow(sw, onChanged);
         row.Click += (_, _) => handle.ToggleFromUser();
