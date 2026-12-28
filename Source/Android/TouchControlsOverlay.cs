@@ -270,9 +270,9 @@ public sealed class TouchControlsOverlay : FrameLayout
             var dynCol = CreateCol(context);
             dynCol.SetGravity(GravityFlags.CenterHorizontal);
             dynCol.SetPadding(0, 0, Dp(5), 0);
-            var dynUp = AddHoldPill(context, dynCol, "DYN +", UserCommand.ControlDynamicBrakeIncrease, _pal.Info, 50, 56, 10.5f, isTinted: true);
+            var dynUp = AddHoldIconButton(context, dynCol, Resource.Drawable.ic_mpvrx_arrow_up, "Dynamic brake increase", UserCommand.ControlDynamicBrakeIncrease, _pal.Info, 50, 56, 20, isTinted: true);
             AddGapBottom(dynUp, 4);
-            AddHoldPill(context, dynCol, "DYN −", UserCommand.ControlDynamicBrakeDecrease, _pal.SurfaceContainerHighest, 50, 56, 10.5f);
+            AddHoldIconButton(context, dynCol, Resource.Drawable.ic_mpvrx_arrow_down, "Dynamic brake decrease", UserCommand.ControlDynamicBrakeDecrease, _pal.Info, 50, 56, 20, isTinted: false);
             powerDesk.AddView(dynCol);
         }
 
@@ -313,11 +313,11 @@ public sealed class TouchControlsOverlay : FrameLayout
         mainPowerCol.AddView(readoutHost);
 
         // Big ergonomic Throttle buttons (button-based, no slider)
-        var thrUp = AddHoldPill(context, mainPowerCol, "THR +", UserCommand.ControlThrottleIncrease, _pal.Success, 84, 52, 12.5f, isTinted: true);
+        var thrUp = AddHoldIconButton(context, mainPowerCol, Resource.Drawable.ic_mpvrx_arrow_up, "Throttle increase", UserCommand.ControlThrottleIncrease, _pal.Success, 84, 52, 26, isTinted: true);
         AddGapBottom(thrUp, 4);
         var thrIdle = AddHoldPill(context, mainPowerCol, "IDLE", UserCommand.ControlThrottleZero, _pal.SurfaceContainerHighest, 84, 28, 10.5f);
         AddGapBottom(thrIdle, 4);
-        AddHoldPill(context, mainPowerCol, "THR −", UserCommand.ControlThrottleDecrease, MpvThemeEngine.Darken(_pal.Success, 0.25f), 84, 48, 12f, isTinted: true);
+        AddHoldIconButton(context, mainPowerCol, Resource.Drawable.ic_mpvrx_arrow_down, "Throttle decrease", UserCommand.ControlThrottleDecrease, MpvThemeEngine.Darken(_pal.Success, 0.25f), 84, 48, 24, isTinted: true);
         powerDesk.AddView(mainPowerCol);
 
         // ===================================================================
@@ -379,22 +379,22 @@ public sealed class TouchControlsOverlay : FrameLayout
             var engCol = CreateCol(context);
             engCol.SetGravity(GravityFlags.CenterHorizontal);
             engCol.SetPadding(0, 0, Dp(5), 0);
-            var engUp = AddHoldPill(context, engCol, "ENG +", UserCommand.ControlEngineBrakeIncrease, _pal.Danger, 52, 42, 10f, isTinted: true);
+            var engUp = AddHoldIconButton(context, engCol, Resource.Drawable.ic_mpvrx_arrow_up, "Engine brake increase", UserCommand.ControlEngineBrakeIncrease, _pal.Danger, 52, 42, 20, isTinted: true);
             AddGapBottom(engUp, 4);
             var bail = AddHoldPill(context, engCol, "BAIL", UserCommand.ControlBailOff, _pal.SurfaceContainerHighest, 52, 28, 9.5f);
             AddGapBottom(bail, 4);
-            AddHoldPill(context, engCol, "ENG −", UserCommand.ControlEngineBrakeDecrease, _pal.SurfaceContainerHigh, 52, 42, 10f);
+            AddHoldIconButton(context, engCol, Resource.Drawable.ic_mpvrx_arrow_down, "Engine brake decrease", UserCommand.ControlEngineBrakeDecrease, _pal.Danger, 52, 42, 20, isTinted: false);
             brakeDesk.AddView(engCol);
         }
 
         // Primary Train Brake column (mirrors Throttle on left)
         var trnCol = CreateCol(context);
         trnCol.SetGravity(GravityFlags.CenterHorizontal);
-        var trnUp = AddHoldPill(context, trnCol, "BRK +", UserCommand.ControlTrainBrakeIncrease, _pal.Danger, 84, 52, 12.5f, isTinted: true);
+        var trnUp = AddHoldIconButton(context, trnCol, Resource.Drawable.ic_mpvrx_arrow_up, "Train brake increase", UserCommand.ControlTrainBrakeIncrease, _pal.Danger, 84, 52, 26, isTinted: true);
         AddGapBottom(trnUp, 4);
         var trnRel = AddHoldPill(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, _pal.SurfaceContainerHighest, 84, 28, 10.5f);
         AddGapBottom(trnRel, 4);
-        AddHoldPill(context, trnCol, "BRK −", UserCommand.ControlTrainBrakeDecrease, MpvThemeEngine.Darken(_pal.Danger, 0.25f), 84, 48, 12f, isTinted: true);
+        AddHoldIconButton(context, trnCol, Resource.Drawable.ic_mpvrx_arrow_down, "Train brake decrease", UserCommand.ControlTrainBrakeDecrease, MpvThemeEngine.Darken(_pal.Danger, 0.25f), 84, 48, 24, isTinted: true);
         brakeDesk.AddView(trnCol);
 
         rightCluster.AddView(brakeDesk);
@@ -1067,6 +1067,50 @@ public sealed class TouchControlsOverlay : FrameLayout
         var btn = CreateStyledButton(ctx, label, accent, widthDp, heightDp, textSp, isTinted);
         AttachHoldCommand(btn, command);
         return btn;
+    }
+
+    /// <summary>
+    /// Hold-pill with a centered glyph instead of text (ui/11 Phase D): same glass
+    /// pill styling, hold-command behavior and haptics as AddHoldPill, plus an
+    /// accessible content description. The power desk reads as railway glyphs
+    /// (chevron up = increase, down = decrease; green throttle / red brakes)
+    /// instead of "THR +/−" text.
+    /// </summary>
+    private View CreateHoldIconButton(Context ctx, int iconRes, string contentDesc, UserCommand command, Color accent, int widthDp, int heightDp, int iconDp, bool isTinted)
+    {
+        var pill = new FrameLayout(ctx)
+        {
+            Clickable = true,
+            Focusable = true,
+            ContentDescription = contentDesc,
+        };
+        pill.SetImportantForAccessibility((int)ImportantForAccessibility.Yes);
+        pill.LayoutParameters = new LinearLayout.LayoutParams(DpS(widthDp), DpS(heightDp));
+
+        Color fill = isTinted
+            ? MpvThemeEngine.WithAlpha(accent, Math.Clamp(0.45f + 0.38f * _opacityLevel, 0.4f, 0.92f))
+            : MpvThemeEngine.WithAlpha(_pal.SurfaceContainerHigh, Math.Clamp(0.62f * _opacityLevel, 0.25f, 0.85f));
+        Color stroke = isTinted
+            ? MpvThemeEngine.WithAlpha(MpvThemeEngine.Lighten(accent, 0.25f), 0.75f)
+            : MpvThemeEngine.WithAlpha(Color.White, 0.16f);
+        float radius = isTinted ? 15f : 18f;
+        var bg = MpvShapes.Rounded(Context!, fill, radius, stroke, isTinted ? 1.5f : 1f);
+        pill.Background = MpvShapes.WithRipple(bg, MpvThemeEngine.WithAlpha(Color.White, 0.28f));
+
+        var iconTint = isTinted ? MpvThemeEngine.AccessibleContentColor(fill) : _pal.OnSurface;
+        var icon = MpvComponents.MakeIcon(ctx, iconRes, iconDp, iconTint);
+        icon.LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, (int)GravityFlags.Center);
+        pill.AddView(icon);
+
+        AttachHoldCommand(pill, command);
+        return pill;
+    }
+
+    private View AddHoldIconButton(Context ctx, LinearLayout parent, int iconRes, string contentDesc, UserCommand command, Color accent, int widthDp, int heightDp, int iconDp, bool isTinted)
+    {
+        var v = CreateHoldIconButton(ctx, iconRes, contentDesc, command, accent, widthDp, heightDp, iconDp, isTinted);
+        parent.AddView(v);
+        return v;
     }
 
     private Button AddHoldPill(Context ctx, LinearLayout parent, string label, UserCommand command, Color accent, int widthDp, int heightDp, float textSp, bool isTinted = false)
