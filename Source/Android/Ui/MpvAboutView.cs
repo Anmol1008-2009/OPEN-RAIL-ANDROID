@@ -68,8 +68,11 @@ public static class MpvAboutView
         titleCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         titleCol.AddView(MpvComponents.MakeText(activity, "OpenRails Android", 24f, p.OnSurface, MpvThemeEngine.DisplayBlack));
         var ver = MpvComponents.MakeText(activity, "v1.1 · mpvRx Expressive UI Edition", 12.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyMedium);
-        ver.SetPadding(0, MpvThemeEngine.Dp(activity, 2), 0, MpvThemeEngine.Dp(activity, 6));
+        ver.SetPadding(0, MpvThemeEngine.Dp(activity, 2), 0, MpvThemeEngine.Dp(activity, 2));
         titleCol.AddView(ver);
+        var credits = MpvComponents.MakeText(activity, "Made by Anmol — with the help of Antigravity", 12f, MpvThemeEngine.WithAlpha(p.OnSurfaceVariant, 0.85f), MpvThemeEngine.BodyMedium);
+        credits.SetPadding(0, 0, 0, MpvThemeEngine.Dp(activity, 6));
+        titleCol.AddView(credits);
 
         var badgesRow = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
         badgesRow.AddView(MpvComponents.MakeBadgePill(activity, "MonoGame 3.8.6", MpvThemeEngine.WithAlpha(p.Primary, 0.22f), p.Primary));

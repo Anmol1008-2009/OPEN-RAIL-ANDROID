@@ -1241,6 +1241,14 @@ public class LauncherActivity : AndroidGameActivity
         _heroDesc.Ellipsize = TextUtils.TruncateAt.End;
         _heroDesc.SetPadding(0, Dp(4), 0, 0);
         heroCenter.AddView(_heroDesc);
+
+        // Themed attribution line (user request): sits at the foot of the drive hero,
+        // always visible, styled with the active palette.
+        var heroAttribution = new TextView(this) { Text = "Open Rails Android Port · by Anmol", TextSize = 11f };
+        heroAttribution.SetTextColor(Color.ParseColor(LauncherTheme.TextMuted));
+        heroAttribution.SetTypeface(Typeface.SansSerif, TypefaceStyle.Bold);
+        heroAttribution.SetPadding(0, Dp(6), 0, 0);
+        heroCenter.AddView(heroAttribution);
         hero.AddView(heroCenter);
 
         var heroRight = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -1656,17 +1664,17 @@ public class LauncherActivity : AndroidGameActivity
         { BottomMargin = Dp(8), LeftMargin = Dp(10) };
         previewCard.AddView(hintTv);
 
-        // Compact Consists Library Card (.con)
-        var libCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 12, padV: 10);
+        // Compact Consists Library Card (.con) — M3E tonal chrome (ui/11 Phase C)
+        var libCard = M3EComponents.MakeTonalCard(this, null, 0, 12);
         libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
 
         var libHeader = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         libHeader.SetGravity(GravityFlags.CenterVertical);
         libHeader.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
-        var libTitle = MpvComponents.MakeText(this, "Consists Library (.con)", 12.5f, p.Primary, MpvThemeEngine.BodyBold);
+        var libTitle = MpvComponents.MakeText(this, "Consists Library", 15f, p.OnSurface, MpvThemeEngine.BodySemiBold);
         libTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         libHeader.AddView(libTitle);
-        var libHint = MpvComponents.MakeText(this, "Tap to load", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
+        var libHint = MpvComponents.MakeText(this, "Tap to load (.con)", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
         libHeader.AddView(libHint);
         libCard.AddView(libHeader);
 
@@ -1757,14 +1765,15 @@ public class LauncherActivity : AndroidGameActivity
             ApplyPreviewMaximizeState();
         };
 
-        // CARD 1: Consist Name & Actions
-        var creatorCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        // STEP 3 (workflow order: stock → sequence → name & save): Consist Name & Actions.
+        // Added to rightCol AFTER seqCard (see below) — saving is the natural end of the flow.
+        var creatorCard = M3EComponents.MakeTonalCard(this, null, 0, 10);
         creatorCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) };
 
         var creatorHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         creatorHead.SetGravity(GravityFlags.CenterVertical);
         creatorHead.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
-        var creatorTitle = MpvComponents.MakeText(this, "CONSIST BUILDER", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        var creatorTitle = MpvComponents.MakeText(this, "Consist Builder", 15f, p.OnSurface, MpvThemeEngine.BodySemiBold);
         creatorTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         creatorHead.AddView(creatorTitle);
         _builderSummaryView = MpvComponents.MakeBadgePill(this, "0 Locos • 0 Wagons", p.SurfaceContainerHigh, p.OnSurfaceVariant);
@@ -1802,13 +1811,13 @@ public class LauncherActivity : AndroidGameActivity
         bldClearBtn.LayoutParameters = new LinearLayout.LayoutParams(0, Dp(38), 0.9f);
         bldBtnRow.AddView(bldClearBtn);
         creatorCard.AddView(bldBtnRow);
-        rightCol.AddView(creatorCard);
+        // (creatorCard is added to rightCol after seqCard — workflow order below)
 
-        // CARD 2: Add Rolling Stock (TSRE5 Front / Back Style)
-        var stockCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        // STEP 1: Add Rolling Stock (pick → orient → add)
+        var stockCard = M3EComponents.MakeTonalCard(this, null, 0, 12);
         stockCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) };
 
-        var stockTitle = MpvComponents.MakeText(this, "ADD ROLLING STOCK (.eng / .wag)", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        var stockTitle = MpvComponents.MakeText(this, "Add Rolling Stock", 15f, p.OnSurface, MpvThemeEngine.BodySemiBold);
         stockTitle.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
         stockCard.AddView(stockTitle);
 
@@ -1928,21 +1937,22 @@ public class LauncherActivity : AndroidGameActivity
         stockCard.AddView(frontBackRow);
         rightCol.AddView(stockCard);
 
-        // CARD 3: Consist Sequence (Front to Rear)
-        var seqCard = MpvComponents.MakeCard(this, radiusDp: 20, padH: 14, padV: 12);
+        // STEP 2: Consist Sequence (Front to Rear)
+        var seqCard = M3EComponents.MakeTonalCard(this, null, 0, 12);
         seqCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(12) };
         var seqHead = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         seqHead.SetGravity(GravityFlags.CenterVertical);
         seqHead.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(8) };
-        var seqTitle = MpvComponents.MakeText(this, "CONSIST SEQUENCE (FRONT → REAR)", 11.5f, p.Primary, MpvThemeEngine.BodyBold);
+        var seqTitle = MpvComponents.MakeText(this, "Consist Sequence", 15f, p.OnSurface, MpvThemeEngine.BodySemiBold);
         seqTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         seqHead.AddView(seqTitle);
-        seqHead.AddView(MpvComponents.MakeText(this, "Tap car to preview", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular));
+        seqHead.AddView(MpvComponents.MakeText(this, "Front → Rear · tap a car to preview", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular));
         seqCard.AddView(seqHead);
 
         _builderItemsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
         seqCard.AddView(_builderItemsContainer);
         rightCol.AddView(seqCard);
+        rightCol.AddView(creatorCard);
 
         rightScroll.AddView(rightCol);
         splitRoot.AddView(leftCol);
