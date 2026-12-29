@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: fix/10-cab-camera-move (pinch-to-move viewpoint in 3D cab + coach views; BACK/FWD/UP/DOWN hold pills in camera sheet) 2026-12-28");
+        Console.WriteLine("BuildStamp: fix/13-cab-fps (3D cab: DMI screens redraw only on content change + PreserveContents; cab mesh excluded from shadow maps) 2026-12-29");
         ORTS.Common.CrashLogger.Install();
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);

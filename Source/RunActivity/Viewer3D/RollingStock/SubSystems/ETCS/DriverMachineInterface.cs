@@ -81,6 +81,13 @@ namespace Orts.Viewer3D.RollingStock.Subsystems.ETCS
 
         float BlinkerTime;
 
+        // fix/13: 3D-cab screen texture update throttle state (see PrepareFrame(float))
+        public bool ContentDirty = true;
+        object _prevSnapshot;
+        bool _prevBlinker2Hz;
+        bool _prevBlinker4Hz;
+        int _prevClockSecond = -1;
+
         public float CurrentTime => (float)Viewer.Simulator.ClockTime;
 
         /// <summary>
@@ -160,6 +167,44 @@ namespace Orts.Viewer3D.RollingStock.Subsystems.ETCS
             {
                 area.PrepareFrame(currentStatus);
             }
+
+            // fix/13: mark content-dirty when any displayed value changes versus the previous
+            // frame (including the 2/4 Hz blinkers and the 1 Hz clock), so the 3D-cab screen
+            // texture is only re-rendered when its pixels could actually differ.
+            var snapshot = CaptureDmiState(currentStatus);
+            ContentDirty = Blinker2Hz != _prevBlinker2Hz
+                || Blinker4Hz != _prevBlinker4Hz
+                || (int)Viewer.Simulator.ClockTime != _prevClockSecond
+                || !snapshot.Equals(_prevSnapshot);
+            _prevSnapshot = snapshot;
+            _prevBlinker2Hz = Blinker2Hz;
+            _prevBlinker4Hz = Blinker4Hz;
+            _prevClockSecond = (int)Viewer.Simulator.ClockTime;
+        }
+
+        (bool Active, int Level, int Mode, string Ntc, bool SpeedArea, int Speed, int IntSpeed,
+            double? TgtSpeed, double? TgtDist, double? Release, double? Tti, double? Ttp,
+            int Monitor, int Supervision, bool Planning, int PlanCount, double? IndDist) CaptureDmiState(ETCSStatus s)
+        {
+            if (s == null)
+                return (false, 0, 0, null, false, 0, 0, null, null, null, null, null, 0, 0, false, 0, null);
+            return (s.DMIActive,
+                (int)s.CurrentLevel,
+                (int)s.CurrentMode,
+                s.NTCMode,
+                s.SpeedAreaShown,
+                (int)s.AllowedSpeedMpS,
+                (int)s.InterventionSpeedMpS,
+                (double?)s.TargetSpeedMpS,
+                (double?)s.TargetDistanceM,
+                (double?)s.ReleaseSpeedMpS,
+                (double?)s.TimeToIndicationS,
+                (double?)s.TimeToPermittedS,
+                (int)s.CurrentMonitor,
+                (int)s.CurrentSupervisionStatus,
+                s.PlanningAreaShown,
+                s.SpeedTargets?.Count ?? 0,
+                (double?)s.IndicationMarkerDistanceM);
         }
         public void SizeTo(float width, float height)
         {
@@ -195,6 +240,7 @@ namespace Orts.Viewer3D.RollingStock.Subsystems.ETCS
 
         public void HandleMouseInput(bool pressed, int x, int y)
         {
+            ContentDirty = true; // fix/13: touch may toggle buttons; refresh the screen texture this frame
             DMIButton pressedButton = null;
             if (ActiveButton != null)
             {
@@ -773,7 +819,7 @@ namespace Orts.Viewer3D.RollingStock.Subsystems.ETCS
     }
     public class DriverMachineInterfaceRenderer : CabViewControlRenderer, ICabViewMouseControlRenderer
     {
-        DriverMachineInterface DMI;
+        public DriverMachineInterface DMI; // fix/13: public so ScreenMaterial can check ContentDirty
         bool Zoomed = false;
         protected Rectangle DrawPosition;
         bool IsTexture3D;

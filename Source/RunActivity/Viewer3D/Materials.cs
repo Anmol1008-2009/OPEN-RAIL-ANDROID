@@ -1554,23 +1554,52 @@ namespace Orts.Viewer3D
                 targetW = Math.Max(1, (int)(targetH * aspectRatio));
             }
             Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
-                targetW, targetH, false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
+                targetW, targetH, false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.PreserveContents));
 #else
             Texture = GraphicsMarshal.Run(() => new RenderTarget2D(Viewer.GraphicsDevice,
                 Math.Max(1, (int)ScreenRenderer.Control.Width), Math.Max(1, (int)ScreenRenderer.Control.Height), false, SurfaceFormat.Color, DepthFormat.None, msaa, RenderTargetUsage.DiscardContents));
 #endif
         }
 
+        // fix/13: DMI screen textures are only re-rendered when their content changes (Android).
+        public bool ForceScreenRefresh = true;
+
         public void UpdateScreenTexture(GraphicsDevice graphicsDevice)
         {
             if (ScreenRenderer == null || Texture is not RenderTarget2D rt)
                 return;
+
+#if ANDROID
+            // fix/13 (Android): the DMI screen is animated logic drawn into a texture.
+            // Re-rendering it every frame costs a full RT clear + sprite pass per screen even
+            // when nothing changed (typical DMI updates land a few times per second) - a
+            // significant cost inside the 3D cab on TBDR GPUs (Mali/Adreno). Refresh only when
+            // the underlying DMI state changed, the player touched the screen, or on first use.
+            // The render target uses PreserveContents so skipped frames keep showing the last
+            // rendered pixels. Desktop keeps the original every-frame behaviour.
+            Orts.Viewer3D.RollingStock.Subsystems.ETCS.DriverMachineInterface dmi = null;
+            if (ScreenRenderer is Orts.Viewer3D.RollingStock.Subsystems.ETCS.CircularSpeedGaugeRenderer csg)
+                dmi = csg.DMI;
+            else if (ScreenRenderer is Orts.Viewer3D.RollingStock.Subsystems.ETCS.DriverMachineInterfaceRenderer dmir)
+                dmi = dmir.DMI;
+            if (dmi != null)
+            {
+                if (!dmi.ContentDirty && !ForceScreenRefresh)
+                    return;
+                ForceScreenRefresh = false;
+            }
+#endif
 
             graphicsDevice.SetRenderTarget(rt);
             graphicsDevice.Clear(ClearOptions.Target, Color.Black, 1, 0);
             ScreenRenderer.ControlView.SpriteBatch.Begin();
             ScreenRenderer.Draw(graphicsDevice);
             ScreenRenderer.ControlView.SpriteBatch.End();
+
+#if ANDROID
+            if (dmi != null)
+                dmi.ContentDirty = false;
+#endif
         }
 
         public override void Render(GraphicsDevice graphicsDevice, IEnumerable<RenderItem> renderItems, ref Matrix XNAViewMatrix, ref Matrix XNAProjectionMatrix)
