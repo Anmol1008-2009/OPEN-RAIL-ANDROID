@@ -389,6 +389,7 @@ namespace Orts.Android.ConsistPreview
 
         protected override void LoadContent()
         {
+            Android.Util.Log.Info("ConsistPreview", "LoadContent: starting");
             _effect = new BasicEffect(GraphicsDevice)
             {
                 VertexColorEnabled = true,
@@ -409,6 +410,7 @@ namespace Orts.Android.ConsistPreview
             _textureCache = new PreviewTextureCache(GraphicsDevice);
 
             CreateGroundAndTrackGeometry();
+            Android.Util.Log.Info("ConsistPreview", $"LoadContent: ground={_groundBuffer != null}, track={_trackBuffer != null}");
 
             // Start background generation if we have cars
             lock (_consistLock)
@@ -493,7 +495,11 @@ namespace Orts.Android.ConsistPreview
         {
             GraphicsDevice.Clear(StudioBackground);
 
-            if (_effect == null || _textureCache == null) return;
+            if (_effect == null || _textureCache == null)
+            {
+                Android.Util.Log.Warn("ConsistPreview", $"Draw: effect={(_effect != null)}, textureCache={(_textureCache != null)}");
+                return;
+            }
 
             var viewport = GraphicsDevice.Viewport;
             var aspectRatio = viewport.Height > 0 ? (float)viewport.Width / viewport.Height : 16f / 9f;
