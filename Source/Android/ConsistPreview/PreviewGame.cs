@@ -389,7 +389,7 @@ namespace Orts.Android.ConsistPreview
 
         protected override void LoadContent()
         {
-            Android.Util.Log.Info("ConsistPreview", "LoadContent: starting");
+            global::Android.Util.Log.Info("ConsistPreview", "LoadContent: starting");
             _effect = new BasicEffect(GraphicsDevice)
             {
                 VertexColorEnabled = true,
@@ -410,7 +410,7 @@ namespace Orts.Android.ConsistPreview
             _textureCache = new PreviewTextureCache(GraphicsDevice);
 
             CreateGroundAndTrackGeometry();
-            Android.Util.Log.Info("ConsistPreview", $"LoadContent: ground={_groundBuffer != null}, track={_trackBuffer != null}");
+            global::Android.Util.Log.Info("ConsistPreview", $"LoadContent: ground={_groundBuffer != null}, track={_trackBuffer != null}");
 
             // Start background generation if we have cars
             lock (_consistLock)
@@ -497,7 +497,7 @@ namespace Orts.Android.ConsistPreview
 
             if (_effect == null || _textureCache == null)
             {
-                Android.Util.Log.Warn("ConsistPreview", $"Draw: effect={(_effect != null)}, textureCache={(_textureCache != null)}");
+                global::Android.Util.Log.Warn("ConsistPreview", $"Draw: effect={(_effect != null)}, textureCache={(_textureCache != null)}");
                 return;
             }
 
@@ -544,7 +544,7 @@ namespace Orts.Android.ConsistPreview
                 // Avoid blocking route launch or UI teardown for 5 seconds when stopping.
                 if (!_allUploadsDone.Wait(TimeSpan.FromMilliseconds(150)))
                 {
-                    global::Android.Util.Log.Warn("ConsistPreview", "Timed out waiting for uploads to complete during dispose");
+                    global::global::Android.Util.Log.Warn("ConsistPreview", "Timed out waiting for uploads to complete during dispose");
                 }
                 _uploadSemaphore?.Dispose();
                 _generationCts?.Dispose();
@@ -968,7 +968,7 @@ namespace Orts.Android.ConsistPreview
                         catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
-                            global::Android.Util.Log.Error("ConsistPreview", $"Main shape load failed for {carId}: {ex}");
+                            global::global::Android.Util.Log.Error("ConsistPreview", $"Main shape load failed for {carId}: {ex}");
                         }
                         finally
                         {
@@ -1006,7 +1006,7 @@ namespace Orts.Android.ConsistPreview
                         catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
-                            global::Android.Util.Log.Error("ConsistPreview", $"Freight shape load failed for {carId}: {ex}");
+                            global::global::Android.Util.Log.Error("ConsistPreview", $"Freight shape load failed for {carId}: {ex}");
                         }
                         finally
                         {
@@ -1022,7 +1022,7 @@ namespace Orts.Android.ConsistPreview
             catch (SystemOperationCanceledException) { }
             catch (Exception ex)
             {
-                global::Android.Util.Log.Error("ConsistPreview", $"Generation {generation} failed: {ex}");
+                global::global::Android.Util.Log.Error("ConsistPreview", $"Generation {generation} failed: {ex}");
             }
         }
 
@@ -1079,7 +1079,7 @@ namespace Orts.Android.ConsistPreview
                 }
                 catch (Exception ex)
                 {
-                    global::Android.Util.Log.Error("ConsistPreview", $"GPU upload failed for {carId}: {ex}");
+                    global::global::Android.Util.Log.Error("ConsistPreview", $"GPU upload failed for {carId}: {ex}");
                 }
                 finally
                 {
