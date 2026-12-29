@@ -2689,7 +2689,6 @@ public class LauncherActivity : AndroidGameActivity
         int prev = _selectedTab;
         index = Math.Clamp(index, 0, _tabPanels.Count - 1);
         _selectedTab = index;
-        SyncBuilderPreviewLifecycle();
         for (int i = 0; i < _tabPanels.Count; i++)
         {
             bool show = i == index;
@@ -2705,6 +2704,8 @@ public class LauncherActivity : AndroidGameActivity
                 _tabPanels[i].Visibility = ViewStates.Gone;
             }
         }
+        // Attach preview AFTER visibility is set so the GL surface has non-zero size
+        SyncBuilderPreviewLifecycle();
         _floatingNavBar?.SetSelected(index, animated: prev != index);
     }
 

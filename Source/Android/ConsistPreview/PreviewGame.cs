@@ -692,6 +692,7 @@ namespace Orts.Android.ConsistPreview
             _effect.World = Matrix.Identity;
             _effect.TextureEnabled = false;
             _effect.VertexColorEnabled = true;
+            _effect.LightingEnabled = false; // Ground has no normals, disable lighting
 
             foreach (var pass in _effect.CurrentTechnique.Passes)
             {
@@ -709,6 +710,7 @@ namespace Orts.Android.ConsistPreview
             _effect.World = Matrix.Identity;
             _effect.TextureEnabled = false;
             _effect.VertexColorEnabled = true;
+            _effect.LightingEnabled = false; // Track has no normals, disable lighting
 
             foreach (var pass in _effect.CurrentTechnique.Passes)
             {
