@@ -27,7 +27,6 @@ using Android.Widget;
 using Microsoft.Xna.Framework;
 using Orts.Formats.Msts;
 using Orts.Formats.OR;
-using Orts.Android.ConsistPreview;
 using Orts.Android.Ui;
 using ORTS.Common;
 using ORTS.Settings;
@@ -60,7 +59,6 @@ public class LauncherActivity : AndroidGameActivity
     private readonly List<View> _tabPanels = new();
     private int _selectedTab;
     private bool _activityResumed;
-    private bool _previewAttached;
     private bool _routeLaunchPending;
     private bool _storagePromptShown;
     private bool _hadAllFilesAccess;
@@ -122,7 +120,6 @@ public class LauncherActivity : AndroidGameActivity
     private LinearLayout? _savesListContainer;
 
     // Consist Studio views
-    private ConsistPreviewView? _builderPreview;
     private EditText? _studioConsistSearch;
     private global::Android.Widget.ListView? _studioConsistListView;
     private StudioConsistAdapter? _studioConsistAdapter;
@@ -130,12 +127,10 @@ public class LauncherActivity : AndroidGameActivity
     private EditText? _builderStockSearch;
     private TextView? _builderStockValue;
     private TextView? _builderSummaryView;
-    private TextView? _builderPreviewStatusView;
     private LinearLayout? _builderItemsContainer;
     private string? _selectedBuilderCarId;
     private int _builderTypeFilter = 0; // 0 = All, 1 = Locos, 2 = Wagons
     private bool _builderAddFlipped;
-    private bool _builderPreviewMaximized;
 
     // Routes tab views
     private EditText? _routeSearchInput;
@@ -409,7 +404,6 @@ public class LauncherActivity : AndroidGameActivity
         HideSystemUi();
         _activityResumed = true;
         _routeLaunchPending = false;
-        SyncBuilderPreviewLifecycle();
         RefreshStorageStatus();
         ScanSaves();
         UpdateAllStatusDisplays();
@@ -1547,19 +1541,6 @@ public class LauncherActivity : AndroidGameActivity
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 2.2f) { BottomMargin = Dp(10) }
         };
 
-        _builderPreview = new ConsistPreviewView(this)
-        {
-            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        _builderPreview.SetBackgroundColor(Color.ParseColor("#121620"));
-        _builderPreview.CarTapped += id => SelectBuilderCar(id);
-        _builderPreview.CarFlipRequested += FlipBuilderCar;
-        _builderPreview.StatusChanged += msg => RunOnUiThread(() =>
-        {
-            if (_builderPreviewStatusView != null && !IsFinishing && !IsDestroyed)
-                _builderPreviewStatusView.Text = msg;
-        });
-        previewCard.AddView(_builderPreview);
 
         // Top-Left Overlay: Single Preview Badge + Live Vehicle Status Pill
         var topLeftOverlay = new LinearLayout(this)
@@ -1578,19 +1559,6 @@ public class LauncherActivity : AndroidGameActivity
         modeBadge.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
         topLeftOverlay.AddView(modeBadge);
 
-        _builderPreviewStatusView = MpvComponents.MakeText(
-            this,
-            "Select a loco or coach",
-            11.5f,
-            Color.White,
-            MpvThemeEngine.BodyMedium,
-            tabular: true);
-        _builderPreviewStatusView.SetSingleLine(true);
-        _builderPreviewStatusView.Ellipsize = TextUtils.TruncateAt.End;
-        _builderPreviewStatusView.SetMaxWidth(Dp(230));
-        _builderPreviewStatusView.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
-        _builderPreviewStatusView.Background = MpvShapes.GlassSurface(this, MpvShapes.PillDp, Color.ParseColor("#10141D"), 0.72f);
-        topLeftOverlay.AddView(_builderPreviewStatusView);
         previewCard.AddView(topLeftOverlay);
 
         // Top-Right Overlay: Compact Floating Glass Toolbar (Flip, 180°, Reset, Maximize/Minimize)
@@ -1613,7 +1581,6 @@ public class LauncherActivity : AndroidGameActivity
                 if (_selectedBuilderCarId != null)
                     FlipBuilderCar(_selectedBuilderCarId);
                 else
-                    _builderPreview?.Flip();
             });
         ((LinearLayout.LayoutParams)flipViewBtn.LayoutParameters!).RightMargin = Dp(5);
         topRightOverlay.AddView(flipViewBtn);
@@ -1622,7 +1589,6 @@ public class LauncherActivity : AndroidGameActivity
             this, "180°",
             glass: true, contentOverride: Color.White,
             heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
-            onClick: () => _builderPreview?.Opposite());
         ((LinearLayout.LayoutParams)oppBtn.LayoutParameters!).RightMargin = Dp(5);
         topRightOverlay.AddView(oppBtn);
 
@@ -1630,13 +1596,11 @@ public class LauncherActivity : AndroidGameActivity
             this, "Reset", Resource.Drawable.ic_mpvrx_refresh,
             glass: true, contentOverride: Color.White,
             heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
-            onClick: () => _builderPreview?.Reset());
         ((LinearLayout.LayoutParams)rstBtn.LayoutParameters!).RightMargin = Dp(5);
         topRightOverlay.AddView(rstBtn);
 
         var maxLabel = new TextView(this);
         var maxBtn = MpvComponents.MakePillButton(
-            this, _builderPreviewMaximized ? "Minimize" : "Maximize",
             primary: false, glass: true,
             fillOverride: MpvThemeEngine.WithAlpha(p.PrimaryContainer, 0.88f),
             contentOverride: p.OnPrimaryContainer,
@@ -1724,7 +1688,6 @@ public class LauncherActivity : AndroidGameActivity
         // Wire Maximize / Minimize toggle now that libCard & rightScroll exist
         void ApplyPreviewMaximizeState()
         {
-            if (_builderPreviewMaximized)
             {
                 libCard.Visibility = ViewStates.Gone;
                 rightScroll.Visibility = ViewStates.Gone;
@@ -1761,7 +1724,6 @@ public class LauncherActivity : AndroidGameActivity
         }
         maxBtn.Click += (_, _) =>
         {
-            _builderPreviewMaximized = !_builderPreviewMaximized;
             ApplyPreviewMaximizeState();
         };
 
@@ -2689,7 +2651,6 @@ public class LauncherActivity : AndroidGameActivity
         int prev = _selectedTab;
         index = Math.Clamp(index, 0, _tabPanels.Count - 1);
         _selectedTab = index;
-        SyncBuilderPreviewLifecycle();
         for (int i = 0; i < _tabPanels.Count; i++)
         {
             bool show = i == index;
@@ -2707,30 +2668,11 @@ public class LauncherActivity : AndroidGameActivity
         }
         _floatingNavBar?.SetSelected(index, animated: prev != index);
     }
-
-    private void SyncBuilderPreviewLifecycle()
-    {
-        // Tab 1 is Consist Studio
-        if (_activityResumed && _selectedTab == 1 && !_routeLaunchPending)
-        {
-            if (!_previewAttached)
-            {
-                _builderPreview?.Attach();
-                _previewAttached = true;
-                SyncBuilderPreview();
-            }
         }
         else
         {
             DetachBuilderPreview();
         }
-    }
-
-    private void DetachBuilderPreview()
-    {
-        if (!_previewAttached) return;
-        _previewAttached = false;
-        _builderPreview?.Detach();
     }
 
     private async Task<bool> StartRouteActivityAsync(Intent intent)
@@ -2744,16 +2686,6 @@ public class LauncherActivity : AndroidGameActivity
         DetachBuilderPreview();
         try
         {
-            if (_builderPreview != null)
-            {
-                var disposeTask = _builderPreview.DisposeBeforeRouteAsync();
-                var timeout = Task.Delay(TimeSpan.FromSeconds(2));
-                var completed = await Task.WhenAny(disposeTask, timeout).ConfigureAwait(true);
-                if (completed != disposeTask)
-                {
-                    Log.Warn(LogTag, "DisposeBeforeRouteAsync timed out — proceeding with route launch anyway.");
-                    SetStatusBanner("Preview close timed out, launching anyway.", LauncherTheme.AccentAmber);
-                }
                 else
                 {
                     await disposeTask.ConfigureAwait(true);
@@ -2780,7 +2712,7 @@ public class LauncherActivity : AndroidGameActivity
         finally
         {
             _routeLaunchPending = false;
-            if (!IsFinishing && !IsDestroyed) SyncBuilderPreviewLifecycle();
+            if (!IsFinishing && !IsDestroyed)
         }
     }
 
@@ -3913,12 +3845,9 @@ public class LauncherActivity : AndroidGameActivity
 
     private void PreviewSelectedStockItem()
     {
-        if (_builderPreview == null || _selectedTab != 1 || !_previewAttached) return;
         if (_selectedStockIdx < 0 || _selectedStockIdx >= _filteredStock.Count) return;
         var st = _filteredStock[_selectedStockIdx];
         string path = IOPath.Combine(st.RootDir, "TRAINS", "TRAINSET", st.FolderName, st.BaseName + (st.IsEngine ? ".eng" : ".wag"));
-        _builderPreview.SetSingleCar(new ConsistPreviewCar(
-            $"stock:{st.FolderName}/{st.BaseName}", path, _builderAddFlipped, st.DisplayName));
     }
 
     private void RefreshBuilderListUi()
@@ -4068,13 +3997,10 @@ public class LauncherActivity : AndroidGameActivity
     {
         if (_selectedBuilderCarId == null || !_builderCars.Any(c => c.PreviewId == _selectedBuilderCarId))
             _selectedBuilderCarId = _builderCars.FirstOrDefault()?.PreviewId;
-        if (_builderPreview == null || _selectedTab != 1 || !_previewAttached) return;
 
         var selectedCar = _builderCars.FirstOrDefault(c => c.PreviewId == _selectedBuilderCarId);
         if (selectedCar != null)
         {
-            _builderPreview.SetSingleCar(new ConsistPreviewCar(
-                selectedCar.PreviewId, GetBuilderWagonPath(selectedCar), selectedCar.Flip, selectedCar.DisplayName));
         }
         else if (_selectedStockIdx >= 0 && _selectedStockIdx < _filteredStock.Count)
         {
@@ -4082,7 +4008,6 @@ public class LauncherActivity : AndroidGameActivity
         }
         else
         {
-            _builderPreview.SetSingleCar(null);
         }
     }
 
