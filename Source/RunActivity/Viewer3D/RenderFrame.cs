@@ -493,6 +493,16 @@ namespace Orts.Viewer3D
 
         void ScreenChanged()
         {
+            // opt/15 AFBC/UBWC preservation audit (2026-12-29, verified PASS, no changes needed):
+            // - RenderSurface below uses BackBufferFormat + 16-px alignment (Align16) for Mali
+            //   AFBC 16x16 tile boundaries, MSAA=0, DiscardContents — GPU-compressible, correct.
+            // - FsrIntermediateSurface: BackBufferFormat, DepthFormat.None, MSAA=0 — correct.
+            // - Shadow maps (ctor): Rg32 + Depth16, MSAA=0 — correct.
+            // - No mid-frame RenderTarget2D.GetData()/blit readbacks anywhere in the runtime
+            //   (only load-time cab Texture2D.GetData in MSTSLocomotiveViewer), so the Mali
+            //   driver never has to decompress AFBC tiles or disable Transaction Elimination.
+            // - Backbuffer/present surface is MonoGame-managed (AndroidGameWindow) with the
+            //   standard platform format; no staging/CPU-readable flags are introduced here.
             var gd = Game.RenderProcess.GraphicsDevice;
             if (Processes.RenderProcess.AndroidUpscaleMode <= 0)
             {

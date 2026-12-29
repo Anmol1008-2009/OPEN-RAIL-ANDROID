@@ -27,6 +27,16 @@ namespace Orts.Formats.Msts
         public static string CacheDirectory { get; set; } = string.Empty;
         public static bool Etc2Supported { get; set; } = true;
         public static bool Etc2Verified { get; set; }
+#if ANDROID
+        /// <summary>
+        /// opt/15 driver probe: when true, the first cached-texture load runs a one-shot
+        /// GlImmutableTexture.Probe (create + immediately delete, zero rendering impact)
+        /// and logs whether the driver accepts glTexStorage2D immutable storage and how
+        /// fast. Set via the immutableTexProbe intent extra (off by default).
+        /// </summary>
+        public static bool ImmutableStorageProbeEnabled { get; set; }
+        static bool _immutableProbeDone;
+#endif
 
         static readonly int[][] EtcModifierTable =
         {
@@ -181,6 +191,19 @@ namespace Orts.Formats.Msts
                 }
                 texture = GraphicsMarshal.Run(() =>
                 {
+#if ANDROID
+                    // One-shot driver probe (opt/15): measures immutable-storage acceptance
+                    // on this GPU without changing any rendered output. Runs before the
+                    // normal MonoGame upload so the probe result reflects the same context.
+                    if (ImmutableStorageProbeEnabled && !_immutableProbeDone)
+                    {
+                        _immutableProbeDone = true;
+                        var (accepted, ms) = GlImmutableTexture.Probe(w, h, fmt, mipData);
+                        Console.WriteLine(accepted
+                            ? $"GlImmutableTexture probe: ACCEPTED ({w}x{h} {fmt}, {levels} mips) in {ms:F2}ms — immutable storage viable for opt/16."
+                            : $"GlImmutableTexture probe: REJECTED ({w}x{h} {fmt}, {levels} mips) after {ms:F2}ms — keep MonoGame texture path.");
+                    }
+#endif
                     var tex = new Texture2D(device, w, h, levels > 1, fmt);
                     tex.Tag = new AceInfo { AlphaBits = alphaBits };
                     for (int i = 0; i < levels; i++)

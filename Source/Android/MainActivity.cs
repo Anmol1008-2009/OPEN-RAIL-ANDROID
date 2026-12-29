@@ -144,6 +144,7 @@ public class MainActivity : AndroidGameActivity
                     : MobileTextureMode.FullRgba;
                 MobileTextureCache.MaxTextureSize = Math.Clamp(maxTexSize, 256, 4096);
                 MobileTextureCache.CacheDirectory = System.IO.Path.Combine(CacheDir?.AbsolutePath ?? ApplicationContext?.FilesDir?.AbsolutePath ?? "/data/local/tmp", "tex_cache");
+                MobileTextureCache.ImmutableStorageProbeEnabled = Intent?.GetBooleanExtra("immutableTexProbe", false) ?? false;
 
                 ParticleEmitterViewer.AndroidParticleLimit = Math.Clamp(particleLimit, 10, 500);
                 TrainDrawer.AndroidAggressiveTrainCulling = aggressiveTrainCulling;
