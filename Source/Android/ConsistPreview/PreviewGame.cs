@@ -544,7 +544,7 @@ namespace Orts.Android.ConsistPreview
                 // Avoid blocking route launch or UI teardown for 5 seconds when stopping.
                 if (!_allUploadsDone.Wait(TimeSpan.FromMilliseconds(150)))
                 {
-                    global::global::Android.Util.Log.Warn("ConsistPreview", "Timed out waiting for uploads to complete during dispose");
+                    global::Android.Util.Log.Warn("ConsistPreview", "Timed out waiting for uploads to complete during dispose");
                 }
                 _uploadSemaphore?.Dispose();
                 _generationCts?.Dispose();
@@ -970,7 +970,7 @@ namespace Orts.Android.ConsistPreview
                         catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
-                            global::global::Android.Util.Log.Error("ConsistPreview", $"Main shape load failed for {carId}: {ex}");
+                            global::Android.Util.Log.Error("ConsistPreview", $"Main shape load failed for {carId}: {ex}");
                         }
                         finally
                         {
@@ -1008,7 +1008,7 @@ namespace Orts.Android.ConsistPreview
                         catch (SystemOperationCanceledException) { }
                         catch (Exception ex)
                         {
-                            global::global::Android.Util.Log.Error("ConsistPreview", $"Freight shape load failed for {carId}: {ex}");
+                            global::Android.Util.Log.Error("ConsistPreview", $"Freight shape load failed for {carId}: {ex}");
                         }
                         finally
                         {
@@ -1024,7 +1024,7 @@ namespace Orts.Android.ConsistPreview
             catch (SystemOperationCanceledException) { }
             catch (Exception ex)
             {
-                global::global::Android.Util.Log.Error("ConsistPreview", $"Generation {generation} failed: {ex}");
+                global::Android.Util.Log.Error("ConsistPreview", $"Generation {generation} failed: {ex}");
             }
         }
 
@@ -1081,7 +1081,7 @@ namespace Orts.Android.ConsistPreview
                 }
                 catch (Exception ex)
                 {
-                    global::global::Android.Util.Log.Error("ConsistPreview", $"GPU upload failed for {carId}: {ex}");
+                    global::Android.Util.Log.Error("ConsistPreview", $"GPU upload failed for {carId}: {ex}");
                 }
                 finally
                 {
