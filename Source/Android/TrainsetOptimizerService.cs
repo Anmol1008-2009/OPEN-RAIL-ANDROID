@@ -18,7 +18,7 @@ using Android.Content.PM;
 using Android.OS;
 using Orts.Parsers.Msts;
 
-namespace OpenRails.Android;
+namespace Orts.Android;
 
 [Service(Exported = false, ForegroundServiceType = ForegroundService.TypeDataSync)]
 public sealed class TrainsetOptimizerService : Service
@@ -231,7 +231,7 @@ public sealed class TrainsetOptimizerService : Service
 
         builder.SetContentTitle("Open Rails TRAINSET Optimizer")
             .SetContentText(text)
-            .SetSmallIcon(Android.Resource.Drawable.StatNotifySync)
+            .SetSmallIcon(global::Android.Resource.Drawable.StatNotifySync)
             .SetOngoing(true);
         return builder.Build();
     }

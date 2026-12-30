@@ -4,6 +4,7 @@
 // TS-01: Pure C# lossless SIMISA@F zlib binary .s shape packer,
 // round-trip verifier, backup/restore manager, and dry-run junk scanner.
 
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
