@@ -15,8 +15,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.OS;
-using ORTS.Common;
 using Orts.Parsers.Msts;
 
 namespace Orts.Android;
@@ -187,7 +187,7 @@ public sealed class TrainsetOptimizerService : Service
     {
         try
         {
-            var scan = TrainsetDedupCache.DryRunScan(
+            var scan = ORTS.Common.TrainsetDedupCache.DryRunScan(
                 trainsetRoot,
                 () => _cancelRequested || token.IsCancellationRequested,
                 ReportProgress);
@@ -207,7 +207,7 @@ public sealed class TrainsetOptimizerService : Service
     {
         try
         {
-            var (groups, mapped, bytes) = TrainsetDedupCache.ApplyDedup(
+            var (groups, mapped, bytes) = ORTS.Common.TrainsetDedupCache.ApplyDedup(
                 trainsDir,
                 trainsetRoot,
                 () => _cancelRequested || token.IsCancellationRequested,
@@ -228,7 +228,7 @@ public sealed class TrainsetOptimizerService : Service
     {
         try
         {
-            var (removed, skipped, freed) = TrainsetDedupCache.VerifyAndRemoveOriginals(
+            var (removed, skipped, freed) = ORTS.Common.TrainsetDedupCache.VerifyAndRemoveOriginals(
                 trainsDir,
                 () => _cancelRequested || token.IsCancellationRequested,
                 ReportProgress);
@@ -248,7 +248,7 @@ public sealed class TrainsetOptimizerService : Service
     {
         try
         {
-            var (restored, failed) = TrainsetDedupCache.RestoreOriginals(
+            var (restored, failed) = ORTS.Common.TrainsetDedupCache.RestoreOriginals(
                 trainsDir,
                 () => _cancelRequested || token.IsCancellationRequested,
                 ReportProgress);
