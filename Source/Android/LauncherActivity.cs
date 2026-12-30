@@ -1840,155 +1840,33 @@ public class LauncherActivity : AndroidGameActivity
         var splitRoot = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
-            WeightSum = 2.18f,
+            WeightSum = 2.2f,
             LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
         splitRoot.SetPadding(0, 0, 0, Dp(86));
 
-        // Left Column: Large 3D Single-Vehicle Preview + Compact Consists Library
+        // Left Column: Full-height Consists Library (dead 3D previewer removed for spacious layout & zero GL overhead)
+        _builderPreview = null;
+        _builderPreviewStatusView = null;
         var leftCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1.18f) { RightMargin = Dp(10) };
+        leftCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 0.9f) { RightMargin = Dp(12) };
 
-        // 3D Preview Card
-        var previewCard = new FrameLayout(this)
-        {
-            Background = MpvShapes.Rounded(this, Color.ParseColor("#121620"), 22f, MpvThemeEngine.WithAlpha(p.OutlineVariant, 0.36f), 1f),
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 2.2f) { BottomMargin = Dp(10) }
-        };
-
-        _builderPreview = new ConsistPreviewView(this)
-        {
-            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
-        };
-        _builderPreview.SetBackgroundColor(Color.ParseColor("#121620"));
-        _builderPreview.CarTapped += id => SelectBuilderCar(id);
-        _builderPreview.CarFlipRequested += FlipBuilderCar;
-        _builderPreview.StatusChanged += msg => RunOnUiThread(() =>
-        {
-            if (_builderPreviewStatusView != null && !IsFinishing && !IsDestroyed)
-                _builderPreviewStatusView.Text = msg;
-        });
-        previewCard.AddView(_builderPreview);
-
-        // Top-Left Overlay: Single Preview Badge + Live Vehicle Status Pill
-        var topLeftOverlay = new LinearLayout(this)
-        {
-            Orientation = Orientation.Vertical,
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
-                GravityFlags.Top | GravityFlags.Left)
-            { TopMargin = Dp(10), LeftMargin = Dp(10) }
-        };
-        var modeBadge = MpvComponents.MakeBadgePill(
-            this,
-            "SINGLE PREVIEW",
-            MpvThemeEngine.WithAlpha(p.Primary, 0.85f),
-            MpvThemeEngine.AccessibleContentColor(p.Primary));
-        modeBadge.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(5) };
-        topLeftOverlay.AddView(modeBadge);
-
-        _builderPreviewStatusView = MpvComponents.MakeText(
-            this,
-            "Select a loco or coach",
-            11.5f,
-            Color.White,
-            MpvThemeEngine.BodyMedium,
-            tabular: true);
-        _builderPreviewStatusView.SetSingleLine(true);
-        _builderPreviewStatusView.Ellipsize = TextUtils.TruncateAt.End;
-        _builderPreviewStatusView.SetMaxWidth(Dp(230));
-        _builderPreviewStatusView.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
-        _builderPreviewStatusView.Background = MpvShapes.GlassSurface(this, MpvShapes.PillDp, Color.ParseColor("#10141D"), 0.72f);
-        topLeftOverlay.AddView(_builderPreviewStatusView);
-        previewCard.AddView(topLeftOverlay);
-
-        // Top-Right Overlay: Compact Floating Glass Toolbar (Flip, 180°, Reset, Maximize/Minimize)
-        var topRightOverlay = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            LayoutParameters = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
-                GravityFlags.Top | GravityFlags.Right)
-            { TopMargin = Dp(10), RightMargin = Dp(10) }
-        };
-        topRightOverlay.SetGravity(GravityFlags.CenterVertical);
-
-        var flipViewBtn = MpvComponents.MakePillButton(
-            this, "Flip", Resource.Drawable.ic_mpvrx_swap,
-            glass: true, contentOverride: Color.ParseColor("#FFD08A"),
-            heightDp: 34, horizontalPadDp: 11, textSizeSp: 11.5f,
-            onClick: () =>
-            {
-                if (_selectedBuilderCarId != null)
-                    FlipBuilderCar(_selectedBuilderCarId);
-                else
-                    _builderPreview?.Flip();
-            });
-        ((LinearLayout.LayoutParams)flipViewBtn.LayoutParameters!).RightMargin = Dp(5);
-        topRightOverlay.AddView(flipViewBtn);
-
-        var oppBtn = MpvComponents.MakePillButton(
-            this, "180°",
-            glass: true, contentOverride: Color.White,
-            heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
-            onClick: () => _builderPreview?.Opposite());
-        ((LinearLayout.LayoutParams)oppBtn.LayoutParameters!).RightMargin = Dp(5);
-        topRightOverlay.AddView(oppBtn);
-
-        var rstBtn = MpvComponents.MakePillButton(
-            this, "Reset", Resource.Drawable.ic_mpvrx_refresh,
-            glass: true, contentOverride: Color.White,
-            heightDp: 34, horizontalPadDp: 10, textSizeSp: 11.5f,
-            onClick: () => _builderPreview?.Reset());
-        ((LinearLayout.LayoutParams)rstBtn.LayoutParameters!).RightMargin = Dp(5);
-        topRightOverlay.AddView(rstBtn);
-
-        var maxLabel = new TextView(this);
-        var maxBtn = MpvComponents.MakePillButton(
-            this, _builderPreviewMaximized ? "Minimize" : "Maximize",
-            primary: false, glass: true,
-            fillOverride: MpvThemeEngine.WithAlpha(p.PrimaryContainer, 0.88f),
-            contentOverride: p.OnPrimaryContainer,
-            heightDp: 34, horizontalPadDp: 12, textSizeSp: 11.5f);
-        // Grab the TextView inside the pill so we can update its label cleanly.
-        for (int ci = 0; ci < maxBtn.ChildCount; ci++)
-        {
-            if (maxBtn.GetChildAt(ci) is TextView childTv) { maxLabel = childTv; break; }
-        }
-        topRightOverlay.AddView(maxBtn);
-        previewCard.AddView(topRightOverlay);
-
-        // Bottom-Left Subtle Gesture Hint
-        var hintTv = MpvComponents.MakeText(
-            this,
-            "Drag to orbit  ·  Pinch to zoom",
-            10.5f,
-            MpvThemeEngine.WithAlpha(Color.White, 0.65f),
-            MpvThemeEngine.BodyRegular);
-        hintTv.SetPadding(Dp(10), Dp(3), Dp(10), Dp(3));
-        hintTv.Background = MpvShapes.GlassSurface(this, MpvShapes.PillDp, Color.ParseColor("#10141D"), 0.45f, forceBorder: false);
-        hintTv.LayoutParameters = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent,
-            GravityFlags.Bottom | GravityFlags.Left)
-        { BottomMargin = Dp(8), LeftMargin = Dp(10) };
-        previewCard.AddView(hintTv);
-
-        // Compact Consists Library Card (.con) — M3E tonal chrome (ui/11 Phase C)
-        var libCard = M3EComponents.MakeTonalCard(this, null, 0, 12);
-        libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
+        // Full-height Consists Library Card (.con) — M3E tonal chrome
+        var libCard = M3EComponents.MakeTonalCard(this, null, 0, 14);
+        libCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
 
         var libHeader = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         libHeader.SetGravity(GravityFlags.CenterVertical);
-        libHeader.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(6) };
-        var libTitle = MpvComponents.MakeText(this, "Consists Library", 15f, p.OnSurface, MpvThemeEngine.BodySemiBold);
+        libHeader.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) };
+        var libTitle = MpvComponents.MakeText(this, "Consists Library", 16f, p.OnSurface, MpvThemeEngine.BodySemiBold);
         libTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         libHeader.AddView(libTitle);
-        var libHint = MpvComponents.MakeText(this, "Tap to load (.con)", 10.5f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
+        var libHint = MpvComponents.MakeText(this, "Tap to load (.con)", 11f, p.OnSurfaceVariant, MpvThemeEngine.BodyRegular);
         libHeader.AddView(libHint);
         libCard.AddView(libHeader);
 
         var studioSearchPill = MpvComponents.MakeSearchPill(this, "Search consists (WAP7, Rajdhani, LHB)…", out _studioConsistSearch);
-        studioSearchPill.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40)) { BottomMargin = Dp(6) };
+        studioSearchPill.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(44)) { BottomMargin = Dp(10) };
         _studioConsistSearch.TextChanged += (_, _) =>
         {
             if (_syncingConsistSearch) return;
@@ -2002,7 +1880,7 @@ public class LauncherActivity : AndroidGameActivity
 
         _studioConsistListView = new global::Android.Widget.ListView(this)
         {
-            DividerHeight = Dp(4),
+            DividerHeight = Dp(6),
             Divider = new ColorDrawable(Color.Transparent),
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
@@ -2018,61 +1896,17 @@ public class LauncherActivity : AndroidGameActivity
         };
         libCard.AddView(_studioConsistListView);
 
-        leftCol.AddView(previewCard);
         leftCol.AddView(libCard);
 
-        // Right Column: Scrollable Consist Builder & TSRE5 Stock Adder
+        // Right Column: Roomy, Full-Height Scrollable Consist Builder & Stock Adder
         var rightScroll = new ScrollView(this)
         {
             FillViewport = true,
             VerticalScrollBarEnabled = false,
-            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f)
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1.3f)
         };
         var rightCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-
-        // Wire Maximize / Minimize toggle now that libCard & rightScroll exist
-        void ApplyPreviewMaximizeState()
-        {
-            if (_builderPreviewMaximized)
-            {
-                libCard.Visibility = ViewStates.Gone;
-                rightScroll.Visibility = ViewStates.Gone;
-                if (leftCol.LayoutParameters is LinearLayout.LayoutParams llp)
-                {
-                    llp.Weight = 2.18f;
-                    llp.RightMargin = 0;
-                    leftCol.LayoutParameters = llp;
-                }
-                if (previewCard.LayoutParameters is LinearLayout.LayoutParams plp)
-                {
-                    plp.BottomMargin = 0;
-                    previewCard.LayoutParameters = plp;
-                }
-                maxLabel.Text = "Minimize";
-            }
-            else
-            {
-                libCard.Visibility = ViewStates.Visible;
-                rightScroll.Visibility = ViewStates.Visible;
-                if (leftCol.LayoutParameters is LinearLayout.LayoutParams llp)
-                {
-                    llp.Weight = 1.18f;
-                    llp.RightMargin = Dp(10);
-                    leftCol.LayoutParameters = llp;
-                }
-                if (previewCard.LayoutParameters is LinearLayout.LayoutParams plp)
-                {
-                    plp.BottomMargin = Dp(10);
-                    previewCard.LayoutParameters = plp;
-                }
-                maxLabel.Text = "Maximize";
-            }
-        }
-        maxBtn.Click += (_, _) =>
-        {
-            _builderPreviewMaximized = !_builderPreviewMaximized;
-            ApplyPreviewMaximizeState();
-        };
+        rightCol.SetPadding(0, 0, 0, Dp(12));
 
         // STEP 3 (workflow order: stock → sequence → name & save): Consist Name & Actions.
         // Added to rightCol AFTER seqCard (see below) — saving is the natural end of the flow.

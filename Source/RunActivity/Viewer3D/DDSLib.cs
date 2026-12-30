@@ -1252,10 +1252,16 @@ namespace Orts.Viewer3D
                     int effWidth = width;
                     int effHeight = height;
 #if ANDROID
+                    string ddsPath = (reader.BaseStream as FileStream)?.Name ?? string.Empty;
+                    bool isProtectedTex = !string.IsNullOrEmpty(ddsPath) &&
+                        (ddsPath.IndexOf("trainset", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         ddsPath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         ddsPath.IndexOf("_shared_cache", StringComparison.OrdinalIgnoreCase) >= 0);
+                    int sizeCap = isProtectedTex ? 1024 : Orts.Formats.Msts.MobileTextureCache.MaxTextureSize;
                     int origLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(width, height), 2))) : 1;
                     if (hasMipMaps && hasAnyMipmaps)
                     {
-                        while ((effWidth > Orts.Formats.Msts.MobileTextureCache.MaxTextureSize || effHeight > Orts.Formats.Msts.MobileTextureCache.MaxTextureSize)
+                        while ((effWidth > sizeCap || effHeight > sizeCap)
                                && (skipMips + 1 < origLevels) && effWidth >= 8 && effHeight >= 8)
                         {
                             skipMips++;
@@ -1263,9 +1269,12 @@ namespace Orts.Viewer3D
                             effHeight = Math.Max(4, effHeight / 2);
                         }
                     }
+                    // Keep ETC2 (0.5 bpp = ZERO extra RAM!) on all textures — MobileTextureCache now uses
+                    // ETC1/ETC2 Differential mode (RGB555 + 3-bit delta) for clean smooth white/grey paint.
+                    // Still protect TRAINSET/CABVIEW/_shared_cache from the 512px VRAM emergency drop.
                     var targetFmt = Orts.Formats.Msts.MobileTextureCache.TextureMode == Orts.Formats.Msts.MobileTextureMode.FullRgba
                         ? SurfaceFormat.Color
-                        : Orts.Formats.Msts.MobileTextureCache.ChooseTargetFormat(true);
+                        : Orts.Formats.Msts.MobileTextureCache.ChooseTargetFormat(dxtAceCode != 0x12);
                     int tempLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(effWidth, effHeight), 2))) : 1;
                     int uploadCount = tempLevels;
                     var encodedMips = new byte[uploadCount][];

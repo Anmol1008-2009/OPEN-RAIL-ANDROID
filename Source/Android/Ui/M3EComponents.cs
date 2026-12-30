@@ -239,6 +239,8 @@ public static class M3EComponents
         var stateArray = new[] { new[] { global::Android.Resource.Attribute.StateChecked }, new[] { 0 } };
         sw.ThumbTintList = new ColorStateList(stateArray, new[] { p.OnPrimary.ToArgb(), p.Outline.ToArgb() });
         sw.TrackTintList = new ColorStateList(stateArray, new[] { p.Primary.ToArgb(), p.SurfaceContainerHighest.ToArgb() });
+        sw.TrackDecorationTintList = new ColorStateList(stateArray, new[] { p.Primary.ToArgb(), p.Outline.ToArgb() });
+        row.AddView(sw, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
 
         var handle = new M3ESwitchRow(sw, onChanged);
         row.Click += (_, _) => handle.ToggleFromUser();

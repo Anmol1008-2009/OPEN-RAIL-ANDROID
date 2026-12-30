@@ -163,7 +163,7 @@ namespace Orts.Formats.Msts
                     effHeight /= 2;
                 }
             }
-            if (!isCabTexture && !isTrainsetTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
+            if (!isCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
                 textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
 #endif
 

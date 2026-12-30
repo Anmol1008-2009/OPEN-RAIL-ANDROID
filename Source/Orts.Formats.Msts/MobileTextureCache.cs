@@ -152,7 +152,7 @@ namespace Orts.Formats.Msts
                 }
             }
             catch { }
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v5");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v6");
             var hash = SHA256.HashData(raw);
             return Path.Combine(CacheDirectory, Convert.ToHexString(hash.AsSpan(0, 12)) + ".otc");
         }
@@ -352,21 +352,54 @@ namespace Orts.Formats.Msts
                 }
             }
 
-            int r4_0 = Math.Clamp((r0Sum / 8 + 8) >> 4, 0, 15);
-            int g4_0 = Math.Clamp((g0Sum / 8 + 8) >> 4, 0, 15);
-            int b4_0 = Math.Clamp((b0Sum / 8 + 8) >> 4, 0, 15);
+            // Try ETC1/ETC2 Differential mode (diff=1, flip=1) first: 5-bit base colors (RGB555)
+            // + 3-bit signed delta (-4..+3) = 2x finer color precision than Individual mode with
+            // ZERO extra RAM (same 8 bytes per 4x4 block = 0.5 bpp). Eliminates pink/green rainbow
+            // blotches on smooth white/grey locomotive paint, skies, and concrete.
+            int r5_0 = Math.Clamp(((r0Sum / 8) * 31 + 127) / 255, 0, 31);
+            int g5_0 = Math.Clamp(((g0Sum / 8) * 31 + 127) / 255, 0, 31);
+            int b5_0 = Math.Clamp(((b0Sum / 8) * 31 + 127) / 255, 0, 31);
 
-            int r4_1 = Math.Clamp((r1Sum / 8 + 8) >> 4, 0, 15);
-            int g4_1 = Math.Clamp((g1Sum / 8 + 8) >> 4, 0, 15);
-            int b4_1 = Math.Clamp((b1Sum / 8 + 8) >> 4, 0, 15);
+            int r5_1 = Math.Clamp(((r1Sum / 8) * 31 + 127) / 255, 0, 31);
+            int g5_1 = Math.Clamp(((g1Sum / 8) * 31 + 127) / 255, 0, 31);
+            int b5_1 = Math.Clamp(((b1Sum / 8) * 31 + 127) / 255, 0, 31);
 
-            int baseR0 = (r4_0 << 4) | r4_0;
-            int baseG0 = (g4_0 << 4) | g4_0;
-            int baseB0 = (b4_0 << 4) | b4_0;
+            int dR = r5_1 - r5_0;
+            int dG = g5_1 - g5_0;
+            int dB = b5_1 - b5_0;
+            bool useDiff = dR >= -4 && dR <= 3 && dG >= -4 && dG <= 3 && dB >= -4 && dB <= 3;
 
-            int baseR1 = (r4_1 << 4) | r4_1;
-            int baseG1 = (g4_1 << 4) | g4_1;
-            int baseB1 = (b4_1 << 4) | b4_1;
+            int r4_0 = 0, g4_0 = 0, b4_0 = 0, r4_1 = 0, g4_1 = 0, b4_1 = 0;
+            int baseR0, baseG0, baseB0, baseR1, baseG1, baseB1;
+
+            if (useDiff)
+            {
+                baseR0 = (r5_0 << 3) | (r5_0 >> 2);
+                baseG0 = (g5_0 << 3) | (g5_0 >> 2);
+                baseB0 = (b5_0 << 3) | (b5_0 >> 2);
+
+                baseR1 = (r5_1 << 3) | (r5_1 >> 2);
+                baseG1 = (g5_1 << 3) | (g5_1 >> 2);
+                baseB1 = (b5_1 << 3) | (b5_1 >> 2);
+            }
+            else
+            {
+                r4_0 = Math.Clamp((r0Sum / 8 + 8) >> 4, 0, 15);
+                g4_0 = Math.Clamp((g0Sum / 8 + 8) >> 4, 0, 15);
+                b4_0 = Math.Clamp((b0Sum / 8 + 8) >> 4, 0, 15);
+
+                r4_1 = Math.Clamp((r1Sum / 8 + 8) >> 4, 0, 15);
+                g4_1 = Math.Clamp((g1Sum / 8 + 8) >> 4, 0, 15);
+                b4_1 = Math.Clamp((b1Sum / 8 + 8) >> 4, 0, 15);
+
+                baseR0 = (r4_0 << 4) | r4_0;
+                baseG0 = (g4_0 << 4) | g4_0;
+                baseB0 = (b4_0 << 4) | b4_0;
+
+                baseR1 = (r4_1 << 4) | r4_1;
+                baseG1 = (g4_1 << 4) | g4_1;
+                baseB1 = (b4_1 << 4) | b4_1;
+            }
 
             int bestT0 = 0, bestErr0 = int.MaxValue;
             int bestT1 = 0, bestErr1 = int.MaxValue;
@@ -451,10 +484,20 @@ namespace Orts.Formats.Msts
                 }
             }
 
-            dst[off] = (byte)((r4_0 << 4) | r4_1);
-            dst[off + 1] = (byte)((g4_0 << 4) | g4_1);
-            dst[off + 2] = (byte)((b4_0 << 4) | b4_1);
-            dst[off + 3] = (byte)((bestT0 << 5) | (bestT1 << 2) | 1); // diff=0, flip=1
+            if (useDiff)
+            {
+                dst[off] = (byte)((r5_0 << 3) | (dR & 7));
+                dst[off + 1] = (byte)((g5_0 << 3) | (dG & 7));
+                dst[off + 2] = (byte)((b5_0 << 3) | (dB & 7));
+                dst[off + 3] = (byte)((bestT0 << 5) | (bestT1 << 2) | 3); // diff=1, flip=1
+            }
+            else
+            {
+                dst[off] = (byte)((r4_0 << 4) | r4_1);
+                dst[off + 1] = (byte)((g4_0 << 4) | g4_1);
+                dst[off + 2] = (byte)((b4_0 << 4) | b4_1);
+                dst[off + 3] = (byte)((bestT0 << 5) | (bestT1 << 2) | 1); // diff=0, flip=1
+            }
 
             int msb = 0, lsb = 0;
             for (int y = 0; y < 4; y++)
