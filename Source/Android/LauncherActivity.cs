@@ -1291,6 +1291,82 @@ public class LauncherActivity : AndroidGameActivity
         MpvComponents.ApplyConnectedCorners(this, group);
         body.AddView(group);
 
+        // --- TS-02: Lossless Content-Hash Deduplication ---
+        string trainsDir = IOPath.GetDirectoryName(trainsetRoot) ?? trainsetRoot;
+        body.AddView(MpvComponents.MakeSectionHeader(this, "Deduplication (TS-02)", "Lossless", topMarginDp: 12));
+        var dedupGroup = MpvComponents.MakeConnectedGroup(this);
+        dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_folder, "Dedup: Dry Run Scan",
+            "Find duplicate .ace, .dds, .s, .wav files via SHA256 without modifying anything", out _, showChevron: true,
+            onClick: () =>
+            {
+                statusView.Text = "Scanning for duplicate files (SHA256)...";
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var scan = ORTS.Common.TrainsetDedupCache.DryRunScan(trainsetRoot);
+                    double mb = scan.ReclaimableBytes / (1024.0 * 1024.0);
+                    RunOnUiThread(() =>
+                        statusView.Text = $"Dedup scan: {scan.DuplicateGroupCount} groups, {scan.DuplicateFileCount} extra copies, {mb:F1} MB reclaimable.");
+                });
+            }));
+        dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_add, "Dedup: Apply (Keep Originals)",
+            "Copy canonical files to _shared_cache and write trainset_dedup.json manifest", out _, showChevron: true,
+            onClick: () =>
+            {
+                statusView.Text = "Applying deduplication...";
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var (groups, mapped, bytes) = ORTS.Common.TrainsetDedupCache.ApplyDedup(trainsDir, trainsetRoot);
+                    double mb = bytes / (1024.0 * 1024.0);
+                    RunOnUiThread(() =>
+                        statusView.Text = $"Dedup applied: {groups} groups, {mapped} files mapped ({mb:F1} MB ready to reclaim).");
+                });
+            }));
+        dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_delete, "Dedup: Verify & Remove Originals",
+            "Verify canonical SHA256 hashes before deleting duplicate originals to free space", out _, showChevron: true,
+            onClick: () =>
+            {
+                new AlertDialog.Builder(this)
+                    .SetTitle("Remove Duplicate Originals?")
+                    .SetMessage("Only remove originals after confirming trains load properly in-game. Every canonical file hash will be verified first.")
+                    .SetNegativeButton("Cancel", (_, _) => { })
+                    .SetPositiveButton("Verify & Remove", (_, _) =>
+                    {
+                        statusView.Text = "Verifying SHA256 & removing duplicate originals...";
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            var (removed, skipped, freed) = ORTS.Common.TrainsetDedupCache.VerifyAndRemoveOriginals(trainsDir);
+                            double mb = freed / (1024.0 * 1024.0);
+                            RunOnUiThread(() =>
+                                statusView.Text = $"Dedup cleanup: removed {removed} copies, skipped {skipped}, freed {mb:F1} MB.");
+                        });
+                    })
+                    .Show();
+            }));
+        dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_refresh, "Dedup: Restore Originals",
+            "Copy canonical files back to original paths (PC-compatible) and clear manifest", out _, showChevron: true,
+            onClick: () =>
+            {
+                statusView.Text = "Restoring original files from _shared_cache...";
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var (restored, failed) = ORTS.Common.TrainsetDedupCache.RestoreOriginals(trainsDir);
+                    RunOnUiThread(() =>
+                        statusView.Text = $"Dedup restore: {restored} files restored ({failed} failed).");
+                });
+            }));
+        MpvComponents.ApplyConnectedCorners(this, dedupGroup);
+        body.AddView(dedupGroup);
+
+        // --- TS-02 Part B: Optional ASTC Cooking (disabled until libastcenc.so is bundled) ---
+        var astcToggle = new Switch(this)
+        {
+            Text = "Compress Textures with ASTC (Lossy, Optional — requires libastcenc.so)",
+            Checked = false,
+            Enabled = false
+        };
+        astcToggle.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        body.AddView(astcToggle);
+
         Action onStateChanged = () => RunOnUiThread(() => statusView.Text = TrainsetOptimizerService.StatusText);
         TrainsetOptimizerService.StateChanged += onStateChanged;
 

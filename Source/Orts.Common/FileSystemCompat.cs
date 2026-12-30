@@ -114,6 +114,10 @@ namespace ORTS.Common
             if (string.IsNullOrEmpty(normalized) || File.Exists(normalized) || Directory.Exists(normalized))
                 return normalized;
 
+            // TS-02: Check lossless deduplication manifest before falling back to disk scan.
+            if (TrainsetDedupCache.TryResolve(Path.GetFullPath(normalized), out string dedupTarget))
+                return dedupTarget;
+
             // Avoid walking cached directory listings again for a known missing full path.
             // The cache is cleared at route/activity load, not on successful unrelated lookups.
             var key = GetPathCacheKey(normalized);
