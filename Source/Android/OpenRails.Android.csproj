@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0-android36.0</TargetFramework>
     <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
-    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <RootNamespace>Orts.Android</RootNamespace>
     <AssemblyName>OpenRails.Android</AssemblyName>
