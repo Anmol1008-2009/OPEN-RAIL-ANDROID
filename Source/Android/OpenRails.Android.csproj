@@ -31,6 +31,9 @@
          Chips/Cards, M3 themes, Material You dynamic color) via the .NET bindings — used by
          the M3 Expressive launcher redesign (Settings + Consist Studio). -->
     <PackageReference Include="Xamarin.Google.Android.Material" Version="1.14.0.6" />
+    <!-- Firebase Crashlytics for automatic crash diagnostics (Spark plan, no Play Store required).
+         google-services.json is injected via GitHub Actions secret into Resources/values/firebase_generated.xml. -->
+    <PackageReference Include="Xamarin.Firebase.Crashlytics" Version="121.1.0" />
   </ItemGroup>
 
   <ItemGroup>

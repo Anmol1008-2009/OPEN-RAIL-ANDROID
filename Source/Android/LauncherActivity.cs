@@ -752,6 +752,7 @@ public class LauncherActivity : AndroidGameActivity
         Window?.SetNavigationBarColor(p.Background);
 
         _rootHost = new FrameLayout(this);
+        CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
         _rootHost.Background = LauncherTheme.CreateRootCanvasDrawable();
 
         var stage = new LinearLayout(this)

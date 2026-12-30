@@ -59,6 +59,41 @@ jobs:
       - name: Install .NET Android workload
         run: dotnet workload install android
 
+      - name: Generate Firebase Crashlytics resources from secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > Source/Android/google-services.json
+            python3 -c '
+          import json, os, xml.sax.saxutils as sx
+          d = json.load(open("Source/Android/google-services.json"))
+          pi = d["project_info"]
+          c = d["client"][0]
+          app_id = c["client_info"]["mobilesdk_app_id"]
+          api_key = c["api_key"][0]["current_key"]
+          sender = pi["project_number"]
+          pid = pi["project_id"]
+          bucket = pi.get("storage_bucket", "")
+          build_id = os.environ.get("GITHUB_SHA", "local-dev")[:16]
+          xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n"
+          xml += f"  <string name=\"google_app_id\" translatable=\"false\">{sx.escape(app_id)}</string>\n"
+          xml += f"  <string name=\"google_api_key\" translatable=\"false\">{sx.escape(api_key)}</string>\n"
+          xml += f"  <string name=\"google_crash_reporting_api_key\" translatable=\"false\">{sx.escape(api_key)}</string>\n"
+          xml += f"  <string name=\"gcm_defaultSenderId\" translatable=\"false\">{sx.escape(sender)}</string>\n"
+          xml += f"  <string name=\"project_id\" translatable=\"false\">{sx.escape(pid)}</string>\n"
+          xml += f"  <string name=\"google_storage_bucket\" translatable=\"false\">{sx.escape(bucket)}</string>\n"
+          xml += f"  <string name=\"com.google.firebase.crashlytics.mapping_file_id\" translatable=\"false\">{sx.escape(build_id)}</string>\n"
+          xml += f"  <string name=\"com.google.firebase.crashlytics.android.build_id\" translatable=\"false\">{sx.escape(build_id)}</string>\n"
+          xml += "</resources>\n"
+          os.makedirs("Source/Android/Resources/values", exist_ok=True)
+          open("Source/Android/Resources/values/firebase_generated.xml", "w").write(xml)
+          print("Generated firebase_generated.xml for project:", pid, "build_id:", build_id)
+          '
+          else
+            echo "GOOGLE_SERVICES_JSON secret not set; skipping Crashlytics resource generation."
+          fi
+
       - name: Restore & Publish Android APK (ARM64)
         run: |
           dotnet publish Source/Android/OpenRails.Android.csproj \

@@ -40,8 +40,10 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: fix/13-cab-fps (3D cab: DMI screens redraw only on content change + PreserveContents; cab mesh excluded from shadow maps) 2026-12-29");
+        Console.WriteLine("BuildStamp: feat/firebase-crashlytics (TS-01 + TS-02 + Dynamic Island pill + CONSIST/TEXTURE alias + Firebase Crashlytics) 2026-12-30");
         ORTS.Common.CrashLogger.Install();
+        CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
+        CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
 
