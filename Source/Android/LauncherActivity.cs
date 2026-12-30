@@ -834,6 +834,7 @@ public class LauncherActivity : AndroidGameActivity
         if (OperatingSystem.IsAndroidVersionAtLeast(20))
             _rootHost.RequestApplyInsets();
         SelectTab(Math.Clamp(_selectedTab, 0, Math.Max(0, _tabPanels.Count - 1)));
+        AppUpdater.CheckInBackground(this, manual: false);
     }
 
     private sealed class LauncherInsetsListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
@@ -1151,6 +1152,8 @@ public class LauncherActivity : AndroidGameActivity
                 }
                 catch { }
             }));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_refresh, "Check for Updates", "Check GitHub version.json for a newer APK release", out _, showChevron: true,
+            onClick: () => AppUpdater.CheckInBackground(this, manual: true)));
         group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_tune, "TRAINSET Optimizer", "Lossless .s shape packer, backup/restore & junk scan", out _, showChevron: true,
             onClick: OpenTrainsetOptimizerSheet));
         group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_speed, "60 FPS GL Test", "Run lightweight blank MonoGame render benchmark", out _, showChevron: true,
