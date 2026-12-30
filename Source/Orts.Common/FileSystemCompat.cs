@@ -181,7 +181,19 @@ namespace ORTS.Common
                 });
 
                 if (!entries.TryGetValue(segment, out var matched))
-                    return null;
+                {
+                    // Common MSTS/community pack naming aliases (e.g. singular "consist" folder).
+                    string? alias = segment.ToUpperInvariant() switch
+                    {
+                        "CONSISTS" => "CONSIST",
+                        "CONSIST" => "CONSISTS",
+                        "TEXTURES" => "TEXTURE",
+                        "TEXTURE" => "TEXTURES",
+                        _ => null
+                    };
+                    if (alias == null || !entries.TryGetValue(alias, out matched))
+                        return null;
+                }
 
                 current = matched;
             }
