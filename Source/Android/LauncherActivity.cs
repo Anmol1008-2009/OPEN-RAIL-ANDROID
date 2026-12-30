@@ -2101,7 +2101,6 @@ public class LauncherActivity : AndroidGameActivity
         splitRoot.AddView(leftCol);
         splitRoot.AddView(rightScroll);
 
-        ApplyPreviewMaximizeState();
         _tabPanels.Add(splitRoot);
         RefreshBuilderListUi();
         return splitRoot;
