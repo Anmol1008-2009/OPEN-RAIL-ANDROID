@@ -144,12 +144,17 @@ namespace Orts.Formats.Msts
             // so cab interiors, glass alpha, and gauges never suffer ETC2/cache black-out.
             bool isCabTexture = !string.IsNullOrEmpty(sourcePath)
                 && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
+            // Keep rolling-stock (TRAINSET) textures crisp and free from the 4-bit ETC1
+            // pink/green blotching on white/smooth liveries and the 512px VRAM emergency drop.
+            bool isTrainsetTexture = !string.IsNullOrEmpty(sourcePath)
+                && (sourcePath.IndexOf("trainset", StringComparison.OrdinalIgnoreCase) >= 0
+                    || sourcePath.IndexOf("_shared_cache", StringComparison.OrdinalIgnoreCase) >= 0);
             int skipMips = 0;
             int effWidth = width;
             int effHeight = height;
             if ((options & SimisAceFormatOptions.MipMaps) != 0)
             {
-                int sizeCap = isCabTexture ? 1024 : MobileTextureCache.MaxTextureSize;
+                int sizeCap = (isCabTexture || isTrainsetTexture) ? 1024 : MobileTextureCache.MaxTextureSize;
                 while ((effWidth > sizeCap || effHeight > sizeCap)
                        && (skipMips + 1 < imageCount) && effWidth >= 8 && effHeight >= 8)
                 {
@@ -158,7 +163,7 @@ namespace Orts.Formats.Msts
                     effHeight /= 2;
                 }
             }
-            if (!isCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
+            if (!isCabTexture && !isTrainsetTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
                 textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
 #endif
 

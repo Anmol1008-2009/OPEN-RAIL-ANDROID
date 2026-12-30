@@ -152,7 +152,7 @@ namespace Orts.Formats.Msts
                 }
             }
             catch { }
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v4");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v5");
             var hash = SHA256.HashData(raw);
             return Path.Combine(CacheDirectory, Convert.ToHexString(hash.AsSpan(0, 12)) + ".otc");
         }
