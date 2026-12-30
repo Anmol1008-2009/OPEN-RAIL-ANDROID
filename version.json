@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "0.4.0",
+  "versionCode": 5,
+  "versionName": "0.5.0",
   "mode": "browser",
-  "changelog": "Sharper loco textures with LESS RAM (ETC2 Differential mode + opaque DDS 0.5bpp) + fixed invisible Material 3 Expressive toggle switches + roomy Consist Builder (dead 3D previewer removed). Installs smoothly over v0.3.0!",
-  "downloadUrl": "https://shrinkme.click/ditgLJ8"
+  "changelog": "Native ARM64 Rust texture codec (libor_texdec.so \u2014 faster DXT decode, mipmaps & ETC2!) + smooth HalfVector2 shadow maps (fixes hill zebra stripes) + fixes remaining GL texture crash. Installs smoothly over v0.3.0/v0.4.0!",
+  "downloadUrl": "https://shrinkme.click/RRs5WtX"
 }
