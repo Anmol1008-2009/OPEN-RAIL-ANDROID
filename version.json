@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "0.3.0",
+  "versionCode": 4,
+  "versionName": "0.4.0",
   "mode": "browser",
-  "changelog": "Major stability update (fixes 98% of reported crashes) + permanent app signing! Note: uninstall old APK once to switch to permanent signing (your routes/consists stay safe); all future updates install smoothly in-place.",
-  "downloadUrl": "https://shrinkme.click/l7tSPoF1"
+  "changelog": "Sharper loco textures with LESS RAM (ETC2 Differential mode + opaque DDS 0.5bpp) + fixed invisible Material 3 Expressive toggle switches + roomy Consist Builder (dead 3D previewer removed). Installs smoothly over v0.3.0!",
+  "downloadUrl": "https://shrinkme.click/ditgLJ8"
 }
