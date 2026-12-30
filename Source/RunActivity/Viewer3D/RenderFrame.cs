@@ -447,8 +447,15 @@ namespace Orts.Viewer3D
                     ShadowMapRenderTarget = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                     {
-                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
-                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+#if ANDROID
+                        // Android OpenGL ES does not support SurfaceFormat.Rg32 render targets (NotSupportedException).
+                        // Color is universally supported and preserves Mali AFBC / Adreno UBWC compression.
+                        const SurfaceFormat shadowFormat = SurfaceFormat.Color;
+#else
+                        const SurfaceFormat shadowFormat = SurfaceFormat.Rg32;
+#endif
+                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, shadowFormat, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, shadowFormat, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
                     }
                 }
 

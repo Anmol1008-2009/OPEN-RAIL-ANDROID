@@ -37,7 +37,18 @@ namespace ORTS.Common
 #if ANDROID
         static void OnAndroidUnhandledException(object sender, global::Android.Runtime.RaiseThrowableEventArgs args)
         {
-            LogAndFlush(args.Exception);
+            var ex = args.Exception;
+            // Known MonoGame 3.8.6 Android bug: ScreenReceiver.OnUnlocked() throws NRE when
+            // locking/unlocking the device while the game window is paused or null.
+            if (ex is NullReferenceException &&
+                ex.StackTrace != null &&
+                ex.StackTrace.Contains("Microsoft.Xna.Framework.ScreenReceiver.OnUnlocked", StringComparison.Ordinal))
+            {
+                try { Console.WriteLine("Suppressed known MonoGame ScreenReceiver.OnUnlocked NRE."); } catch { }
+                args.Handled = true;
+                return;
+            }
+            LogAndFlush(ex);
         }
 #endif
 

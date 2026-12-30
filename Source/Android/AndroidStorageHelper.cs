@@ -98,11 +98,23 @@ public static class AndroidStorageHelper
     /// </summary>
     public static string GetAppExternalContentDir(Context context)
     {
-        var extDir = context.GetExternalFilesDir(null)?.AbsolutePath
-                     ?? Path.Combine(context.FilesDir?.AbsolutePath ?? "/data/local/tmp", "External");
-        var contentDir = Path.Combine(extDir, "Content");
-        Directory.CreateDirectory(contentDir);
-        return contentDir;
+        var extDir = context.GetExternalFilesDir(null)?.AbsolutePath;
+        if (!string.IsNullOrEmpty(extDir))
+        {
+            var contentDir = Path.Combine(extDir, "Content");
+            try
+            {
+                Directory.CreateDirectory(contentDir);
+                return contentDir;
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
+        // Fallback to always-writable app-private internal storage on restricted Android 14-16 devices.
+        var fallbackDir = Path.Combine(context.FilesDir?.AbsolutePath ?? "/data/local/tmp", "Content");
+        Directory.CreateDirectory(fallbackDir);
+        return fallbackDir;
     }
 
     public static List<string> GetSavedContentFolders(Context context)
