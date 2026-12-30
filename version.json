@@ -1,0 +1,7 @@
+{
+  "versionCode": 2,
+  "versionName": "0.2.0",
+  "mode": "browser",
+  "changelog": "Fixes blotchy pink/green loco textures (TRAINSET kept crisp at 1024px) + Firebase Crashlytics + TS-01/TS-02 + Dynamic Island pill + CONSIST/TEXTURE alias fix.",
+  "downloadUrl": "https://shrinkme.click/sc2cXGB"
+}
