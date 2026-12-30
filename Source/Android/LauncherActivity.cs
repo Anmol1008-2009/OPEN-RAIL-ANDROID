@@ -1137,6 +1137,8 @@ public class LauncherActivity : AndroidGameActivity
                 }
                 catch { }
             }));
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_tune, "TRAINSET Optimizer", "Lossless .s shape packer, backup/restore & junk scan", out _, showChevron: true,
+            onClick: OpenTrainsetOptimizerSheet));
         group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_speed, "60 FPS GL Test", "Run lightweight blank MonoGame render benchmark", out _, showChevron: true,
             onClick: LaunchBlankTest));
         MpvComponents.ApplyConnectedCorners(this, group);
@@ -1155,6 +1157,146 @@ public class LauncherActivity : AndroidGameActivity
 
         scroll.AddView(body);
         MpvComponents.ShowExpressiveSheet(this, "Storage & Tools", scroll, GetDeviceRamText(), maxHeightPercent: 84);
+    }
+
+    private (string TrainsetRoot, string BackupRoot)? ResolveTrainsetPaths()
+    {
+        foreach (var folder in AndroidStorageHelper.GetSavedContentFolders(this))
+        {
+            string trainsDir = IOPath.Combine(folder, "TRAINS");
+            if (!Directory.Exists(trainsDir)) continue;
+            string trainset = IOPath.Combine(trainsDir, "TRAINSET");
+            if (!Directory.Exists(trainset))
+            {
+                trainset = Directory.EnumerateDirectories(trainsDir)
+                    .FirstOrDefault(d => string.Equals(IOPath.GetFileName(d), "trainset", StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+            }
+            if (!string.IsNullOrEmpty(trainset) && Directory.Exists(trainset))
+                return (trainset, IOPath.Combine(trainsDir, "_optimizer_backup"));
+        }
+        return null;
+    }
+
+    private void OpenTrainsetOptimizerSheet()
+    {
+        var paths = ResolveTrainsetPaths();
+        if (paths == null)
+        {
+            ShowToast("No TRAINS/TRAINSET folder found. Add a content folder first.");
+            return;
+        }
+
+        var (trainsetRoot, backupRoot) = paths.Value;
+        bool keepBackup = true;
+
+        var scroll = new ScrollView(this) { FillViewport = true };
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+
+        var statusView = new TextView(this)
+        {
+            Text = TrainsetOptimizerService.StatusText,
+            TextSize = 13f
+        };
+        statusView.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        body.AddView(statusView);
+
+        var backupSwitch = new Switch(this)
+        {
+            Text = "Keep Backup for Restore (recommended)",
+            Checked = keepBackup
+        };
+        backupSwitch.SetPadding(Dp(14), Dp(8), Dp(14), Dp(8));
+        backupSwitch.CheckedChange += (_, e) => keepBackup = e.IsChecked;
+        body.AddView(backupSwitch);
+
+        var group = MpvComponents.MakeConnectedGroup(this);
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_speed, "Pack Shapes (Lossless)",
+            "Compress plain-text .s files to SIMISA@F zlib with round-trip verification", out _, showChevron: true,
+            onClick: () =>
+            {
+                var intent = new Intent(this, typeof(TrainsetOptimizerService));
+                intent.SetAction(TrainsetOptimizerService.ActionStartPack);
+                intent.PutExtra(TrainsetOptimizerService.ExtraTrainsetRoot, trainsetRoot);
+                intent.PutExtra(TrainsetOptimizerService.ExtraBackupRoot, backupRoot);
+                intent.PutExtra(TrainsetOptimizerService.ExtraKeepBackup, keepBackup);
+                if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
+                    StartForegroundService(intent);
+                else
+                    StartService(intent);
+                ShowToast("Optimizer started — check notification for progress");
+            }));
+
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_warning, "Cancel Optimization",
+            "Stops cleanly between files and removes leftover .s.tmp", out _, showChevron: true,
+            onClick: () => TrainsetOptimizerService.RequestCancel(this)));
+
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_refresh, "Restore Original Shapes",
+            "Copy backed-up .s files back from _optimizer_backup", out _, showChevron: true,
+            onClick: () =>
+            {
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var (restored, failed) = Orts.Parsers.Msts.SimisaShapePacker.RestoreBackups(trainsetRoot, backupRoot);
+                    RunOnUiThread(() => ShowToast($"Restored {restored} shapes ({failed} failed)."));
+                });
+            }));
+
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_delete, "Delete Backups (Free Space)",
+            "Permanently delete _optimizer_backup after verifying in-game", out _, showChevron: true,
+            onClick: () =>
+            {
+                new AlertDialog.Builder(this)
+                    .SetTitle("Delete Backups?")
+                    .SetMessage("Only delete backups after confirming your trains load properly in Open Rails.")
+                    .SetNegativeButton("Cancel", (_, _) => { })
+                    .SetPositiveButton("Delete", (_, _) =>
+                    {
+                        long freed = Orts.Parsers.Msts.SimisaShapePacker.DeleteBackups(backupRoot);
+                        ShowToast($"Freed {freed / (1024.0 * 1024.0):F1} MB of backups.");
+                    })
+                    .Show();
+            }));
+
+        group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_folder, "Scan Unused Files",
+            "Dry-run scan for leftover .bak, .psd, .tga, .bmp files", out _, showChevron: true,
+            onClick: () =>
+            {
+                statusView.Text = "Scanning for unused files...";
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var scan = Orts.Parsers.Msts.SimisaShapePacker.ScanJunkFiles(trainsetRoot);
+                    double mb = scan.TotalBytes / (1024.0 * 1024.0);
+                    RunOnUiThread(() =>
+                    {
+                        statusView.Text = $"Found {scan.Files.Count} unused files ({mb:F1} MB).";
+                        if (scan.Files.Count == 0) return;
+                        new AlertDialog.Builder(this)
+                            .SetTitle($"Delete {scan.Files.Count} unused files?")
+                            .SetMessage($"Total size: {mb:F1} MB (.bak, .psd, .tga, .bmp)")
+                            .SetNegativeButton("Keep", (_, _) => { })
+                            .SetPositiveButton("Delete", (_, _) =>
+                            {
+                                long freed = 0;
+                                foreach (var f in scan.Files)
+                                {
+                                    try { freed += new FileInfo(f).Length; File.Delete(f); } catch { }
+                                }
+                                statusView.Text = $"Deleted {scan.Files.Count} files ({freed / (1024.0 * 1024.0):F1} MB freed).";
+                            })
+                            .Show();
+                    });
+                });
+            }));
+
+        MpvComponents.ApplyConnectedCorners(this, group);
+        body.AddView(group);
+
+        Action onStateChanged = () => RunOnUiThread(() => statusView.Text = TrainsetOptimizerService.StatusText);
+        TrainsetOptimizerService.StateChanged += onStateChanged;
+
+        scroll.AddView(body);
+        var dialog = MpvComponents.ShowExpressiveSheet(this, "TRAINSET Optimizer (TS-01)", scroll, IOPath.GetFileName(trainsetRoot), maxHeightPercent: 84);
+        dialog.DismissEvent += (_, _) => TrainsetOptimizerService.StateChanged -= onStateChanged;
     }
 
     // -----------------------------------------------------------------------
