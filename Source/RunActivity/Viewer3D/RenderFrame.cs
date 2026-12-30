@@ -440,23 +440,44 @@ namespace Orts.Viewer3D
 
             if (Game.Settings.DynamicShadows)
             {
-                if (ShadowMap == null)
+                if (ShadowMap == null || ShadowMap.Length != RenderProcess.ShadowMapCount || ShadowMap[0] == null || ShadowMap[0].IsDisposed)
                 {
                     var shadowMapSize = Game.Settings.ShadowMapResolution;
+                    var gd = Game.RenderProcess.GraphicsDevice;
                     ShadowMap = new RenderTarget2D[RenderProcess.ShadowMapCount];
                     ShadowMapRenderTarget = new RenderTarget2D[RenderProcess.ShadowMapCount];
+#if ANDROID
+                    // ShadowMap.fx & SceneryShader.fx use only .rg / .xy channels, so 16-bit float
+                    // HalfVector2 eliminates the 8-bit Color zebra-stripe shadow acne across hills.
+                    // Fall back cleanly to Color if MonoGame/GLES rejects HalfVector2 on a device.
+                    bool tryHalfFloat = true;
                     for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
                     {
-#if ANDROID
-                        // Android OpenGL ES does not support SurfaceFormat.Rg32 render targets (NotSupportedException).
-                        // Color is universally supported and preserves Mali AFBC / Adreno UBWC compression.
-                        const SurfaceFormat shadowFormat = SurfaceFormat.Color;
-#else
-                        const SurfaceFormat shadowFormat = SurfaceFormat.Rg32;
-#endif
-                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, shadowFormat, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
-                        ShadowMap[shadowMapIndex] = new RenderTarget2D(Game.RenderProcess.GraphicsDevice, shadowMapSize, shadowMapSize, false, shadowFormat, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                        if (tryHalfFloat)
+                        {
+                            try
+                            {
+                                ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.HalfVector2, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                                ShadowMap[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.HalfVector2, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                                continue;
+                            }
+                            catch (NotSupportedException)
+                            {
+                                tryHalfFloat = false;
+                                try { ShadowMapRenderTarget[shadowMapIndex]?.Dispose(); } catch { }
+                                try { ShadowMap[shadowMapIndex]?.Dispose(); } catch { }
+                            }
+                        }
+                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.Color, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                        ShadowMap[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.Color, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
                     }
+#else
+                    for (var shadowMapIndex = 0; shadowMapIndex < RenderProcess.ShadowMapCount; shadowMapIndex++)
+                    {
+                        ShadowMapRenderTarget[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                        ShadowMap[shadowMapIndex] = new RenderTarget2D(gd, shadowMapSize, shadowMapSize, false, SurfaceFormat.Rg32, DepthFormat.Depth16, 0, RenderTargetUsage.DiscardContents);
+                    }
+#endif
                 }
 
                 ShadowMapLightView = new Matrix[RenderProcess.ShadowMapCount];

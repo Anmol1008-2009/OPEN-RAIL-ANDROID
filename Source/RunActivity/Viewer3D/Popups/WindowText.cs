@@ -657,9 +657,17 @@ namespace Orts.Viewer3D.Popups
                     rectangle.Height *= 2;
                 }
 
-                var texture = new Texture2D(graphicsDevice, rectangle.Width, rectangle.Height, false, SurfaceFormat.Color); // Color = 32bppRgb
-                texture.SetData(buffer);
-                Texture = texture;
+                var texData = buffer;
+                var w = rectangle.Width;
+                var h = rectangle.Height;
+                Texture = ORTS.Common.GraphicsMarshal.Run(() =>
+                {
+                    if (graphicsDevice == null || graphicsDevice.IsDisposed)
+                        return null;
+                    var t = new Texture2D(graphicsDevice, w, h, false, SurfaceFormat.Color); // Color = 32bppRgb
+                    t.SetData(texData);
+                    return t;
+                });
             }
         }
     }

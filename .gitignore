@@ -378,3 +378,7 @@ MigrationBackup/
 # Firebase client config (injected via GitHub Actions secret)
 Source/Android/google-services.json
 Source/Android/Resources/values/firebase_generated.xml
+
+# Built native Rust texture codec
+rust/or_texdec/target/
+Source/Android/lib/arm64-v8a/libor_texdec.so

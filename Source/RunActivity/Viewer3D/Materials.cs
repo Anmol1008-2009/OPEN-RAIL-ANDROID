@@ -1727,8 +1727,14 @@ namespace Orts.Viewer3D
         public Label3DMaterial(Viewer viewer)
             : base(viewer)
         {
-            Texture = new Texture2D(SpriteBatch.GraphicsDevice, 1, 1, false, SurfaceFormat.Color);
-            Texture.SetData(new[] { Color.White });
+            var gd = SpriteBatch?.GraphicsDevice;
+            Texture = ORTS.Common.GraphicsMarshal.Run(() =>
+            {
+                if (gd == null || gd.IsDisposed) return null;
+                var t = new Texture2D(gd, 1, 1, false, SurfaceFormat.Color);
+                t.SetData(new[] { Color.White });
+                return t;
+            });
             Font = Viewer.WindowManager.TextManager.GetScaled("Arial", 12, System.Drawing.FontStyle.Bold, 1);
             BigFont = Viewer.WindowManager.TextManager.GetScaled("Arial", 24, System.Drawing.FontStyle.Bold, 2);
         }

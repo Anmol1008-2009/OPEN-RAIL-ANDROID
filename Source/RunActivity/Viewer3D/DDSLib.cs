@@ -1376,7 +1376,15 @@ namespace Orts.Viewer3D
                     GetMipMaps(streamOffset, i, hasAnyMipmaps, width, height, isCompressed, compressionFormat, rgbBitCount, isCubeMap, reader, loadSurfaceFormat, ref localMipData, out numBytes);
                     mipData = localMipData;
 
-                    tex.SetData<byte>(i, null, localMipData, 0, numBytes);
+                    byte[] uploadData = localMipData;
+                    int mipIdx = i;
+                    int uploadBytes = numBytes;
+                    ORTS.Common.GraphicsMarshal.Run(() =>
+                    {
+                        if (device == null || device.IsDisposed || tex == null || tex.IsDisposed)
+                            return;
+                        tex.SetData<byte>(mipIdx, null, uploadData, 0, uploadBytes);
+                    });
                 }
 
 

@@ -59,6 +59,23 @@ jobs:
       - name: Install .NET Android workload
         run: dotnet workload install android
 
+      - name: Build native Rust texture codec (libor_texdec.so, arm64-v8a, 16KB aligned)
+        run: |
+          rustup target add aarch64-linux-android
+          NDK_HOME=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          echo "Using NDK_HOME=$NDK_HOME"
+          LINKER="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          if [ -x "$LINKER" ]; then
+            export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
+            export RUSTFLAGS="-C target-cpu=generic -C link-arg=-Wl,-z,max-page-size=16384"
+            cargo build --manifest-path rust/or_texdec/Cargo.toml --release --target aarch64-linux-android
+            mkdir -p Source/Android/lib/arm64-v8a
+            cp rust/or_texdec/target/aarch64-linux-android/release/libor_texdec.so Source/Android/lib/arm64-v8a/libor_texdec.so
+            ls -lh Source/Android/lib/arm64-v8a/libor_texdec.so
+          else
+            echo "WARNING: Android NDK clang linker not found; skipping libor_texdec.so (C# fallback active)."
+          fi
+
       - name: Generate Firebase Crashlytics resources from secret
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}

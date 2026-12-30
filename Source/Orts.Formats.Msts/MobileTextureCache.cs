@@ -98,6 +98,15 @@ namespace Orts.Formats.Msts
                 int curH = Math.Max(1, prevH / 2);
                 var prev = chain[lvl - 1];
                 var cur = new byte[curW * curH * 4];
+#if ANDROID
+                if (NativeTexDec.TryBoxDownsample(prev, prevW, prevH, cur, curW, curH))
+                {
+                    chain[lvl] = cur;
+                    prevW = curW;
+                    prevH = curH;
+                    continue;
+                }
+#endif
                 for (int y = 0; y < curH; y++)
                 {
                     int sy0 = Math.Min(y * 2, prevH - 1);
@@ -189,8 +198,12 @@ namespace Orts.Formats.Msts
                     int len = br.ReadInt32();
                     mipData[i] = br.ReadBytes(len);
                 }
+                if (device == null || device.IsDisposed)
+                    return false;
                 texture = GraphicsMarshal.Run(() =>
                 {
+                    if (device == null || device.IsDisposed)
+                        return null;
 #if ANDROID
                     // One-shot driver probe (opt/15): measures immutable-storage acceptance
                     // on this GPU without changing any rendered output. Runs before the
@@ -294,6 +307,10 @@ namespace Orts.Formats.Msts
             int bw = Math.Max(1, (width + 3) / 4);
             int bh = Math.Max(1, (height + 3) / 4);
             var dst = new byte[bw * bh * 8];
+#if ANDROID
+            if (NativeTexDec.TryEncodeEtc2Rgb(rgba, width, height, dst))
+                return dst;
+#endif
             int outOffset = 0;
             for (int by = 0; by < bh; by++)
             {
@@ -311,6 +328,10 @@ namespace Orts.Formats.Msts
             int bw = Math.Max(1, (width + 3) / 4);
             int bh = Math.Max(1, (height + 3) / 4);
             var dst = new byte[bw * bh * 16];
+#if ANDROID
+            if (NativeTexDec.TryEncodeEtc2Rgba(rgba, width, height, dst))
+                return dst;
+#endif
             int outOffset = 0;
             for (int by = 0; by < bh; by++)
             {

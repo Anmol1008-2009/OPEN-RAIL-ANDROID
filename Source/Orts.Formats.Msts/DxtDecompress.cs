@@ -42,6 +42,10 @@ namespace Orts.Formats.Msts
         /// <summary>Decompress a DXT block buffer into a caller-provided RGBA buffer (must hold at least width*height*4 bytes).</summary>
         public static void DecodeInto(byte[] src, byte[] dst, int width, int height, int aceSurfaceFormat)
         {
+#if ANDROID
+            if (NativeTexDec.TryDecodeDxt(src, dst, width, height, aceSurfaceFormat))
+                return;
+#endif
             var blocksX = Math.Max(1, (width + 3) / 4);
             var blocksY = Math.Max(1, (height + 3) / 4);
             var pos = 0;

@@ -89,25 +89,37 @@ namespace Orts.Viewer3D.Popups
             TextFontSmall = TextManager.GetScaled("Arial", 8, System.Drawing.FontStyle.Regular);
             TextFontSmallOutlined = TextManager.GetScaled("Arial", 8, System.Drawing.FontStyle.Regular, 1);
 
-            SpriteBatch = new SpriteBatch(Viewer.GraphicsDevice);
+            SpriteBatch = ORTS.Common.GraphicsMarshal.Run(() => new SpriteBatch(Viewer.GraphicsDevice));
 
-            if (WhiteTexture == null)
+            if (WhiteTexture == null || WhiteTexture.IsDisposed)
             {
-                WhiteTexture = new Texture2D(Viewer.GraphicsDevice, 1, 1, false, SurfaceFormat.Color);
-                WhiteTexture.SetData(new[] { Color.White });
+                WhiteTexture = ORTS.Common.GraphicsMarshal.Run(() =>
+                {
+                    var gd = Viewer.GraphicsDevice;
+                    if (gd == null || gd.IsDisposed) return null;
+                    var t = new Texture2D(gd, 1, 1, false, SurfaceFormat.Color);
+                    t.SetData(new[] { Color.White });
+                    return t;
+                });
             }
-            if (FlushTexture == null)
+            if (FlushTexture == null || FlushTexture.IsDisposed)
             {
-                FlushTexture = new Texture2D(Viewer.GraphicsDevice, 1, 1, false, SurfaceFormat.Color);
-                FlushTexture.SetData(new[] { Color.Transparent });
+                FlushTexture = ORTS.Common.GraphicsMarshal.Run(() =>
+                {
+                    var gd = Viewer.GraphicsDevice;
+                    if (gd == null || gd.IsDisposed) return null;
+                    var t = new Texture2D(gd, 1, 1, false, SurfaceFormat.Color);
+                    t.SetData(new[] { Color.Transparent });
+                    return t;
+                });
             }
-            if (ScrollbarTexture == null)
+            if (ScrollbarTexture == null || ScrollbarTexture.IsDisposed)
                 // TODO: This should happen on the loader thread.
                 ScrollbarTexture = SharedTextureManager.LoadInternal(Viewer.RenderProcess.GraphicsDevice, System.IO.Path.Combine(Viewer.ContentPath, "WindowScrollbar.png"));
-            if (LabelShadowTexture == null)
+            if (LabelShadowTexture == null || LabelShadowTexture.IsDisposed)
                 // TODO: This should happen on the loader thread.
                 LabelShadowTexture = SharedTextureManager.LoadInternal(Viewer.RenderProcess.GraphicsDevice, System.IO.Path.Combine(Viewer.ContentPath, "WindowLabelShadow.png"));
-            if (NoticeTexture == null)
+            if (NoticeTexture == null || NoticeTexture.IsDisposed || PauseTexture == null || PauseTexture.IsDisposed)
             {
                 var size = 256;
                 var background = new Color(Color.Black, 0.5f);
@@ -124,9 +136,8 @@ namespace Orts.Viewer3D.Popups
                             || (Math.Sqrt((x - size + borderRadius) * (x - size + borderRadius) + (y - size + borderRadius) * (y - size + borderRadius)) < borderRadius))
                             data[y * size + x] = background;
 
-                // Notice texture is just the rounded corner background.
-                NoticeTexture = new Texture2D(Viewer.GraphicsDevice, size, size, false, SurfaceFormat.Color);
-                NoticeTexture.SetData(data, 0, size * size);
+                var noticeData = new Color[size * size];
+                Array.Copy(data, 0, noticeData, 0, size * size);
 
                 // Clone the background for pause texture (it has two states).
                 Array.Copy(data, 0, data, size * size, size * size);
@@ -147,8 +158,15 @@ namespace Orts.Viewer3D.Popups
                         data[y * size + x] = Color.White;
                 }
 
-                PauseTexture = new Texture2D(Viewer.GraphicsDevice, size, size * 2, false, SurfaceFormat.Color);
-                PauseTexture.SetData(data);
+                ORTS.Common.GraphicsMarshal.Run(() =>
+                {
+                    var gd = Viewer.GraphicsDevice;
+                    if (gd == null || gd.IsDisposed) return;
+                    NoticeTexture = new Texture2D(gd, size, size, false, SurfaceFormat.Color);
+                    NoticeTexture.SetData(noticeData);
+                    PauseTexture = new Texture2D(gd, size, size * 2, false, SurfaceFormat.Color);
+                    PauseTexture.SetData(data);
+                });
             }
         }
 
@@ -200,9 +218,14 @@ namespace Orts.Viewer3D.Popups
 			// Buffer for screen texture, also same size as viewport and using the backbuffer format.
 			if (Viewer.Settings.WindowGlass)
 			{
-				if (Screen != null)
+				if (Screen != null && !Screen.IsDisposed)
 					Screen.Dispose();
-                Screen = new RenderTarget2D(Viewer.GraphicsDevice, ScreenSize.X, ScreenSize.Y, false, Viewer.GraphicsDevice.PresentationParameters.BackBufferFormat, DepthFormat.Depth24Stencil8);
+				Screen = ORTS.Common.GraphicsMarshal.Run(() =>
+				{
+					var gd = Viewer.GraphicsDevice;
+					if (gd == null || gd.IsDisposed) return null;
+					return new RenderTarget2D(gd, ScreenSize.X, ScreenSize.Y, false, gd.PresentationParameters.BackBufferFormat, DepthFormat.Depth24Stencil8);
+				});
 			}
 
 			// Reposition all the windows.
