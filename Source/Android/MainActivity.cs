@@ -45,6 +45,18 @@ public class MainActivity : AndroidGameActivity
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
 
+        // TS-02: load deduplication manifest for every saved content folder so shared
+        // canonical files resolve cleanly even after an app restart.
+        foreach (var folder in AndroidStorageHelper.GetSavedContentFolders(this))
+        {
+            string trainsDir = Path.Combine(folder, "TRAINS");
+            if (Directory.Exists(trainsDir))
+            {
+                ORTS.Common.TrainsetDedupCache.LoadManifest(trainsDir);
+                break;
+            }
+        }
+
         string mode = Intent?.GetStringExtra("mode") ?? "phase1";
         try
         {
