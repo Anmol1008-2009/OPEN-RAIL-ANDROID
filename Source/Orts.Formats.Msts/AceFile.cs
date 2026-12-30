@@ -154,7 +154,9 @@ namespace Orts.Formats.Msts
             int effHeight = height;
             if ((options & SimisAceFormatOptions.MipMaps) != 0)
             {
-                int sizeCap = (isCabTexture || isTrainsetTexture) ? 1024 : MobileTextureCache.MaxTextureSize;
+                int sizeCap = (isCabTexture || isTrainsetTexture)
+                    ? Math.Max(1024, MobileTextureCache.MaxTextureSize)
+                    : MobileTextureCache.MaxTextureSize;
                 while ((effWidth > sizeCap || effHeight > sizeCap)
                        && (skipMips + 1 < imageCount) && effWidth >= 8 && effHeight >= 8)
                 {

@@ -1257,7 +1257,9 @@ namespace Orts.Viewer3D
                         (ddsPath.IndexOf("trainset", StringComparison.OrdinalIgnoreCase) >= 0 ||
                          ddsPath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0 ||
                          ddsPath.IndexOf("_shared_cache", StringComparison.OrdinalIgnoreCase) >= 0);
-                    int sizeCap = isProtectedTex ? 1024 : Orts.Formats.Msts.MobileTextureCache.MaxTextureSize;
+                    int sizeCap = isProtectedTex
+                        ? Math.Max(1024, Orts.Formats.Msts.MobileTextureCache.MaxTextureSize)
+                        : Orts.Formats.Msts.MobileTextureCache.MaxTextureSize;
                     int origLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(width, height), 2))) : 1;
                     if (hasMipMaps && hasAnyMipmaps)
                     {
