@@ -1361,12 +1361,44 @@ public class LauncherActivity : AndroidGameActivity
         astcToggle.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
         body.AddView(astcToggle);
 
-        Action onStateChanged = () => RunOnUiThread(() => statusView.Text = TrainsetOptimizerService.StatusText);
+        // --- Recent Skip/Error Log Box ---
+        var logHeader = MpvComponents.MakeSectionHeader(this, "Recent Skip / Error Log", "Diagnostics", topMarginDp: 12);
+        body.AddView(logHeader);
+        var logBox = new TextView(this)
+        {
+            Text = FormatOptimizerLogs(),
+            TextSize = 11f
+        };
+        logBox.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
+        logBox.SetTextColor(MpvThemeEngine.Current.OnSurfaceVariant);
+        var logBg = new GradientDrawable();
+        logBg.SetCornerRadius(Dp(12));
+        logBg.SetColor(MpvThemeEngine.Current.SurfaceContainerLow);
+        logBox.Background = logBg;
+        var logLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        logLp.SetMargins(Dp(12), Dp(4), Dp(12), Dp(12));
+        logBox.LayoutParameters = logLp;
+        body.AddView(logBox);
+
+        Action onStateChanged = () => RunOnUiThread(() =>
+        {
+            statusView.Text = TrainsetOptimizerService.StatusText;
+            logBox.Text = FormatOptimizerLogs();
+        });
         TrainsetOptimizerService.StateChanged += onStateChanged;
 
         scroll.AddView(body);
         var dialog = MpvComponents.ShowExpressiveSheet(this, "TRAINSET Optimizer (TS-01 / TS-02)", scroll, IOPath.GetFileName(trainsetRoot), maxHeightPercent: 84);
         dialog.DismissEvent += (_, _) => TrainsetOptimizerService.StateChanged -= onStateChanged;
+    }
+
+    static string FormatOptimizerLogs()
+    {
+        var logs = TrainsetOptimizerService.RecentLogs;
+        if (logs.Length == 0)
+            return "No skips or errors logged yet.";
+        int start = Math.Max(0, logs.Length - 15);
+        return string.Join("\n", logs, start, logs.Length - start);
     }
 
     private void BuildOptimizerPill()

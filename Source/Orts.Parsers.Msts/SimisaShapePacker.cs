@@ -287,14 +287,18 @@ namespace Orts.Parsers.Msts
                         stats.PointCount++;
                         sub.Skip();
                         break;
-                    case TokenID.shape:
                     case TokenID.matrices:
                     case TokenID.points:
                     case TokenID.lod_controls:
-                    case TokenID.lod_control:
                     case TokenID.distance_levels:
-                    case TokenID.distance_level:
                     case TokenID.sub_objects:
+                        // List container blocks begin with a 4-byte item count in both text and binary formats.
+                        _ = sub.ReadInt();
+                        WalkStats(sub, stats, isRoot: false);
+                        break;
+                    case TokenID.shape:
+                    case TokenID.lod_control:
+                    case TokenID.distance_level:
                         WalkStats(sub, stats, isRoot: false);
                         break;
                     default:
@@ -366,7 +370,9 @@ namespace Orts.Parsers.Msts
                 body.Write(labelBytes, 0, labelBytes.Length);
 
             // Encode block contents according to Open Rails BinaryBlockReader conventions.
-            bool isFlagsBlock = tokenId is TokenID.shape_header or TokenID.sub_object_header or TokenID.vtx_state;
+            bool isFlagsBlock = tokenId is TokenID.shape_header or TokenID.sub_object_header
+                or TokenID.vtx_state or TokenID.prim_state or TokenID.tex_idxs
+                or TokenID.geometry_info or TokenID.dlevel_selection;
             using var bw = new BinaryWriter(body, Encoding.Unicode, leaveOpen: true);
 
             while (true)
@@ -420,19 +426,13 @@ namespace Orts.Parsers.Msts
                 }
 
                 // Scalar primitive
-                if (isFlagsBlock && TryParseHexUint(tok, out uint hexVal))
+                if (isFlagsBlock && tok.Length == 8 && uint.TryParse(tok, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint flagHex))
                 {
-                    bw.Write(hexVal);
+                    bw.Write(flagHex);
                 }
                 else if (TryParseHexUint(tok, out uint h))
                 {
                     bw.Write(h);
-                }
-                else if (tok.Contains('.') || tok.Contains('e') || tok.Contains('E'))
-                {
-                    if (!float.TryParse(tok, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv))
-                        throw new NotSupportedException($"Invalid float '{tok}' in '{tokenName}'");
-                    bw.Write(fv);
                 }
                 else if (int.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv))
                 {
@@ -442,9 +442,16 @@ namespace Orts.Parsers.Msts
                 {
                     bw.Write(uv);
                 }
+                else if (!tok.Equals("NaN", StringComparison.OrdinalIgnoreCase) &&
+                         !tok.Equals("Infinity", StringComparison.OrdinalIgnoreCase) &&
+                         !tok.Equals("-Infinity", StringComparison.OrdinalIgnoreCase) &&
+                         float.TryParse(tok, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv))
+                {
+                    bw.Write(fv);
+                }
                 else
                 {
-                    // Fallback: string token
+                    // String token (e.g. BlendATexDiff, MipLinear, texture filenames)
                     bw.Write((ushort)tok.Length);
                     if (tok.Length > 0)
                         bw.Write(Encoding.Unicode.GetBytes(tok));
