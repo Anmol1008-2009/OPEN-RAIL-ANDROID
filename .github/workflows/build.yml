@@ -95,13 +95,29 @@ jobs:
           fi
 
       - name: Restore & Publish Android APK (ARM64)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
+          SIGN_ARGS=""
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASS" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/openrails-release.keystore"
+            KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+            SIGN_ARGS="-p:AndroidKeyStore=true -p:AndroidSigningKeyStore=$RUNNER_TEMP/openrails-release.keystore -p:AndroidSigningStorePass=$ANDROID_KEYSTORE_PASS -p:AndroidSigningKeyAlias=$ANDROID_KEY_ALIAS -p:AndroidSigningKeyPass=$KEY_PASS"
+            echo "Signing with persistent release keystore (alias=$ANDROID_KEY_ALIAS)."
+          else
+            echo "WARNING: Release keystore secrets missing; falling back to ephemeral debug key."
+          fi
           dotnet publish Source/Android/OpenRails.Android.csproj \
             -c Release \
             -f net10.0-android36.0 \
             -r android-arm64 \
             -p:AndroidBuild=true \
+            $SIGN_ARGS \
             -o artifacts
+          rm -f "$RUNNER_TEMP/openrails-release.keystore"
 
       - name: List generated APKs
         run: ls -lh artifacts/
