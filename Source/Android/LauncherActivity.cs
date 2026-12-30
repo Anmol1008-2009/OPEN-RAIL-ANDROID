@@ -154,6 +154,13 @@ public class LauncherActivity : AndroidGameActivity
     private TextView? _profileBadge;
     private Action? _refreshSettingsUi;
 
+    // Dynamic Island-style floating optimizer progress pill (TS-01 + TS-02)
+    private LinearLayout? _optimizerPill;
+    private TextView? _optimizerPillTitle;
+    private TextView? _optimizerPillPercent;
+    private ProgressBar? _optimizerPillBar;
+    private Action? _optimizerStateListener;
+
     // Data collections
     private readonly ConsistMetricsCache _metricsCache = new();
     private CancellationTokenSource? _metricsCts;
@@ -413,6 +420,7 @@ public class LauncherActivity : AndroidGameActivity
         RefreshStorageStatus();
         ScanSaves();
         UpdateAllStatusDisplays();
+        UpdateOptimizerPill();
         CheckLastDebugLogError();
         MaybePromptStorageOnResume();
     }
@@ -440,6 +448,8 @@ public class LauncherActivity : AndroidGameActivity
         _metricsCts?.Cancel();
         DetachBuilderPreview();
         _metricsCache.ClearAll();
+        if (_optimizerStateListener != null)
+            TrainsetOptimizerService.StateChanged -= _optimizerStateListener;
         try { _storageDialog?.Dismiss(); } catch { }
         _storageDialog = null;
         base.OnDestroy();
@@ -812,6 +822,9 @@ public class LauncherActivity : AndroidGameActivity
             BottomMargin = Dp(28)
         };
         _rootHost.AddView(_floatingNavBar, navLp);
+
+        // Dynamic Island-style floating Optimizer progress pill (top center, matches M3E theme)
+        BuildOptimizerPill();
 
         // Apply system-bar & display-cutout insets so the gesture nav pill never overlaps the floating bar.
         _rootHost.SetOnApplyWindowInsetsListener(new LauncherInsetsListener(this, stage, _floatingNavBar));
@@ -1291,35 +1304,23 @@ public class LauncherActivity : AndroidGameActivity
         MpvComponents.ApplyConnectedCorners(this, group);
         body.AddView(group);
 
-        // --- TS-02: Lossless Content-Hash Deduplication ---
+        // --- TS-02: Lossless Content-Hash Deduplication (runs in ForegroundService so Back/Home never kills it) ---
         string trainsDir = IOPath.GetDirectoryName(trainsetRoot) ?? trainsetRoot;
         body.AddView(MpvComponents.MakeSectionHeader(this, "Deduplication (TS-02)", "Lossless", topMarginDp: 12));
         var dedupGroup = MpvComponents.MakeConnectedGroup(this);
         dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_folder, "Dedup: Dry Run Scan",
-            "Find duplicate .ace, .dds, .s, .wav files via SHA256 without modifying anything", out _, showChevron: true,
+            "Find duplicate .ace, .dds, .s, .wav files via SHA256 (runs in background with %)", out _, showChevron: true,
             onClick: () =>
             {
-                statusView.Text = "Scanning for duplicate files (SHA256)...";
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    var scan = ORTS.Common.TrainsetDedupCache.DryRunScan(trainsetRoot);
-                    double mb = scan.ReclaimableBytes / (1024.0 * 1024.0);
-                    RunOnUiThread(() =>
-                        statusView.Text = $"Dedup scan: {scan.DuplicateGroupCount} groups, {scan.DuplicateFileCount} extra copies, {mb:F1} MB reclaimable.");
-                });
+                TrainsetOptimizerService.StartAction(this, TrainsetOptimizerService.ActionDedupScan, trainsDir, trainsetRoot);
+                ShowToast("Dedup scan started — watch the top pill or notification");
             }));
         dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_add, "Dedup: Apply (Keep Originals)",
             "Copy canonical files to _shared_cache and write trainset_dedup.json manifest", out _, showChevron: true,
             onClick: () =>
             {
-                statusView.Text = "Applying deduplication...";
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    var (groups, mapped, bytes) = ORTS.Common.TrainsetDedupCache.ApplyDedup(trainsDir, trainsetRoot);
-                    double mb = bytes / (1024.0 * 1024.0);
-                    RunOnUiThread(() =>
-                        statusView.Text = $"Dedup applied: {groups} groups, {mapped} files mapped ({mb:F1} MB ready to reclaim).");
-                });
+                TrainsetOptimizerService.StartAction(this, TrainsetOptimizerService.ActionDedupApply, trainsDir, trainsetRoot);
+                ShowToast("Dedup apply started — watch the top pill or notification");
             }));
         dedupGroup.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_delete, "Dedup: Verify & Remove Originals",
             "Verify canonical SHA256 hashes before deleting duplicate originals to free space", out _, showChevron: true,
@@ -1331,14 +1332,8 @@ public class LauncherActivity : AndroidGameActivity
                     .SetNegativeButton("Cancel", (_, _) => { })
                     .SetPositiveButton("Verify & Remove", (_, _) =>
                     {
-                        statusView.Text = "Verifying SHA256 & removing duplicate originals...";
-                        System.Threading.Tasks.Task.Run(() =>
-                        {
-                            var (removed, skipped, freed) = ORTS.Common.TrainsetDedupCache.VerifyAndRemoveOriginals(trainsDir);
-                            double mb = freed / (1024.0 * 1024.0);
-                            RunOnUiThread(() =>
-                                statusView.Text = $"Dedup cleanup: removed {removed} copies, skipped {skipped}, freed {mb:F1} MB.");
-                        });
+                        TrainsetOptimizerService.StartAction(this, TrainsetOptimizerService.ActionDedupRemove, trainsDir, trainsetRoot);
+                        ShowToast("Verifying & removing duplicates in background");
                     })
                     .Show();
             }));
@@ -1346,13 +1341,8 @@ public class LauncherActivity : AndroidGameActivity
             "Copy canonical files back to original paths (PC-compatible) and clear manifest", out _, showChevron: true,
             onClick: () =>
             {
-                statusView.Text = "Restoring original files from _shared_cache...";
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    var (restored, failed) = ORTS.Common.TrainsetDedupCache.RestoreOriginals(trainsDir);
-                    RunOnUiThread(() =>
-                        statusView.Text = $"Dedup restore: {restored} files restored ({failed} failed).");
-                });
+                TrainsetOptimizerService.StartAction(this, TrainsetOptimizerService.ActionDedupRestore, trainsDir, trainsetRoot);
+                ShowToast("Restoring originals in background");
             }));
         MpvComponents.ApplyConnectedCorners(this, dedupGroup);
         body.AddView(dedupGroup);
@@ -1371,8 +1361,105 @@ public class LauncherActivity : AndroidGameActivity
         TrainsetOptimizerService.StateChanged += onStateChanged;
 
         scroll.AddView(body);
-        var dialog = MpvComponents.ShowExpressiveSheet(this, "TRAINSET Optimizer (TS-01)", scroll, IOPath.GetFileName(trainsetRoot), maxHeightPercent: 84);
+        var dialog = MpvComponents.ShowExpressiveSheet(this, "TRAINSET Optimizer (TS-01 / TS-02)", scroll, IOPath.GetFileName(trainsetRoot), maxHeightPercent: 84);
         dialog.DismissEvent += (_, _) => TrainsetOptimizerService.StateChanged -= onStateChanged;
+    }
+
+    private void BuildOptimizerPill()
+    {
+        if (_rootHost == null) return;
+        var p = MpvThemeEngine.Current;
+
+        var pill = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Visibility = ViewStates.Gone,
+            Elevation = Dp(8),
+            Clickable = true,
+            Focusable = true
+        };
+        var bg = new GradientDrawable();
+        bg.SetCornerRadius(Dp(22));
+        bg.SetColor(p.SurfaceContainerHighest);
+        bg.SetStroke(Dp(1), p.OutlineVariant);
+        pill.Background = bg;
+        pill.SetPadding(Dp(14), Dp(8), Dp(14), Dp(8));
+
+        var topRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        topRow.SetGravity(GravityFlags.CenterVertical);
+
+        _optimizerPillTitle = MpvComponents.MakeText(this, "Optimizer", 12f, p.OnSurface, MpvThemeEngine.BodyMedium);
+        _optimizerPillTitle.SetSingleLine(true);
+        _optimizerPillTitle.Ellipsize = TextUtils.TruncateAt.End;
+        topRow.AddView(_optimizerPillTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+
+        _optimizerPillPercent = MpvComponents.MakeText(this, "0%", 12f, p.Primary, MpvThemeEngine.BodyMedium);
+        _optimizerPillPercent.SetPadding(Dp(10), 0, 0, 0);
+        topRow.AddView(_optimizerPillPercent);
+
+        pill.AddView(topRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
+        _optimizerPillBar = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal)
+        {
+            Max = 100,
+            Progress = 0,
+            Indeterminate = false
+        };
+        var barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(4))
+        {
+            TopMargin = Dp(5)
+        };
+        pill.AddView(_optimizerPillBar, barLp);
+
+        pill.Click += (_, _) => OpenTrainsetOptimizerSheet();
+
+        var pillLp = new FrameLayout.LayoutParams(
+            Math.Min(Dp(340), (Resources?.DisplayMetrics?.WidthPixels ?? 1080) - Dp(40)),
+            ViewGroup.LayoutParams.WrapContent,
+            GravityFlags.Top | GravityFlags.CenterHorizontal)
+        {
+            TopMargin = Dp(10)
+        };
+        _optimizerPill = pill;
+        _rootHost.AddView(pill, pillLp);
+
+        if (_optimizerStateListener != null)
+            TrainsetOptimizerService.StateChanged -= _optimizerStateListener;
+        _optimizerStateListener = () => RunOnUiThread(UpdateOptimizerPill);
+        TrainsetOptimizerService.StateChanged += _optimizerStateListener;
+
+        UpdateOptimizerPill();
+    }
+
+    private void UpdateOptimizerPill()
+    {
+        if (_optimizerPill == null || _optimizerPillTitle == null || _optimizerPillPercent == null || _optimizerPillBar == null)
+            return;
+
+        if (TrainsetOptimizerService.IsRunning)
+        {
+            _optimizerPill.Visibility = ViewStates.Visible;
+            int pct = Math.Clamp(TrainsetOptimizerService.ProgressPercent, 0, 100);
+            _optimizerPillTitle.Text = $"{TrainsetOptimizerService.ActiveLabel} · {TrainsetOptimizerService.StatusText}";
+            _optimizerPillPercent.Text = $"{pct}%";
+            _optimizerPillBar.Progress = pct;
+        }
+        else if (!string.IsNullOrEmpty(TrainsetOptimizerService.StatusText) &&
+                 TrainsetOptimizerService.StatusText != "Idle" &&
+                 TrainsetOptimizerService.ProgressPercent >= 100)
+        {
+            _optimizerPill.Visibility = ViewStates.Visible;
+            _optimizerPillTitle.Text = TrainsetOptimizerService.StatusText;
+            _optimizerPillPercent.Text = "100%";
+            _optimizerPillBar.Progress = 100;
+        }
+        else
+        {
+            _optimizerPill.Visibility = ViewStates.Gone;
+        }
     }
 
     // -----------------------------------------------------------------------

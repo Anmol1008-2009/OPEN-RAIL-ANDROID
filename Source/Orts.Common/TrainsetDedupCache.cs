@@ -111,14 +111,20 @@ namespace ORTS.Common
         /// <summary>
         /// Dry-run scan: groups .ace, .dds, .s, .wav files by exact byte size,
         /// then confirms identical contents via SHA256.
+        /// Reports (percent 0..100, message) via onProgress if provided.
         /// </summary>
-        public static DedupScanResult DryRunScan(string trainsetRoot, Func<bool>? isCancelled = null)
+        public static DedupScanResult DryRunScan(
+            string trainsetRoot,
+            Func<bool>? isCancelled = null,
+            Action<int, string>? onProgress = null)
         {
             var result = new DedupScanResult();
             if (!Directory.Exists(trainsetRoot))
                 return result;
 
+            onProgress?.Invoke(0, "Listing files in TRAINSET...");
             var bySize = new Dictionary<long, List<string>>();
+            int seen = 0;
             foreach (string file in Directory.EnumerateFiles(trainsetRoot, "*", SearchOption.AllDirectories))
             {
                 if (isCancelled?.Invoke() == true)
@@ -142,10 +148,26 @@ namespace ORTS.Common
                         bySize[size] = list;
                     }
                     list.Add(file);
+                    seen++;
+                    if (seen % 100 == 0)
+                        onProgress?.Invoke(Math.Min(15, seen / 100), $"Indexing {seen:N0} files...");
                 }
                 catch { }
             }
 
+            // Count how many files actually need SHA256 hashing (size collisions only).
+            int totalToHash = 0;
+            foreach (var kv in bySize)
+                if (kv.Value.Count >= 2)
+                    totalToHash += kv.Value.Count;
+
+            if (totalToHash == 0)
+            {
+                onProgress?.Invoke(100, $"Scanned {seen:N0} files · No duplicates found");
+                return result;
+            }
+
+            int hashed = 0;
             foreach (var kv in bySize)
             {
                 if (isCancelled?.Invoke() == true)
@@ -169,6 +191,14 @@ namespace ORTS.Common
                         list.Add(file);
                     }
                     catch { }
+
+                    hashed++;
+                    if (hashed % 20 == 0 || hashed == totalToHash)
+                    {
+                        int pct = 15 + (int)(85.0 * hashed / totalToHash);
+                        double mb = result.ReclaimableBytes / (1024.0 * 1024.0);
+                        onProgress?.Invoke(Math.Clamp(pct, 15, 99), $"Hashing {hashed:N0}/{totalToHash:N0} · {mb:F1} MB found");
+                    }
                 }
 
                 foreach (var hk in byHash)
@@ -182,6 +212,8 @@ namespace ORTS.Common
                 }
             }
 
+            double finalMb = result.ReclaimableBytes / (1024.0 * 1024.0);
+            onProgress?.Invoke(100, $"Found {result.DuplicateGroupCount:N0} groups ({result.DuplicateFileCount:N0} dupes) · {finalMb:F1} MB");
             return result;
         }
 
@@ -190,10 +222,17 @@ namespace ORTS.Common
         /// TRAINS/_shared_cache/&lt;sha256&gt;&lt;ext&gt; and writes trainset_dedup.json atomically.
         /// Keeps originals untouched until VerifyAndRemoveOriginals is called.
         /// </summary>
-        public static (int groupsApplied, int filesMapped, long reclaimableBytes) ApplyDedup(string trainsDir, string trainsetRoot)
+        public static (int groupsApplied, int filesMapped, long reclaimableBytes) ApplyDedup(
+            string trainsDir,
+            string trainsetRoot,
+            Func<bool>? isCancelled = null,
+            Action<int, string>? onProgress = null)
         {
-            var scan = DryRunScan(trainsetRoot);
-            if (scan.GroupsByHash.Count == 0)
+            var scan = DryRunScan(
+                trainsetRoot,
+                isCancelled,
+                (pct, msg) => onProgress?.Invoke((int)(pct * 0.7), msg));
+            if (isCancelled?.Invoke() == true || scan.GroupsByHash.Count == 0)
                 return (0, 0, 0);
 
             string sharedCache = Path.Combine(trainsDir, SharedCacheFolderName);
@@ -201,9 +240,13 @@ namespace ORTS.Common
 
             var manifest = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int groupsApplied = 0;
+            int totalGroups = scan.GroupsByHash.Count;
 
             foreach (var kv in scan.GroupsByHash)
             {
+                if (isCancelled?.Invoke() == true)
+                    return (groupsApplied, manifest.Count, scan.ReclaimableBytes);
+
                 string hash = kv.Key;
                 var files = kv.Value;
                 string ext = Path.GetExtension(files[0]).ToLowerInvariant();
@@ -218,10 +261,16 @@ namespace ORTS.Common
                     manifest[rel] = canonicalPath;
                 }
                 groupsApplied++;
+                if (groupsApplied % 10 == 0 || groupsApplied == totalGroups)
+                {
+                    int pct = 70 + (int)(28.0 * groupsApplied / totalGroups);
+                    onProgress?.Invoke(Math.Clamp(pct, 70, 98), $"Caching {groupsApplied:N0}/{totalGroups:N0} groups...");
+                }
             }
 
             WriteManifestAtomic(sharedCache, manifest);
             LoadManifest(trainsDir);
+            onProgress?.Invoke(100, $"Mapped {manifest.Count:N0} files · {scan.ReclaimableBytes / (1024.0 * 1024.0):F1} MB ready");
             return (groupsApplied, manifest.Count, scan.ReclaimableBytes);
         }
 
@@ -229,7 +278,10 @@ namespace ORTS.Common
         /// Verifies every canonical file exists and matches its SHA256 before removing
         /// duplicate original copies from TRAINS/TRAINSET to reclaim phone storage.
         /// </summary>
-        public static (int removed, int skipped, long bytesFreed) VerifyAndRemoveOriginals(string trainsDir)
+        public static (int removed, int skipped, long bytesFreed) VerifyAndRemoveOriginals(
+            string trainsDir,
+            Func<bool>? isCancelled = null,
+            Action<int, string>? onProgress = null)
         {
             string sharedCache = Path.Combine(trainsDir, SharedCacheFolderName);
             string manifestPath = Path.Combine(sharedCache, ManifestFileName);
@@ -237,14 +289,18 @@ namespace ORTS.Common
                 return (0, 0, 0);
 
             var manifest = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifestPath));
-            if (manifest == null)
+            if (manifest == null || manifest.Count == 0)
                 return (0, 0, 0);
 
-            int removed = 0, skipped = 0;
+            int total = manifest.Count;
+            int processed = 0, removed = 0, skipped = 0;
             long freed = 0;
 
             foreach (var kv in manifest)
             {
+                if (isCancelled?.Invoke() == true)
+                    break;
+
                 string origPath = Path.Combine(trainsDir, kv.Key);
                 string canonPath = kv.Value;
                 string expectedHash = Path.GetFileNameWithoutExtension(canonPath);
@@ -254,9 +310,8 @@ namespace ORTS.Common
                     if (!File.Exists(canonPath) || !string.Equals(ComputeSha256(canonPath), expectedHash, StringComparison.OrdinalIgnoreCase))
                     {
                         skipped++;
-                        continue;
                     }
-                    if (File.Exists(origPath))
+                    else if (File.Exists(origPath))
                     {
                         long len = new FileInfo(origPath).Length;
                         File.Delete(origPath);
@@ -268,9 +323,17 @@ namespace ORTS.Common
                 {
                     skipped++;
                 }
+
+                processed++;
+                if (processed % 20 == 0 || processed == total)
+                {
+                    int pct = (int)(100.0 * processed / total);
+                    onProgress?.Invoke(Math.Clamp(pct, 0, 99), $"Verifying {processed:N0}/{total:N0} · Freed {freed / (1024.0 * 1024.0):F1} MB");
+                }
             }
 
             LoadManifest(trainsDir);
+            onProgress?.Invoke(100, $"Removed {removed:N0} dupes · Freed {freed / (1024.0 * 1024.0):F1} MB");
             return (removed, skipped, freed);
         }
 
@@ -278,7 +341,10 @@ namespace ORTS.Common
         /// Restores canonical files back to their original paths and clears the manifest
         /// so the folder is 100% standalone PC-compatible again.
         /// </summary>
-        public static (int restored, int failed) RestoreOriginals(string trainsDir)
+        public static (int restored, int failed) RestoreOriginals(
+            string trainsDir,
+            Func<bool>? isCancelled = null,
+            Action<int, string>? onProgress = null)
         {
             string sharedCache = Path.Combine(trainsDir, SharedCacheFolderName);
             string manifestPath = Path.Combine(sharedCache, ManifestFileName);
@@ -286,32 +352,49 @@ namespace ORTS.Common
                 return (0, 0);
 
             var manifest = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifestPath));
-            if (manifest == null)
+            if (manifest == null || manifest.Count == 0)
                 return (0, 0);
 
-            int restored = 0, failed = 0;
+            int total = manifest.Count;
+            int processed = 0, restored = 0, failed = 0;
             foreach (var kv in manifest)
             {
+                if (isCancelled?.Invoke() == true)
+                    break;
+
                 try
                 {
                     string origPath = Path.Combine(trainsDir, kv.Key);
                     string canonPath = kv.Value;
-                    if (!File.Exists(canonPath)) { failed++; continue; }
-
-                    string? dir = Path.GetDirectoryName(origPath);
-                    if (!string.IsNullOrEmpty(dir))
-                        Directory.CreateDirectory(dir);
-                    File.Copy(canonPath, origPath, overwrite: true);
-                    restored++;
+                    if (!File.Exists(canonPath)) { failed++; }
+                    else
+                    {
+                        string? dir = Path.GetDirectoryName(origPath);
+                        if (!string.IsNullOrEmpty(dir))
+                            Directory.CreateDirectory(dir);
+                        File.Copy(canonPath, origPath, overwrite: true);
+                        restored++;
+                    }
                 }
                 catch
                 {
                     failed++;
                 }
+
+                processed++;
+                if (processed % 20 == 0 || processed == total)
+                {
+                    int pct = (int)(100.0 * processed / total);
+                    onProgress?.Invoke(Math.Clamp(pct, 0, 99), $"Restoring {processed:N0}/{total:N0}...");
+                }
             }
 
-            try { File.Delete(manifestPath); } catch { }
-            ClearInMemoryCache();
+            if (isCancelled?.Invoke() != true)
+            {
+                try { File.Delete(manifestPath); } catch { }
+                ClearInMemoryCache();
+            }
+            onProgress?.Invoke(100, $"Restored {restored:N0} files ({failed} failed)");
             return (restored, failed);
         }
 
