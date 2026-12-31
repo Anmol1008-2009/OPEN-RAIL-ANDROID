@@ -1280,7 +1280,13 @@ namespace Orts.Viewer3D
                     int tempLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(effWidth, effHeight), 2))) : 1;
                     int uploadCount = tempLevels;
                     var encodedMips = new byte[uploadCount][];
-                    bool keepFallback = targetFmt != SurfaceFormat.Color && !Orts.Formats.Msts.MobileTextureCache.Etc2Verified;
+                    bool isCabDds = !string.IsNullOrEmpty(ddsPath) &&
+                        ddsPath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool wantAstc = Orts.Formats.Msts.MobileTextureCache.IsAstcMode &&
+                        !isCabDds &&
+                        Orts.Formats.Msts.NativeAstc.IsAvailable &&
+                        !Orts.Formats.Msts.GlAstcTexture.IsDisabled;
+                    bool keepFallback = wantAstc || (targetFmt != SurfaceFormat.Color && !Orts.Formats.Msts.MobileTextureCache.Etc2Verified);
                     byte[][] fallbackMips = keepFallback ? new byte[uploadCount][] : null;
 
                     for (int i = 0; i < uploadCount; i++)
@@ -1311,19 +1317,32 @@ namespace Orts.Viewer3D
                         {
                             var rgba = Orts.Formats.Msts.DxtDecompress.Decode(localMipData, mw, mh, dxtAceCode);
                             if (fallbackMips != null) fallbackMips[i] = rgba;
-                            encodedMips[i] = targetFmt == SurfaceFormat.Color
-                                ? rgba
-                                : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rgba, mw, mh, targetFmt);
+                            if (!wantAstc)
+                            {
+                                encodedMips[i] = targetFmt == SurfaceFormat.Color
+                                    ? rgba
+                                    : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(rgba, mw, mh, targetFmt);
+                            }
                         }
                     }
 
-                    if (Orts.Formats.Msts.MobileTextureCache.IsAstcMode && fallbackMips != null)
+                    if (wantAstc && fallbackMips != null)
                     {
                         string astcSrcPath = reader.BaseStream is FileStream astcFs ? astcFs.Name : null;
                         if (Orts.Formats.Msts.MobileTextureCache.TryCreateAstcTexture(device, astcSrcPath, effWidth, effHeight, (byte)(dxtAceCode == 0x12 ? 1 : 8), fallbackMips, out var astcTex))
                         {
                             texture = astcTex;
                             return;
+                        }
+                        // ASTC failed — lazily encode fallbackMips to targetFmt (ETC2/Color)
+                        int lmw = effWidth, lmh = effHeight;
+                        for (int i = 0; i < uploadCount; i++)
+                        {
+                            encodedMips[i] = targetFmt == SurfaceFormat.Color
+                                ? fallbackMips[i]
+                                : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(fallbackMips[i], lmw, lmh, targetFmt);
+                            lmw = Math.Max(1, lmw / 2);
+                            lmh = Math.Max(1, lmh / 2);
                         }
                     }
 

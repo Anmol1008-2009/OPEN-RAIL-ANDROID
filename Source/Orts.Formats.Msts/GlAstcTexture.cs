@@ -68,6 +68,7 @@ namespace Orts.Formats.Msts
         static bool _supported;
         static bool _disabled;
         static bool _fieldsReady;
+        static int _uploadCount;
 
         static FieldInfo _fGlTexture;
         static FieldInfo _fWidth;
@@ -228,6 +229,9 @@ namespace Orts.Formats.Msts
                 _fGlInternalFormat?.SetValue(shell, internalFmt);
 
                 texture = shell;
+                int cnt = System.Threading.Interlocked.Increment(ref _uploadCount);
+                if (cnt == 1 || cnt == 10 || cnt == 50 || cnt % 100 == 0)
+                    Console.WriteLine($"GlAstcTexture: uploaded #{cnt} ({width}x{height} ASTC {blockSize}x{blockSize}, {levels} mips)");
                 return true;
             }
             catch (Exception ex)

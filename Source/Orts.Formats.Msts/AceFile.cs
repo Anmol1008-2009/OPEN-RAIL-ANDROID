@@ -187,7 +187,9 @@ namespace Orts.Formats.Msts
 #if ANDROID
                 int keptCount = imageCount - skipMips;
                 var keptMips = new byte[keptCount][];
-                bool keepFallback = decompressDxt && textureFormat != SurfaceFormat.Color && !MobileTextureCache.Etc2Verified;
+                bool wantAstc = decompressDxt && !isCabTexture && MobileTextureCache.IsAstcMode
+                    && NativeAstc.IsAvailable && !GlAstcTexture.IsDisabled;
+                bool keepFallback = wantAstc || (decompressDxt && textureFormat != SurfaceFormat.Color && !MobileTextureCache.Etc2Verified);
                 byte[][] fallbackRgba = keepFallback ? new byte[keptCount][] : null;
                 bool willGenerateMips = !isCabTexture && keptCount == 1 && decompressDxt
                     && effWidth >= 64 && effHeight >= 64
@@ -308,7 +310,7 @@ namespace Orts.Formats.Msts
                     createMipMaps = keptCount > 1;
                 }
 
-                if (MobileTextureCache.IsAstcMode && fallbackRgba != null &&
+                if (wantAstc && fallbackRgba != null &&
                     MobileTextureCache.TryCreateAstcTexture(graphicsDevice, sourcePath, effWidth, effHeight, aceInfo.AlphaBits, fallbackRgba, out var astcTexture))
                 {
                     return astcTexture;
