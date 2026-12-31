@@ -76,6 +76,41 @@ jobs:
             echo "WARNING: Android NDK clang linker not found; skipping libor_texdec.so (C# fallback active)."
           fi
 
+      - name: Build native ARM64 NEON ASTC encoder (libor_astc.so, 16KB aligned)
+        run: |
+          NDK_HOME=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          TOOLCHAIN="$NDK_HOME/build/cmake/android.toolchain.cmake"
+          if [ -f "$TOOLCHAIN" ]; then
+            git clone --depth 1 --branch 5.2.0 https://github.com/ARM-software/astc-encoder.git "$RUNNER_TEMP/astc-encoder"
+            cat << 'EOF' > "$RUNNER_TEMP/astc-encoder/CMakeLists_or.txt"
+          cmake_minimum_required(VERSION 3.16)
+          project(or_astc LANGUAGES CXX)
+          set(CMAKE_CXX_STANDARD 17)
+          file(GLOB ASTC_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/Source/*.cpp")
+          list(FILTER ASTC_SRCS EXCLUDE REGEX "astcenccli_")
+          add_library(or_astc SHARED
+            ${ASTC_SRCS}
+            "${CMAKE_CURRENT_SOURCE_DIR}/or_astc_shim.cpp")
+          target_include_directories(or_astc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
+          target_compile_definitions(or_astc PRIVATE ASTCENC_NEON=1 ASTCENC_SSE=0 ASTCENC_AVX=0 ASTCENC_POPCNT=0 ASTCENC_F16C=0)
+          target_compile_options(or_astc PRIVATE -O3 -fno-exceptions -fno-rtti -fvisibility=hidden)
+          target_link_options(or_astc PRIVATE -Wl,-z,max-page-size=16384)
+          EOF
+            cp native/or_astc/or_astc_shim.cpp "$RUNNER_TEMP/astc-encoder/or_astc_shim.cpp"
+            mv "$RUNNER_TEMP/astc-encoder/CMakeLists_or.txt" "$RUNNER_TEMP/astc-encoder/CMakeLists.txt"
+            cmake -S "$RUNNER_TEMP/astc-encoder" -B "$RUNNER_TEMP/astc-build" \
+              -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+              -DANDROID_ABI=arm64-v8a \
+              -DANDROID_PLATFORM=android-24 \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build "$RUNNER_TEMP/astc-build" --target or_astc -j$(nproc)
+            mkdir -p Source/Android/lib/arm64-v8a
+            cp "$RUNNER_TEMP/astc-build/libor_astc.so" Source/Android/lib/arm64-v8a/libor_astc.so
+            ls -lh Source/Android/lib/arm64-v8a/libor_astc.so
+          else
+            echo "WARNING: Android NDK cmake toolchain not found; skipping libor_astc.so (ETC2 fallback active)."
+          fi
+
       - name: Generate Firebase Crashlytics resources from secret
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}

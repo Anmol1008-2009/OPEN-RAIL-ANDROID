@@ -308,6 +308,12 @@ namespace Orts.Formats.Msts
                     createMipMaps = keptCount > 1;
                 }
 
+                if (MobileTextureCache.IsAstcMode && fallbackRgba != null &&
+                    MobileTextureCache.TryCreateAstcTexture(graphicsDevice, sourcePath, effWidth, effHeight, aceInfo.AlphaBits, fallbackRgba, out var astcTexture))
+                {
+                    return astcTexture;
+                }
+
                 var finalFormat = textureFormat;
                 GraphicsMarshal.Run(() =>
                 {

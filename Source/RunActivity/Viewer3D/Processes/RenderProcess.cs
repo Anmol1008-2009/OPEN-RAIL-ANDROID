@@ -480,15 +480,13 @@ namespace Orts.Viewer3D.Processes
                     AndroidGameLoadingHook?.Invoke(isLoading);
                 }
 
-                // Valid cadence: active gameplay only, within 250 ms of wall time.
-                // Loading stalls, pauses and resume gaps reset the sampler so they
-                // never pollute FPS or DRS; the first valid frame reports cadence 0.
+                // Keep the FPS / ms telemetry pill live even during tile streaming or >250ms spikes
+                // (clamped to 1s so pauses/app-switches never corrupt the average).
                 bool validSample = Game.State is GameStateViewer3D
                     && Game.IsActive
-                    && Game.LoaderProcess.Finished
                     && !(Game.State as GameStateViewer3D).Viewer.Simulator.Paused
                     && renderCadenceNs > 0
-                    && renderCadenceNs <= MaximumAndroidFrameCadenceNs;
+                    && renderCadenceNs <= 1_000_000_000L;
                 if (validSample)
                 {
                     float frameTimeS = renderCadenceNs / 1_000_000_000f;

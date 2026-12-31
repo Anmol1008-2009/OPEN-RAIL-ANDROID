@@ -25,6 +25,8 @@
     <AndroidAsset Include="..\RunActivity\Content\**" Link="Assets\Content\%(RecursiveDir)%(Filename)%(Extension)" Exclude="..\RunActivity\Content\*.fx" />
     <!-- Native ARM64 Rust texture codec (built by CI into lib/arm64-v8a/libor_texdec.so, 16 KB page aligned) -->
     <AndroidNativeLibrary Include="lib\arm64-v8a\libor_texdec.so" Condition="Exists('lib\arm64-v8a\libor_texdec.so')" Abi="arm64-v8a" />
+    <!-- Native ARM64 NEON ASTC 4x4/6x6 encoder (ARM astc-encoder v5.2.0 + C ABI shim, 16 KB page aligned) -->
+    <AndroidNativeLibrary Include="lib\arm64-v8a\libor_astc.so" Condition="Exists('lib\arm64-v8a\libor_astc.so')" Abi="arm64-v8a" />
   </ItemGroup>
 
   <ItemGroup>

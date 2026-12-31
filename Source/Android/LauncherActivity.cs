@@ -565,7 +565,7 @@ public class LauncherActivity : AndroidGameActivity
         _showTelemetry = p.GetBoolean("showTelemetry", true);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
-        _textureMode = Math.Clamp(p.GetInt("textureMode", 2), 0, 2);
+        _textureMode = Math.Clamp(p.GetInt("textureMode", 2), 0, 4);
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
         _forestDensity = p.GetFloat("forestDensity", 0.75f);
@@ -2496,8 +2496,8 @@ public class LauncherActivity : AndroidGameActivity
 
         var texCard = M3EComponents.MakeTonalCard(this, panel);
         RowLabel(texCard, "Texture Format");
-        var (texModeSegRow, RefreshTexModeSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "32-bit RGBA", "16-bit Low RAM", "ETC2 (4-8×)" },
-            Math.Clamp(_textureMode, 0, 2),
+        var (texModeSegRow, RefreshTexModeSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "RGBA", "16-bit", "ETC2", "ASTC 4×4", "ASTC 6×6" },
+            Math.Clamp(_textureMode, 0, 4),
             i => { _textureMode = i;  MarkCustomIfUser(); },
             LauncherTheme.AccentAmber);
         texCard.AddView(texModeSegRow);
@@ -2696,7 +2696,7 @@ public class LauncherActivity : AndroidGameActivity
             RefreshFsrSeg(Math.Clamp(_upscaleMode, 0, 2));
             fsrSharpSeek.Progress = Math.Clamp((int)Math.Round(_fsrSharpness * 100), 0, 100);
             RefreshAnisoSeg(FindIntIdx(anisoVals, _maxAnisotropy));
-            RefreshTexModeSeg(Math.Clamp(_textureMode, 0, 2));
+            RefreshTexModeSeg(Math.Clamp(_textureMode, 0, 4));
             RefreshTexSzSeg(FindIntIdx(texSzVals, _maxTextureSize));
             RefreshBudgetSeg(FindIntIdx(budgetVals, _textureBudgetMb));
             RefreshForestSeg(FindFloatIdx(forestVals, _forestDensity, 0.08f));

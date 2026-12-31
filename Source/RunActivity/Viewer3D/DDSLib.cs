@@ -1317,6 +1317,16 @@ namespace Orts.Viewer3D
                         }
                     }
 
+                    if (Orts.Formats.Msts.MobileTextureCache.IsAstcMode && fallbackMips != null)
+                    {
+                        string ddsPath = reader.BaseStream is FileStream astcFs ? astcFs.Name : null;
+                        if (Orts.Formats.Msts.MobileTextureCache.TryCreateAstcTexture(device, ddsPath, effWidth, effHeight, (byte)(dxtAceCode == 0x12 ? 1 : 8), fallbackMips, out var astcTex))
+                        {
+                            texture = astcTex;
+                            return;
+                        }
+                    }
+
                     Texture2D ddsTex = null;
                     var finalFmt = targetFmt;
                     GraphicsMarshal.Run(() =>

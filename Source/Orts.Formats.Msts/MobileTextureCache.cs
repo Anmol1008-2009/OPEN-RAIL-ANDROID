@@ -11,7 +11,9 @@ namespace Orts.Formats.Msts
     {
         FullRgba = 0,
         Compact16Bit = 1,
-        Etc2Hardware = 2
+        Etc2Hardware = 2,
+        Astc4x4 = 3,
+        Astc6x6 = 4
     }
 
     /// <summary>
@@ -27,6 +29,12 @@ namespace Orts.Formats.Msts
         public static string CacheDirectory { get; set; } = string.Empty;
         public static bool Etc2Supported { get; set; } = true;
         public static bool Etc2Verified { get; set; }
+
+        public static bool IsAstcMode => TextureMode == MobileTextureMode.Astc4x4 || TextureMode == MobileTextureMode.Astc6x6;
+        public static int AstcBlockSize => TextureMode == MobileTextureMode.Astc4x4 ? 4 : (TextureMode == MobileTextureMode.Astc6x6 ? 6 : 0);
+
+        const uint CacheMagicOtc1 = 0x3143544Fu; // "OTC1"
+        const uint CacheMagicAst1 = 0x31545341u; // "AST1"
 #if ANDROID
         /// <summary>
         /// opt/15 driver probe: when true, the first cached-texture load runs a one-shot
@@ -57,6 +65,8 @@ namespace Orts.Formats.Msts
         {
             return TextureMode switch
             {
+                MobileTextureMode.Astc4x4 when Etc2Supported => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
+                MobileTextureMode.Astc6x6 when Etc2Supported => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
                 MobileTextureMode.Etc2Hardware when Etc2Supported => hasAlpha ? SurfaceFormat.Rgba8Etc2 : SurfaceFormat.Rgb8Etc2,
                 MobileTextureMode.Etc2Hardware => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
                 MobileTextureMode.Compact16Bit => hasAlpha ? SurfaceFormat.Color : SurfaceFormat.Bgr565,
@@ -181,7 +191,44 @@ namespace Orts.Formats.Msts
             {
                 using var fs = File.OpenRead(cacheFile);
                 using var br = new BinaryReader(fs);
-                if (br.ReadUInt32() != 0x3143544F) // "OTC1"
+                uint magic = br.ReadUInt32();
+                if (magic == CacheMagicAst1)
+                {
+#if ANDROID
+                    int aw = br.ReadInt32();
+                    int ah = br.ReadInt32();
+                    int blockSize = br.ReadInt32();
+                    byte aBits = br.ReadByte();
+                    int aLevels = br.ReadInt32();
+                    if (aw <= 0 || ah <= 0 || (blockSize != 4 && blockSize != 6) || aLevels <= 0 || aLevels > 16)
+                        return false;
+                    var aMips = new byte[aLevels][];
+                    for (int i = 0; i < aLevels; i++)
+                    {
+                        int len = br.ReadInt32();
+                        aMips[i] = br.ReadBytes(len);
+                    }
+                    if (device == null || device.IsDisposed || GlAstcTexture.IsDisabled)
+                        return false;
+                    Texture2D astcTex = null;
+                    GraphicsMarshal.Run(() =>
+                    {
+                        if (device == null || device.IsDisposed) return;
+                        if (GlAstcTexture.TryCreateFromMipChain(device, aw, ah, blockSize, aMips, out var t))
+                        {
+                            t.Tag = new AceInfo { AlphaBits = aBits };
+                            astcTex = t;
+                        }
+                    });
+                    if (astcTex != null)
+                    {
+                        texture = astcTex;
+                        return true;
+                    }
+#endif
+                    return false;
+                }
+                if (magic != CacheMagicOtc1)
                     return false;
 
                 int w = br.ReadInt32();
@@ -247,7 +294,7 @@ namespace Orts.Formats.Msts
                 using (var fs = File.Create(tmp))
                 using (var bw = new BinaryWriter(fs))
                 {
-                    bw.Write(0x3143544Fu); // "OTC1"
+                    bw.Write(CacheMagicOtc1);
                     bw.Write(width);
                     bw.Write(height);
                     bw.Write((int)fmt);
@@ -263,6 +310,95 @@ namespace Orts.Formats.Msts
             }
             catch
             {
+            }
+        }
+
+        public static void SaveCachedAstcTexture(string sourcePath, int width, int height, int blockSize, byte alphaBits, byte[][] mips)
+        {
+            if (string.IsNullOrEmpty(sourcePath) || sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0)
+                return;
+            var cacheFile = BuildCacheKey(sourcePath);
+            if (string.IsNullOrEmpty(cacheFile) || mips == null || mips.Length == 0)
+                return;
+
+            try
+            {
+                Directory.CreateDirectory(CacheDirectory);
+                string tmp = cacheFile + ".tmp";
+                using (var fs = File.Create(tmp))
+                using (var bw = new BinaryWriter(fs))
+                {
+                    bw.Write(CacheMagicAst1);
+                    bw.Write(width);
+                    bw.Write(height);
+                    bw.Write(blockSize);
+                    bw.Write(alphaBits);
+                    bw.Write(mips.Length);
+                    for (int i = 0; i < mips.Length; i++)
+                    {
+                        bw.Write(mips[i].Length);
+                        bw.Write(mips[i]);
+                    }
+                }
+                File.Move(tmp, cacheFile, true);
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// Encodes an RGBA8 mip chain to ASTC 4x4 or 6x6 via libor_astc.so, saves it to disk cache,
+        /// and uploads directly to GLES 3.0. Returns false to let caller fall back to ETC2.
+        /// </summary>
+        public static bool TryCreateAstcTexture(
+            GraphicsDevice device,
+            string sourcePath,
+            int width,
+            int height,
+            byte alphaBits,
+            byte[][] rgbaMips,
+            out Texture2D texture)
+        {
+            texture = null;
+#if ANDROID
+            if (!IsAstcMode || device == null || device.IsDisposed || rgbaMips == null || rgbaMips.Length == 0)
+                return false;
+            if (GlAstcTexture.IsDisabled || !NativeAstc.IsAvailable)
+                return false;
+
+            int blockSize = AstcBlockSize;
+            var encodedMips = new byte[rgbaMips.Length][];
+            int lw = width, lh = height;
+            for (int i = 0; i < rgbaMips.Length; i++)
+            {
+                if (rgbaMips[i] == null || !NativeAstc.TryEncodeRgba(rgbaMips[i], lw, lh, blockSize, out encodedMips[i]))
+                    return false;
+                lw = Math.Max(1, lw / 2);
+                lh = Math.Max(1, lh / 2);
+            }
+
+            Texture2D astcTex = null;
+            GraphicsMarshal.Run(() =>
+            {
+                if (device == null || device.IsDisposed) return;
+                if (GlAstcTexture.TryCreateFromMipChain(device, width, height, blockSize, encodedMips, out var t))
+                {
+                    t.Tag = new AceInfo { AlphaBits = alphaBits };
+                    astcTex = t;
+                }
+            });
+
+            if (astcTex == null)
+                return false;
+
+            SaveCachedAstcTexture(sourcePath, width, height, blockSize, alphaBits, encodedMips);
+            texture = astcTex;
+            return true;
+#else
+            return false;
+#endif
+        }
                 // Ignore disk cache write errors cleanly
             }
         }
