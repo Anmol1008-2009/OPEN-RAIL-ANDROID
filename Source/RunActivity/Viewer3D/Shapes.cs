@@ -2731,6 +2731,18 @@ namespace Orts.Viewer3D
                         // TODO make shadows depend on shape overrides
 
                         var interior = (flags & ShapeFlags.Interior) != 0;
+#if ANDROID
+                        // Slight behind-camera culling for 3D cab sub-objects (switches/gauges/rear desk) to cut InteriorOpaque draw calls.
+                        // Never cull the root MAIN cab shell (HierarchyIndex <= 0), and use a generous 1.35 m margin behind camera plane.
+                        if (interior && shapePrimitive.HierarchyIndex > 0 && Viewer.Camera != null)
+                        {
+                            var camView = Viewer.Camera.XnaView;
+                            var objPos = xnaMatrix.Translation;
+                            float viewZ = objPos.X * camView.M13 + objPos.Y * camView.M23 + objPos.Z * camView.M33 + camView.M43;
+                            if (viewZ > 1.35f)
+                                continue;
+                        }
+#endif
                         // Keep the extended lowest-LOD viewing distance intact: multiplying float.MaxValue by the
                         // LODBias scale (which reaches 0 at LODBias = -100) would turn it into 0 and hide the shape.
                         var effectiveViewingDistance = Viewer.Settings.LODViewingExtension

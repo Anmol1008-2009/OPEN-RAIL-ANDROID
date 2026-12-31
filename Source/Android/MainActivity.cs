@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.6-local (fix TS-01 WalkStats DeflateStream bug + zero-alloc encoder + visible log) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.7-local (TS-02 suffix fallback & manifest merge + 3D cab behind-camera culling) 2026-12-31");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");

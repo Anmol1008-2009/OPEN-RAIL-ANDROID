@@ -37,6 +37,8 @@ namespace ORTS.Common
 
         // Loaded manifest: full normalized original path (lowercased) -> canonical cache file path
         static volatile Dictionary<string, string>? _manifestLookup;
+        // Fallback suffix lookup (e.g. "jjjpro_wdg6g/cabview3d/speed.ace") for moved/flattened nested folders.
+        static volatile Dictionary<string, string>? _suffixLookup;
         static string _manifestRoot = "";
 
         /// <summary>
@@ -68,30 +70,64 @@ namespace ORTS.Common
                 }
 
                 var map = new Dictionary<string, string>(raw.Count, StringComparer.OrdinalIgnoreCase);
+                var suffixMap = new Dictionary<string, string>(raw.Count * 2, StringComparer.OrdinalIgnoreCase);
+                var ambiguousSuffix = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in raw)
                 {
                     string origFull = Path.GetFullPath(FileSystemCompat.NormalizePath(Path.Combine(trainsDir, kv.Key)));
                     string canonFull = Path.GetFullPath(FileSystemCompat.NormalizePath(kv.Value));
                     map[origFull] = canonFull;
+
+                    // Index unambiguous 3-segment and 2-segment suffixes so flattening wrapper folders never breaks 3D cabs/bodies.
+                    string relNorm = kv.Key.Replace('\\', '/').TrimStart('/');
+                    string[] parts = relNorm.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 3)
+                    {
+                        AddSuffix(suffixMap, ambiguousSuffix, string.Join('/', parts[^3..]), canonFull);
+                        AddSuffix(suffixMap, ambiguousSuffix, string.Join('/', parts[^2..]), canonFull);
+                    }
+                    else if (parts.Length == 2)
+                    {
+                        AddSuffix(suffixMap, ambiguousSuffix, string.Join('/', parts), canonFull);
+                    }
                 }
+                foreach (string bad in ambiguousSuffix)
+                    suffixMap.Remove(bad);
                 _manifestRoot = trainsDir;
                 _manifestLookup = map;
+                _suffixLookup = suffixMap;
             }
             catch
             {
                 // Never break loading if manifest is unreadable.
                 _manifestLookup = null;
+                _suffixLookup = null;
             }
+        }
+
+        static void AddSuffix(Dictionary<string, string> map, HashSet<string> ambiguous, string suffix, string canonicalPath)
+        {
+            if (ambiguous.Contains(suffix))
+                return;
+            if (map.TryGetValue(suffix, out var existing))
+            {
+                if (!string.Equals(existing, canonicalPath, StringComparison.OrdinalIgnoreCase))
+                    ambiguous.Add(suffix);
+                return;
+            }
+            map[suffix] = canonicalPath;
         }
 
         public static void ClearInMemoryCache()
         {
             _manifestLookup = null;
+            _suffixLookup = null;
             _manifestRoot = "";
         }
 
         /// <summary>
         /// Fast case-insensitive lookup used by FileSystemCompat.ResolvePath.
+        /// Falls back to unambiguous folder+file suffixes if a TRAINSET subfolder was moved or flattened.
         /// </summary>
         public static bool TryResolve(string normalizedPath, out string canonicalPath)
         {
@@ -104,6 +140,30 @@ namespace ORTS.Common
             {
                 canonicalPath = target;
                 return true;
+            }
+
+            var suffixMap = _suffixLookup;
+            if (suffixMap != null && suffixMap.Count > 0)
+            {
+                string[] parts = normalizedPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 3)
+                {
+                    string s3 = string.Join('/', parts[^3..]);
+                    if (suffixMap.TryGetValue(s3, out var t3) && File.Exists(t3))
+                    {
+                        canonicalPath = t3;
+                        return true;
+                    }
+                }
+                if (parts.Length >= 2)
+                {
+                    string s2 = string.Join('/', parts[^2..]);
+                    if (suffixMap.TryGetValue(s2, out var t2) && File.Exists(t2))
+                    {
+                        canonicalPath = t2;
+                        return true;
+                    }
+                }
             }
             return false;
         }
@@ -238,7 +298,21 @@ namespace ORTS.Common
             string sharedCache = Path.Combine(trainsDir, SharedCacheFolderName);
             Directory.CreateDirectory(sharedCache);
 
+            // Merge with any existing manifest so repeated Dedup: Apply runs never orphan earlier entries.
             var manifest = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string existingManifestPath = Path.Combine(sharedCache, ManifestFileName);
+            if (File.Exists(existingManifestPath))
+            {
+                try
+                {
+                    var prev = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(existingManifestPath));
+                    if (prev != null)
+                        foreach (var pk in prev)
+                            if (File.Exists(pk.Value))
+                                manifest[pk.Key] = pk.Value;
+                }
+                catch { }
+            }
             int groupsApplied = 0;
             int totalGroups = scan.GroupsByHash.Count;
 
