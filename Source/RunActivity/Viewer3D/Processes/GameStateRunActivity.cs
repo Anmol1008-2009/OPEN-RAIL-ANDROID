@@ -418,60 +418,83 @@ namespace Orts.Viewer3D.Processes
             //    (!String.IsNullOrEmpty(Simulator.TimetableFileName) ? Simulator.RoutePathName + " " + Simulator.TimetableFileName : Simulator.RoutePathName),
             //    MPManager.IsMultiPlayer() && MPManager.IsServer() ? "$Multipl$ " : "" , DateTime.Now);
 
-            var saveSet = new SaveSet();  // Sets the filestem for the set of Save files
-            using (BinaryWriter outf = new BinaryWriter(new FileStream(UserSettings.UserDataFolder + "/" + saveSet.FileStem + ".save", FileMode.Create, FileAccess.Write)))
+            try
             {
-                // Save some version identifiers so we can validate on load.
-                outf.Write(VersionInfo.Version);
-                outf.Write(VersionInfo.Build);
+                Directory.CreateDirectory(UserSettings.UserDataFolder);
+                var saveSet = new SaveSet();  // Sets the filestem for the set of Save files
+                using (BinaryWriter outf = new BinaryWriter(new FileStream(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".save"), FileMode.Create, FileAccess.Write)))
+                {
+                    // Save some version identifiers so we can validate on load.
+                    outf.Write(VersionInfo.Version);
+                    outf.Write(VersionInfo.Build);
 
-                // Save heading data used in Menu.exe
-                if (MPManager.IsMultiPlayer() && MPManager.IsServer())
-                    outf.Write("$Multipl$");
-                outf.Write(Simulator.RouteName);
-                outf.Write(Simulator.PathName);
+                    // Save heading data used in Menu.exe
+                    if (MPManager.IsMultiPlayer() && MPManager.IsServer())
+                        outf.Write("$Multipl$");
+                    outf.Write(Simulator.RouteName);
+                    outf.Write(Simulator.PathName);
 
-                outf.Write((int)Simulator.GameTime);
-                outf.Write(DateTime.Now.ToBinary());
-                outf.Write(Simulator.Trains[0].FrontTDBTraveller.TileX + (Simulator.Trains[0].FrontTDBTraveller.X / 2048));
-                outf.Write(Simulator.Trains[0].FrontTDBTraveller.TileZ + (Simulator.Trains[0].FrontTDBTraveller.Z / 2048));
-                outf.Write(Simulator.InitialTileX);
-                outf.Write(Simulator.InitialTileZ);
+                    outf.Write((int)Simulator.GameTime);
+                    outf.Write(DateTime.Now.ToBinary());
+                    outf.Write(Simulator.Trains[0].FrontTDBTraveller.TileX + (Simulator.Trains[0].FrontTDBTraveller.X / 2048));
+                    outf.Write(Simulator.Trains[0].FrontTDBTraveller.TileZ + (Simulator.Trains[0].FrontTDBTraveller.Z / 2048));
+                    outf.Write(Simulator.InitialTileX);
+                    outf.Write(Simulator.InitialTileZ);
 
-                // Now save the data used by RunActivity.exe
-                outf.Write(Arguments.Length);
-                foreach (var argument in Arguments)
-                    outf.Write(argument);
-                outf.Write(Acttype);
+                    // Now save the data used by RunActivity.exe
+                    outf.Write(Arguments.Length);
+                    foreach (var argument in Arguments)
+                        outf.Write(argument);
+                    outf.Write(Acttype);
 
-                Simulator.Save(outf);
-                Viewer.Save(outf, saveSet.FileStem);
-                // Save multiplayer parameters
-                if (MPManager.IsMultiPlayer() && MPManager.IsServer())
-                    MPManager.OnlineTrains.Save (outf);
+                    Simulator.Save(outf);
+                    Viewer.Save(outf, saveSet.FileStem);
+                    // Save multiplayer parameters
+                    if (MPManager.IsMultiPlayer() && MPManager.IsServer())
+                        MPManager.OnlineTrains.Save(outf);
 
-                Viewer.TrainCarOperationsWebpage.Save(outf);
+                    // Android disables the embedded web server, so TrainCarOperationsWebpage is null.
+                    // Write default (bool, int) fields matching TrainCarOperationsWebpage.Restore() byte-for-byte.
+                    if (Viewer.TrainCarOperationsWebpage != null)
+                        Viewer.TrainCarOperationsWebpage.Save(outf);
+                    else
+                    {
+                        outf.Write(false);
+                        outf.Write(0);
+                    }
 
-                SaveEvaluation(outf);
+                    SaveEvaluation(outf);
 
-                // Write out position within file so we can check when restoring.
-                outf.Write(outf.BaseStream.Position);
+                    // Write out position within file so we can check when restoring.
+                    outf.Write(outf.BaseStream.Position);
+                }
+
+                LogLocation();
+
+                // The Save command is the only command that doesn't take any action. It just serves as a marker.
+                new SaveCommand(Simulator.Log, saveSet.FileStem);
+                try { Simulator.Log.SaveLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".replay")); }
+                catch (Exception ex) { Trace.TraceWarning($"Save replay failed: {ex.Message}"); }
+
+                // Copy the logfile to the save folder
+                try { CopyLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".txt")); }
+                catch (Exception ex) { Trace.TraceWarning($"CopyLog during save failed: {ex.Message}"); }
+
+                // Copy the evaluation file to the save folder
+                try
+                {
+                    if (!string.IsNullOrEmpty(Program.EvaluationFilename) && File.Exists(Program.EvaluationFilename))
+                        File.Copy(Program.EvaluationFilename, Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".evaluation.txt"), true);
+                }
+                catch (Exception ex) { Trace.TraceWarning($"Copy evaluation during save failed: {ex.Message}"); }
+
+                Simulator.Confirmer?.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Game saved."));
             }
-
-            LogLocation();
-
-            // Having written .save file, write other files: .replay, .txt, .evaluation.txt
-
-            // The Save command is the only command that doesn't take any action. It just serves as a marker.
-            new SaveCommand(Simulator.Log, saveSet.FileStem);
-            Simulator.Log.SaveLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".replay"));
-
-            // Copy the logfile to the save folder
-            CopyLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".txt"));
-
-            // Copy the evaluation file to the save folder
-            if (File.Exists(Program.EvaluationFilename))
-                File.Copy(Program.EvaluationFilename, Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".evaluation.txt"), true); 
+            catch (Exception ex)
+            {
+                Trace.TraceError($"GameStateRunActivity.Save failed: {ex}");
+                Simulator.Confirmer?.Message(ConfirmLevel.Warning, $"Save failed: {ex.Message}");
+            }
         }
 
 
@@ -1090,7 +1113,7 @@ namespace Orts.Viewer3D.Processes
 
         static void CopyLog(string toFile)
         {
-            if (logFileName.Length == 0) return;
+            if (string.IsNullOrEmpty(logFileName) || !File.Exists(logFileName)) return;
             File.Copy(logFileName, toFile, true);
         }
 

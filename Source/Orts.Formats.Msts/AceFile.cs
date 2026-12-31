@@ -464,12 +464,179 @@ namespace Orts.Formats.Msts
             else
             {
 #if ANDROID
+                // Structured scanline ACE (opts=0x00/0x05, fmt=0x0e/0x11 — used by WDP-4D exterior & ALL CABVIEW3D textures!).
+                // Skip discarded high-res mips without allocating pixel arrays, downsample single-mip huge textures via Rust,
+                // compress via native ASTC / ETC2 / 16-bit, and persist to MobileTextureCache.
+                var stream = reader.BaseStream;
+                int offsetBytes = 0;
+                for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
+                    offsetBytes += 4 * (height / (int)Math.Pow(2, imageIndex));
+                SkipStreamBytes(stream, offsetBytes);
+
+                int keptCount = imageCount - skipMips;
+                var rgbaMips = new byte[keptCount][];
+                bool wantAstcStruct = !is2DCabTexture && MobileTextureCache.IsAstcMode
+                    && NativeAstc.IsAvailable && !GlAstcTexture.IsDisabled;
+                SurfaceFormat structFormat = (!is2DCabTexture && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba
+                    && (!is3DCabTexture || MobileTextureCache.IsAstcMode))
+                    ? MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0)
+                    : SurfaceFormat.Color;
+
+                // Reusable per-channel scanline buffers (eliminates 16,000+ ReadBytes allocations per 4K texture).
+                var chScratch = new byte[8][];
+                byte[] maskLineBuf = null;
+                byte[] readBuf = null;
+                for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
+                {
+                    var imageWidth = Math.Max(1, width >> imageIndex);
+                    var imageHeight = Math.Max(1, height >> imageIndex);
+                    if (imageIndex < skipMips)
+                    {
+                        long rowBytes = 0;
+                        foreach (var channel in channels)
+                            rowBytes += channel.Size == 1 ? (imageWidth + 7) / 8 : imageWidth;
+                        SkipStreamBytes(stream, rowBytes * imageHeight);
+                        continue;
+                    }
+
+                    int dstIdx = imageIndex - skipMips;
+                    int dstPixels = imageWidth * imageHeight;
+                    var rgba = new byte[dstPixels * 4];
+
+                    foreach (var channel in channels)
+                    {
+                        if (chScratch[(int)channel.Type] == null || chScratch[(int)channel.Type].Length < imageWidth)
+                            chScratch[(int)channel.Type] = new byte[imageWidth];
+                    }
+                    int maxMaskBytes = (imageWidth + 7) / 8;
+                    if (maskLineBuf == null || maskLineBuf.Length < maxMaskBytes)
+                        maskLineBuf = new byte[maxMaskBytes];
+                    if (readBuf == null || readBuf.Length < imageWidth)
+                        readBuf = new byte[imageWidth];
+
+                    var redBuf = chScratch[(int)SimisAceChannelId.Red];
+                    var greenBuf = chScratch[(int)SimisAceChannelId.Green];
+                    var blueBuf = chScratch[(int)SimisAceChannelId.Blue];
+                    var alphaBuf = chScratch[(int)SimisAceChannelId.Alpha];
+                    var maskBuf = chScratch[(int)SimisAceChannelId.Mask];
+
+                    for (var y = 0; y < imageHeight; y++)
+                    {
+                        foreach (var channel in channels)
+                        {
+                            if (channel.Size == 1)
+                            {
+                                int mBytes = (imageWidth + 7) / 8;
+                                ReadExactBytes(stream, maskLineBuf, mBytes);
+                                var dstCh = chScratch[(int)channel.Type];
+                                for (var x = 0; x < imageWidth; x++)
+                                    dstCh[x] = (byte)(((maskLineBuf[x >> 3] >> (7 - (x & 7))) & 1) * 0xFF);
+                            }
+                            else
+                            {
+                                ReadExactBytes(stream, chScratch[(int)channel.Type], imageWidth);
+                            }
+                        }
+                        int rowOff = y * imageWidth * 4;
+                        for (var x = 0; x < imageWidth; x++)
+                        {
+                            int di = rowOff + x * 4;
+                            rgba[di] = redBuf != null ? redBuf[x] : (byte)0;
+                            rgba[di + 1] = greenBuf != null ? greenBuf[x] : (byte)0;
+                            rgba[di + 2] = blueBuf != null ? blueBuf[x] : (byte)0;
+                            rgba[di + 3] = alphaBuf != null ? alphaBuf[x] : (maskBuf != null ? maskBuf[x] : (byte)0xFF);
+                        }
+                    }
+
+                    if (manualAceDownscale && (imageWidth > effWidth || imageHeight > effHeight))
+                    {
+                        var cur = rgba;
+                        int cw = imageWidth, ch = imageHeight;
+                        while (cw > effWidth || ch > effHeight)
+                        {
+                            int nw = Math.Max(4, cw / 2);
+                            int nh = Math.Max(4, ch / 2);
+                            var next = new byte[nw * nh * 4];
+                            if (!NativeTexDec.TryBoxDownsample(cur, cw, ch, next, nw, nh))
+                            {
+                                for (int y = 0; y < nh; y++)
+                                {
+                                    int sy = Math.Min(y * 2, ch - 1);
+                                    for (int x = 0; x < nw; x++)
+                                    {
+                                        int sx = Math.Min(x * 2, cw - 1);
+                                        int si = (sy * cw + sx) * 4;
+                                        int di = (y * nw + x) * 4;
+                                        next[di] = cur[si];
+                                        next[di + 1] = cur[si + 1];
+                                        next[di + 2] = cur[si + 2];
+                                        next[di + 3] = cur[si + 3];
+                                    }
+                                }
+                            }
+                            cur = next;
+                            cw = nw;
+                            ch = nh;
+                        }
+                        rgba = cur;
+                    }
+                    rgbaMips[dstIdx] = rgba;
+                }
+
+                bool createMipMaps = (options & SimisAceFormatOptions.MipMaps) != 0;
+                if (!is2DCabTexture && keptCount == 1 && effWidth >= 64 && effHeight >= 64
+                    && MobileTextureCache.IsPowerOfTwo(effWidth) && MobileTextureCache.IsPowerOfTwo(effHeight))
+                {
+                    rgbaMips = MobileTextureCache.GenerateBoxMipChainRgba(rgbaMips[0], effWidth, effHeight);
+                    keptCount = rgbaMips.Length;
+                    createMipMaps = keptCount > 1;
+                }
+
+                if (wantAstcStruct &&
+                    MobileTextureCache.TryCreateAstcTexture(graphicsDevice, sourcePath, effWidth, effHeight, aceInfo.AlphaBits, rgbaMips, out var astcStructTex))
+                {
+                    return astcStructTex;
+                }
+
+                byte[][] uploadMips = rgbaMips;
+                SurfaceFormat finalStructFmt = structFormat;
+                if (finalStructFmt != SurfaceFormat.Color)
+                {
+                    uploadMips = new byte[keptCount][];
+                    int mw = effWidth, mh = effHeight;
+                    for (int i = 0; i < keptCount; i++)
+                    {
+                        uploadMips[i] = MobileTextureCache.TranscodeRgbaLevel(rgbaMips[i], mw, mh, finalStructFmt);
+                        mw = Math.Max(1, mw / 2);
+                        mh = Math.Max(1, mh / 2);
+                    }
+                }
+
                 GraphicsMarshal.Run(() =>
                 {
-                    texture = new Texture2D(graphicsDevice, width, height, (options & SimisAceFormatOptions.MipMaps) != 0, SurfaceFormat.Color);
-                    texture.Tag = aceInfo;
+                    try
+                    {
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, createMipMaps, finalStructFmt);
+                        texture.Tag = aceInfo;
+                        for (int i = 0; i < keptCount; i++)
+                            texture.SetData(i, null, uploadMips[i], 0, uploadMips[i].Length);
+                        if (finalStructFmt == SurfaceFormat.Rgb8Etc2 || finalStructFmt == SurfaceFormat.Rgba8Etc2)
+                            MobileTextureCache.Etc2Verified = true;
+                    }
+                    catch when (finalStructFmt != SurfaceFormat.Color)
+                    {
+                        try { texture?.Dispose(); } catch { }
+                        MobileTextureCache.ReportFormatFailure(finalStructFmt);
+                        finalStructFmt = SurfaceFormat.Color;
+                        uploadMips = rgbaMips;
+                        texture = new Texture2D(graphicsDevice, effWidth, effHeight, createMipMaps, finalStructFmt);
+                        texture.Tag = aceInfo;
+                        for (int i = 0; i < keptCount; i++)
+                            texture.SetData(i, null, uploadMips[i], 0, uploadMips[i].Length);
+                    }
                 });
-#endif
+                MobileTextureCache.SaveCachedTexture(sourcePath, effWidth, effHeight, finalStructFmt, aceInfo.AlphaBits, uploadMips);
+#else
                 // Structured data is stored as a table of 32bit offsets to each scanline of each image.
                 for (var imageIndex = 0; imageIndex < imageCount; imageIndex++)
                     reader.ReadBytes(4 * height / (int)Math.Pow(2, imageIndex));
@@ -509,12 +676,45 @@ namespace Orts.Formats.Msts
                                 buffer[imageWidth * y + x] += (0xFF << 24);
                         }
                     }
-                    GraphicsMarshal.Run(() => texture.SetData(imageIndex, null, buffer, 0, imageWidth * imageHeight));
+                    texture.SetData(imageIndex, null, buffer, 0, imageWidth * imageHeight);
                 }
+#endif
             }
 
             return texture;
         }
+
+#if ANDROID
+        static void SkipStreamBytes(Stream stream, long count)
+        {
+            if (count <= 0) return;
+            if (stream.CanSeek)
+            {
+                stream.Seek(count, SeekOrigin.Current);
+                return;
+            }
+            var scratch = SkipScratchTls ??= new byte[16384];
+            long remaining = count;
+            while (remaining > 0)
+            {
+                int chunk = remaining > scratch.Length ? scratch.Length : (int)remaining;
+                int read = stream.Read(scratch, 0, chunk);
+                if (read <= 0) break;
+                remaining -= read;
+            }
+        }
+
+        static void ReadExactBytes(Stream stream, byte[] dst, int count)
+        {
+            int offset = 0;
+            while (offset < count)
+            {
+                int read = stream.Read(dst, offset, count - offset);
+                if (read <= 0) break;
+                offset += read;
+            }
+        }
+#endif
 
         static string StringToHex(string signature)
         {

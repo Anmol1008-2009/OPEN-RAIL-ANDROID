@@ -416,16 +416,17 @@ namespace Orts.Viewer3D
             outf.Write(NightTexturesNotLoaded);
             outf.Write(DayTexturesNotLoaded);
             World.WeatherControl.SaveWeatherParameters(outf);
-            if ((PlayerLocomotiveViewer as MSTSLocomotiveViewer)._CabRenderer != null)
+            var locoViewer = PlayerLocomotiveViewer as MSTSLocomotiveViewer;
+            if (locoViewer?._CabRenderer != null)
             {
                 outf.Write(0);
-                (PlayerLocomotiveViewer as MSTSLocomotiveViewer)._CabRenderer.Save(outf);
+                locoViewer._CabRenderer.Save(outf);
             }
             else outf.Write(-1);
-            if ((PlayerLocomotiveViewer as MSTSLocomotiveViewer).ThreeDimentionCabRenderer != null)
+            if (locoViewer?.ThreeDimentionCabRenderer != null)
             {
                 outf.Write(0);
-                (PlayerLocomotiveViewer as MSTSLocomotiveViewer).ThreeDimentionCabRenderer.Save(outf);
+                locoViewer.ThreeDimentionCabRenderer.Save(outf);
             }
             else outf.Write(-1);
         }
