@@ -922,7 +922,7 @@ namespace Orts.Simulation.RollingStocks
             if (CabViewpoints.Count == 1 && cabViewType == CabViewType.Rear)
                 CabViewpoints.Insert(0, new PassengerViewPoint());
 
-            return new CabView3D(cvfFile, CabViewpoints, extendedCVF, cabViewType, noseAhead, shapeFilePath);
+            return new CabView3D(cvfFile, CabViewpoints, extendedCVF, cabViewType, noseAhead, shapeFilePath, cab3dBasePath);
         }
 
         /// <summary>
@@ -6378,11 +6378,13 @@ namespace Orts.Simulation.RollingStocks
     public class CabView3D : CabView
     {
         public string ShapeFilePath;
+        public string TextureBasePath;
 
-        public CabView3D(CabViewFile cvfFile, List<PassengerViewPoint> cabViewpoints, ExtendedCVF extendedCVF, CabViewType cabViewType, bool noseAhead, string shapeFilePath)
+        public CabView3D(CabViewFile cvfFile, List<PassengerViewPoint> cabViewpoints, ExtendedCVF extendedCVF, CabViewType cabViewType, bool noseAhead, string shapeFilePath, string textureBasePath = null)
             : base(cvfFile, new List<ViewPoint>(), extendedCVF, cabViewType, noseAhead)
         {
             ShapeFilePath = shapeFilePath;
+            TextureBasePath = textureBasePath;
             if (cabViewpoints != null)
                 foreach (var point in cabViewpoints)
                     ViewPointList.Add(point);

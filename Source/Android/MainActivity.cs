@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.5.0 (Rust libor_texdec.so DXT+Mips+ETC2 + HalfVector2 shadow maps + GenerateGLTextureIfRequired NRE guards) 2026-12-30");
+        Console.WriteLine("BuildStamp: v0.5.3-local (TS-01 packer + TS-02 _shared_cache ReferencePath fix + Rust libor_texdec.so) 2026-12-31");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
         CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");

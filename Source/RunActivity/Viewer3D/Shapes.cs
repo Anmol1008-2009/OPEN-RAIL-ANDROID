@@ -92,6 +92,13 @@ namespace Orts.Viewer3D
                     else
                     {
                         resolvedPath = FileSystemCompat.ResolvePath(path);
+                        if (!string.Equals(resolvedPath, path, StringComparison.OrdinalIgnoreCase) &&
+                            resolvedPath.IndexOf(ORTS.Common.TrainsetDedupCache.SharedCacheFolderName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            string origDir = Path.GetDirectoryName(path);
+                            if (!string.IsNullOrEmpty(origDir))
+                                resolvedPath = resolvedPath + '\0' + origDir + '/';
+                        }
                     }
                     Shapes.Add(key, new SharedShape(Viewer, resolvedPath));
                 }
