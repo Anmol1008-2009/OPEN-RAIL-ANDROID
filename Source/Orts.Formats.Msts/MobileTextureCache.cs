@@ -399,9 +399,6 @@ namespace Orts.Formats.Msts
             return false;
 #endif
         }
-                // Ignore disk cache write errors cleanly
-            }
-        }
 
         static byte[] EncodeBgr565(byte[] rgba, int width, int height)
         {
