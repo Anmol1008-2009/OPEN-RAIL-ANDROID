@@ -216,7 +216,7 @@ namespace Orts.Formats.Msts
                         if (device == null || device.IsDisposed) return;
                         if (GlAstcTexture.TryCreateFromMipChain(device, aw, ah, blockSize, aMips, out var t))
                         {
-                            t.Tag = new AceInfo { AlphaBits = aBits };
+                            t.Tag = new AceInfo { AlphaBits = aBits, AstcBlockSize = blockSize };
                             astcTex = t;
                         }
                     });
@@ -384,7 +384,7 @@ namespace Orts.Formats.Msts
                 if (device == null || device.IsDisposed) return;
                 if (GlAstcTexture.TryCreateFromMipChain(device, width, height, blockSize, encodedMips, out var t))
                 {
-                    t.Tag = new AceInfo { AlphaBits = alphaBits };
+                    t.Tag = new AceInfo { AlphaBits = alphaBits, AstcBlockSize = blockSize };
                     astcTex = t;
                 }
             });

@@ -19,6 +19,7 @@ namespace Orts.Formats.Msts
     public static class GlAstcTexture
     {
         const int GL_TEXTURE_2D = 0x0DE1;
+        const int GL_TEXTURE_BINDING_2D = 0x8069;
         const int GL_EXTENSIONS = 0x1F03;
         const int GL_NUM_EXTENSIONS = 0x821D;
         const int GL_NO_ERROR = 0;
@@ -170,9 +171,13 @@ namespace Orts.Formats.Msts
             int levels = mipData.Length;
             int[] ids = new int[1];
 
+            int prevTex = 0;
+            bool restorePrev = false;
             try
             {
                 while (glGetError() != GL_NO_ERROR) { }
+                glGetIntegerv(GL_TEXTURE_BINDING_2D, out prevTex);
+                restorePrev = true;
                 glGenTextures(1, ids);
                 int texId = ids[0];
                 if (texId <= 0)
@@ -243,6 +248,13 @@ namespace Orts.Formats.Msts
                 _disabled = true;
                 Console.WriteLine($"GlAstcTexture: disabled after exception: {ex.Message}");
                 return false;
+            }
+            finally
+            {
+                if (restorePrev)
+                {
+                    try { glBindTexture(GL_TEXTURE_2D, prevTex); } catch { }
+                }
             }
         }
     }

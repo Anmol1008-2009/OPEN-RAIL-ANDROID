@@ -1067,6 +1067,8 @@ namespace Orts.Viewer3D
                 graphicsDevice.DepthStencilState = DepthStencilState.Default;
                 graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
                 graphicsDevice.BlendState = BlendState.Opaque;
+                graphicsDevice.Viewport = new Viewport(0, 0, graphicsDevice.PresentationParameters.BackBufferWidth, graphicsDevice.PresentationParameters.BackBufferHeight);
+                graphicsDevice.ScissorRectangle = new Rectangle(0, 0, graphicsDevice.PresentationParameters.BackBufferWidth, graphicsDevice.PresentationParameters.BackBufferHeight);
                 graphicsDevice.Clear(ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
                 DrawSequencesRange(graphicsDevice, logging, (int)RenderPrimitiveSequence.CabOpaque, (int)RenderPrimitiveSequence.Sky);
                 // fix/08: Interior (3D cab) + Labels + CabBlended + Overlay draw here, at full
@@ -1129,6 +1131,8 @@ namespace Orts.Viewer3D
             gd.DepthStencilState = DepthStencilState.None;
             gd.BlendState = BlendState.Opaque;
             gd.SetRenderTarget(null); // Render directly to back buffer
+            gd.Viewport = new Viewport(0, 0, backW, backH);
+            gd.ScissorRectangle = new Rectangle(0, 0, backW, backH);
             gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
 
             FsrShader.SetEasuRcas(RenderSurface, sharpness);

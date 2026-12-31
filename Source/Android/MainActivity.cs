@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.1-local (ASTC keepFallback fix + skip redundant ETC2 + upload counter) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.2-local (exact ASTC VRAM bytes + GL bind restore + FSR viewport/scissor reset) 2026-12-31");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
         CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");

@@ -431,18 +431,26 @@ namespace Orts.Viewer3D
 
         static long EstimateTextureBytes(Texture2D tex)
         {
-            float bpp = tex.Format switch
+            float bpp;
+            if (tex.Tag is Formats.Msts.AceInfo ai && ai.AstcBlockSize > 0)
             {
-                SurfaceFormat.Rgb8Etc2 => 0.5f,
-                SurfaceFormat.Dxt1 => 0.5f,
-                SurfaceFormat.Rgba8Etc2 => 1.0f,
-                SurfaceFormat.Dxt3 => 1.0f,
-                SurfaceFormat.Dxt5 => 1.0f,
-                SurfaceFormat.Bgr565 => 2.0f,
-                SurfaceFormat.Bgra4444 => 2.0f,
-                SurfaceFormat.Bgra5551 => 2.0f,
-                _ => 4.0f
-            };
+                bpp = 16.0f / (ai.AstcBlockSize * ai.AstcBlockSize);
+            }
+            else
+            {
+                bpp = tex.Format switch
+                {
+                    SurfaceFormat.Rgb8Etc2 => 0.5f,
+                    SurfaceFormat.Dxt1 => 0.5f,
+                    SurfaceFormat.Rgba8Etc2 => 1.0f,
+                    SurfaceFormat.Dxt3 => 1.0f,
+                    SurfaceFormat.Dxt5 => 1.0f,
+                    SurfaceFormat.Bgr565 => 2.0f,
+                    SurfaceFormat.Bgra4444 => 2.0f,
+                    SurfaceFormat.Bgra5551 => 2.0f,
+                    _ => 4.0f
+                };
+            }
             double baseBytes = (double)tex.Width * tex.Height * bpp;
             if (tex.LevelCount > 1)
                 baseBytes *= 1.334;

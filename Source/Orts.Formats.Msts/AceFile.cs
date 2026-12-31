@@ -30,6 +30,7 @@ namespace Orts.Formats.Msts
     public class AceInfo
     {
         public byte AlphaBits;
+        public int AstcBlockSize;
     }
     public class AceFile
     {
