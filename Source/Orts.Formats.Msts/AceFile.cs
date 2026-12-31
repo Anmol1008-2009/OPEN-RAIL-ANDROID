@@ -166,6 +166,24 @@ namespace Orts.Formats.Msts
                     effHeight /= 2;
                 }
             }
+            // Also cap single-mip huge textures (e.g. 4096x4096 uncompressed .ace) via Rust 2x2 box downsample
+            // so 3 single textures cannot eat 180MB+ of Color32 RAM/VRAM.
+            int aceSizeCap = (isCabTexture || isTrainsetTexture)
+                ? Math.Max(1024, MobileTextureCache.MaxTextureSize)
+                : MobileTextureCache.MaxTextureSize;
+            int manualTargetW = effWidth;
+            int manualTargetH = effHeight;
+            while ((manualTargetW > aceSizeCap || manualTargetH > aceSizeCap) && manualTargetW >= 8 && manualTargetH >= 8)
+            {
+                manualTargetW = Math.Max(4, manualTargetW / 2);
+                manualTargetH = Math.Max(4, manualTargetH / 2);
+            }
+            bool manualAceDownscale = (options & SimisAceFormatOptions.MipMaps) == 0 && (manualTargetW != effWidth || manualTargetH != effHeight);
+            if (manualAceDownscale)
+            {
+                effWidth = manualTargetW;
+                effHeight = manualTargetH;
+            }
             if (!isCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
                 textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
 #endif
@@ -242,7 +260,7 @@ namespace Orts.Formats.Msts
                     {
                         var w = Math.Max(1, imageWidth);
                         var h = Math.Max(1, imageHeight);
-                        if (textureFormat != SurfaceFormat.Color && !keepFallback && !willGenerateMips)
+                        if (textureFormat != SurfaceFormat.Color && !keepFallback && !willGenerateMips && !manualAceDownscale)
                         {
                             var rented = ArrayPool<byte>.Shared.Rent(w * h * 4);
                             try
@@ -258,6 +276,40 @@ namespace Orts.Formats.Msts
                         else
                         {
                             var rgba = DxtDecompress.Decode(buffer, w, h, surfaceFormat);
+                            if (manualAceDownscale)
+                            {
+                                var cur = rgba;
+                                int cw = w, ch = h;
+                                while (cw > effWidth || ch > effHeight)
+                                {
+                                    int nw = Math.Max(4, cw / 2);
+                                    int nh = Math.Max(4, ch / 2);
+                                    var next = new byte[nw * nh * 4];
+                                    if (!NativeTexDec.TryBoxDownsample(cur, cw, ch, next, nw, nh))
+                                    {
+                                        for (int y = 0; y < nh; y++)
+                                        {
+                                            int sy = Math.Min(y * 2, ch - 1);
+                                            for (int x = 0; x < nw; x++)
+                                            {
+                                                int sx = Math.Min(x * 2, cw - 1);
+                                                int si = (sy * cw + sx) * 4;
+                                                int di = (y * nw + x) * 4;
+                                                next[di] = cur[si];
+                                                next[di + 1] = cur[si + 1];
+                                                next[di + 2] = cur[si + 2];
+                                                next[di + 3] = cur[si + 3];
+                                            }
+                                        }
+                                    }
+                                    cur = next;
+                                    cw = nw;
+                                    ch = nh;
+                                }
+                                rgba = cur;
+                                w = cw;
+                                h = ch;
+                            }
                             if (fallbackRgba != null) fallbackRgba[dstIdx] = rgba;
                             keptMips[dstIdx] = (textureFormat == SurfaceFormat.Color || (willGenerateMips && !keepFallback))
                                 ? rgba
@@ -270,18 +322,50 @@ namespace Orts.Formats.Msts
                         var h = Math.Max(1, imageHeight);
                         int bpp = textureFormat == SurfaceFormat.Bgr565 || textureFormat == SurfaceFormat.Bgra5551 || textureFormat == SurfaceFormat.Bgra4444 ? 2 : 4;
                         int expectedLen = w * h * bpp;
+                        byte[] rawLevel;
                         if (buffer.Length > expectedLen)
                         {
-                            var trimmed = new byte[expectedLen];
-                            Buffer.BlockCopy(buffer, 0, trimmed, 0, expectedLen);
-                            keptMips[dstIdx] = trimmed;
+                            rawLevel = new byte[expectedLen];
+                            Buffer.BlockCopy(buffer, 0, rawLevel, 0, expectedLen);
                         }
                         else
                         {
-                            keptMips[dstIdx] = (imageWidth >= 4 && imageHeight >= 4)
+                            rawLevel = (imageWidth >= 4 && imageHeight >= 4)
                                 ? buffer
                                 : (byte[])buffer.Clone();
                         }
+                        if (manualAceDownscale && bpp == 4 && rawLevel.Length == w * h * 4)
+                        {
+                            var cur = rawLevel;
+                            while (w > effWidth || h > effHeight)
+                            {
+                                int nw = Math.Max(4, w / 2);
+                                int nh = Math.Max(4, h / 2);
+                                var next = new byte[nw * nh * 4];
+                                if (!NativeTexDec.TryBoxDownsample(cur, w, h, next, nw, nh))
+                                {
+                                    for (int y = 0; y < nh; y++)
+                                    {
+                                        int sy = Math.Min(y * 2, h - 1);
+                                        for (int x = 0; x < nw; x++)
+                                        {
+                                            int sx = Math.Min(x * 2, w - 1);
+                                            int si = (sy * w + sx) * 4;
+                                            int di = (y * nw + x) * 4;
+                                            next[di] = cur[si];
+                                            next[di + 1] = cur[si + 1];
+                                            next[di + 2] = cur[si + 2];
+                                            next[di + 3] = cur[si + 3];
+                                        }
+                                    }
+                                }
+                                cur = next;
+                                w = nw;
+                                h = nh;
+                            }
+                            rawLevel = cur;
+                        }
+                        keptMips[dstIdx] = rawLevel;
                     }
                 }
                 bool createMipMaps = (options & SimisAceFormatOptions.MipMaps) != 0;

@@ -1280,6 +1280,22 @@ namespace Orts.Viewer3D
                     int tempLevels = hasMipMaps ? (1 + (int)Math.Floor(Math.Log(Math.Max(effWidth, effHeight), 2))) : 1;
                     int uploadCount = tempLevels;
                     var encodedMips = new byte[uploadCount][];
+                    // Even when a huge 4096x4096 .dds has only 1 mip (e.g. SVRP_WAG12B: 138x 16MB textures),
+                    // cap it cleanly to sizeCap via native Rust 2x2 box downsample so VRAM/RAM never explode.
+                    int targetW = effWidth;
+                    int targetH = effHeight;
+                    while ((targetW > sizeCap || targetH > sizeCap) && targetW >= 8 && targetH >= 8)
+                    {
+                        targetW = Math.Max(4, targetW / 2);
+                        targetH = Math.Max(4, targetH / 2);
+                    }
+                    bool manualDownscale = !(hasMipMaps && hasAnyMipmaps) && (targetW != effWidth || targetH != effHeight);
+                    if (manualDownscale)
+                    {
+                        effWidth = targetW;
+                        effHeight = targetH;
+                    }
+
                     bool isCabDds = !string.IsNullOrEmpty(ddsPath) &&
                         ddsPath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
                     bool wantAstc = Orts.Formats.Msts.MobileTextureCache.IsAstcMode &&
@@ -1299,6 +1315,45 @@ namespace Orts.Viewer3D
 
                         int mw = MipMapSize(srcMip, width);
                         int mh = MipMapSize(srcMip, height);
+                        if (manualDownscale)
+                        {
+                            // Decode level 0 once and box-downsample in native Rust down to sizeCap.
+                            var cur = Orts.Formats.Msts.DxtDecompress.Decode(localMipData, mw, mh, dxtAceCode);
+                            while (mw > effWidth || mh > effHeight)
+                            {
+                                int nw = Math.Max(4, mw / 2);
+                                int nh = Math.Max(4, mh / 2);
+                                var next = new byte[nw * nh * 4];
+                                if (!Orts.Formats.Msts.NativeTexDec.TryBoxDownsample(cur, mw, mh, next, nw, nh))
+                                {
+                                    for (int y = 0; y < nh; y++)
+                                    {
+                                        int sy = Math.Min(y * 2, mh - 1);
+                                        for (int x = 0; x < nw; x++)
+                                        {
+                                            int sx = Math.Min(x * 2, mw - 1);
+                                            int si = (sy * mw + sx) * 4;
+                                            int di = (y * nw + x) * 4;
+                                            next[di] = cur[si];
+                                            next[di + 1] = cur[si + 1];
+                                            next[di + 2] = cur[si + 2];
+                                            next[di + 3] = cur[si + 3];
+                                        }
+                                    }
+                                }
+                                cur = next;
+                                mw = nw;
+                                mh = nh;
+                            }
+                            if (fallbackMips != null) fallbackMips[i] = cur;
+                            if (!wantAstc)
+                            {
+                                encodedMips[i] = targetFmt == SurfaceFormat.Color
+                                    ? cur
+                                    : Orts.Formats.Msts.MobileTextureCache.TranscodeRgbaLevel(cur, mw, mh, targetFmt);
+                            }
+                            continue;
+                        }
                         if (targetFmt != SurfaceFormat.Color && !keepFallback)
                         {
                             int rgbaLen = mw * mh * 4;

@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.4-local (Valhall vertex-cache + Arm64 Crc32 + exp GL orphan + OnTrimMemory + VramDiag) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.5-local (Rust downsample 1-mip 4K DDS/ACE -> kills 800MB VRAM bloat + SGSR1 + ASTC) 2026-12-31");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
