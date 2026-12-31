@@ -1955,7 +1955,17 @@ namespace Orts.Viewer3D
             if (SaveActivityThumbnail)
             {
                 SaveActivityThumbnail = false;
-                SaveScreenshotToFile(Game.GraphicsDevice, Path.Combine(UserSettings.UserDataFolder, SaveActivityFileStem + ".png"), true);
+                try
+                {
+                    SaveScreenshotToFile(Game.GraphicsDevice, Path.Combine(UserSettings.UserDataFolder, SaveActivityFileStem + ".png"), true);
+                }
+                catch (Exception ex)
+                {
+                    // The thumbnail is cosmetic. This runs inside EndRender (render thread); a GL
+                    // readback / back-buffer allocation / file failure here must never crash the game
+                    // after a successful F2 save.
+                    Console.WriteLine($"SaveDiag: thumbnail failed {ex.GetType().Name}: {ex.Message}");
+                }
                 MessagesWindow.AddMessage(Catalog.GetString("Game saved"), 5);
             }
         }

@@ -420,10 +420,24 @@ namespace Orts.Viewer3D.Processes
 
             try
             {
+                Console.WriteLine("SaveDiag: enter Save()");
                 Directory.CreateDirectory(UserSettings.UserDataFolder);
                 var saveSet = new SaveSet();  // Sets the filestem for the set of Save files
-                using (BinaryWriter outf = new BinaryWriter(new FileStream(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".save"), FileMode.Create, FileAccess.Write)))
+#if ANDROID
+                // Android/Linux: strip characters invalid in filenames so a quirky route/activity name
+                // can't make the .save/.replay/.txt/.png writes fail. Also log each milestone so a
+                // device log shows exactly how far an F2 save gets before it fails (the old catch only
+                // wrote to Trace, which never reaches android_debug.log).
+                var saveStem = SanitizeFileName(saveSet.FileStem);
+                var savePath = Path.Combine(UserSettings.UserDataFolder, saveStem + ".save");
+                Console.WriteLine($"SaveDiag: start folder='{UserSettings.UserDataFolder}' stem='{saveStem}' path='{savePath}'");
+#else
+                var saveStem = saveSet.FileStem;
+                var savePath = Path.Combine(UserSettings.UserDataFolder, saveStem + ".save");
+#endif
+                using (BinaryWriter outf = new BinaryWriter(new FileStream(savePath, FileMode.Create, FileAccess.Write)))
                 {
+                    Console.WriteLine("SaveDiag: .save file created, writing state...");
                     // Save some version identifiers so we can validate on load.
                     outf.Write(VersionInfo.Version);
                     outf.Write(VersionInfo.Build);
@@ -448,7 +462,9 @@ namespace Orts.Viewer3D.Processes
                     outf.Write(Acttype);
 
                     Simulator.Save(outf);
-                    Viewer.Save(outf, saveSet.FileStem);
+                    Console.WriteLine("SaveDiag: Simulator.Save done, Viewer.Save...");
+                    Viewer.Save(outf, saveStem);
+                    Console.WriteLine("SaveDiag: Viewer.Save done");
                     // Save multiplayer parameters
                     if (MPManager.IsMultiPlayer() && MPManager.IsServer())
                         MPManager.OnlineTrains.Save(outf);
@@ -472,30 +488,49 @@ namespace Orts.Viewer3D.Processes
                 LogLocation();
 
                 // The Save command is the only command that doesn't take any action. It just serves as a marker.
-                new SaveCommand(Simulator.Log, saveSet.FileStem);
-                try { Simulator.Log.SaveLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".replay")); }
+                new SaveCommand(Simulator.Log, saveStem);
+                try { Simulator.Log.SaveLog(Path.Combine(UserSettings.UserDataFolder, saveStem + ".replay")); }
                 catch (Exception ex) { Trace.TraceWarning($"Save replay failed: {ex.Message}"); }
 
                 // Copy the logfile to the save folder
-                try { CopyLog(Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".txt")); }
+                try { CopyLog(Path.Combine(UserSettings.UserDataFolder, saveStem + ".txt")); }
                 catch (Exception ex) { Trace.TraceWarning($"CopyLog during save failed: {ex.Message}"); }
 
                 // Copy the evaluation file to the save folder
                 try
                 {
                     if (!string.IsNullOrEmpty(Program.EvaluationFilename) && File.Exists(Program.EvaluationFilename))
-                        File.Copy(Program.EvaluationFilename, Path.Combine(UserSettings.UserDataFolder, saveSet.FileStem + ".evaluation.txt"), true);
+                        File.Copy(Program.EvaluationFilename, Path.Combine(UserSettings.UserDataFolder, saveStem + ".evaluation.txt"), true);
                 }
                 catch (Exception ex) { Trace.TraceWarning($"Copy evaluation during save failed: {ex.Message}"); }
 
+                Console.WriteLine($"SaveDiag: SUCCESS saved='{savePath}'");
                 Simulator.Confirmer?.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Game saved."));
             }
             catch (Exception ex)
             {
+                // Write to the device log too (Trace alone never reaches android_debug.log), so an F2
+                // save failure is diagnosable from a log file.
+                Console.WriteLine($"SaveDiag: FAILED {ex.GetType().Name}: {ex.Message}");
                 Trace.TraceError($"GameStateRunActivity.Save failed: {ex}");
-                Simulator.Confirmer?.Message(ConfirmLevel.Warning, $"Save failed: {ex.Message}");
+                try { Simulator.Confirmer?.Message(ConfirmLevel.Warning, $"Save failed: {ex.Message}"); } catch { }
             }
         }
+
+#if ANDROID
+        /// <summary>
+        /// Replace characters that are invalid in filenames on Android/Linux so a route or activity
+        /// name containing them can't make the save writes throw. Leaves the stem readable.
+        /// </summary>
+        static string SanitizeFileName(string stem)
+        {
+            if (string.IsNullOrEmpty(stem)) return "save";
+            var invalid = Path.GetInvalidFileNameChars();
+            var cleaned = new string(stem.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+            cleaned = cleaned.Trim();
+            return string.IsNullOrEmpty(cleaned) ? "save" : cleaned;
+        }
+#endif
 
 
         /// <summary>
