@@ -596,6 +596,19 @@ namespace Orts.Viewer3D
 
             SetCommandReceivers();
             InitReplay();
+#if ANDROID
+            // Link all GL shader programs on the render thread while the loading screen is still
+            // up. MonoGame links GLSL lazily on the first draw of each shader pair; on Mali that
+            // made the first seconds in the 3D cab run at ~3 FPS (hundreds of ms per program link).
+            try
+            {
+                ORTS.Common.GraphicsMarshal.Run(() => MaterialManager.WarmupShaderPrograms());
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"ShaderWarmup failed: {ex.Message}");
+            }
+#endif
         }
 
         /// <summary>

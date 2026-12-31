@@ -47,6 +47,7 @@ namespace Orts.Viewer3D.Processes
         const long MaximumAndroidFrameCadenceNs = 250_000_000;
         long _androidDrawStartTicks;
         long _lastRenderFrameTicks;
+        long _lastSlowFrameLogTicks;
 
         public Point DisplaySize { get; private set; }
         public GraphicsDevice GraphicsDevice { get { return Game.GraphicsDevice; } }
@@ -471,6 +472,15 @@ namespace Orts.Viewer3D.Processes
                 renderCadenceNs = (long)(cadenceTicks * (1_000_000_000.0 / Stopwatch.Frequency));
             }
             _lastRenderFrameTicks = nowTicks;
+
+            // Diagnostic: surface every >150ms frame (the old Stutter line only knows cadences
+            // <=250ms and is throttled to 750ms, while the PerfDiag max filter hides >250ms).
+            if (Game.State is GameStateViewer3D gsvSlow && renderCadenceNs > 150_000_000L
+                && nowTicks - _lastSlowFrameLogTicks >= Stopwatch.Frequency)
+            {
+                _lastSlowFrameLogTicks = nowTicks;
+                Console.WriteLine($"SlowFrame: cadence={renderCadenceNs / 1_000_000.0:F1}ms draw={drawWorkNs / 1_000_000.0:F1}ms wait={AndroidLastUpdateWaitMs:F1}ms paused={gsvSlow.Viewer.Simulator.Paused}");
+            }
 
             if (hook != null)
             {

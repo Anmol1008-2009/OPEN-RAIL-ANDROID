@@ -23,6 +23,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -567,44 +568,117 @@ namespace Orts.Viewer3D
             DefaultSnowTexture = Viewer.TextureManager.Get(defaultSnowTexturePath);
             var defaultDMSnowTexturePath = viewer.Simulator.RoutePath + @"/TERRTEX/SNOW/ORTSDefaultDMSnow.ace";
             DefaultDMSnowTexture = Viewer.TextureManager.Get(defaultDMSnowTexturePath);
-
-#if ANDROID
-            PrewarmShaders();
-#endif
         }
 
 #if ANDROID
-        void PrewarmShaders()
+        static MethodInfo _activateShaderProgramMethod;
+        static bool _activateShaderProgramLookupDone;
+
+        /// <summary>
+        /// Compiles and links every GL shader program the active settings can use, on the render
+        /// thread, while the loading screen is still up. MonoGame links (compiles+links GLSL) a
+        /// vertex/pixel shader pair lazily on the first draw that uses it (ShaderProgramCache.Link
+        /// via GraphicsDevice.ActivateShaderProgram); EffectPass.Apply() alone does NOT link.
+        /// On Mali each link can take 100s of ms, so linking during the first cab frames caused a
+        /// multi-second ~3 FPS stall right after loading finished. Must be called on the render
+        /// thread (via GraphicsMarshal.Run).
+        /// </summary>
+        public void WarmupShaderPrograms()
         {
-            Effect[] effects =
+            var gd = Viewer?.RenderProcess?.GraphicsDevice;
+            if (gd == null || gd.IsDisposed) return;
+
+            if (!_activateShaderProgramLookupDone)
             {
-                SceneryShader,
-                SkyShader,
-                PrecipitationShader,
-                ParticleEmitterShader,
-                PopupWindowShader,
-                LightConeShader,
-                LightGlowShader,
-                ShadowMapShader,
-                DebugShader,
-                FsrShader
-            };
-            foreach (var fx in effects)
+                _activateShaderProgramLookupDone = true;
+                try
+                {
+                    _activateShaderProgramMethod = typeof(GraphicsDevice).GetMethod(
+                        "ActivateShaderProgram",
+                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                        null, Type.EmptyTypes, null);
+                }
+                catch { }
+            }
+
+            bool level9_3 = Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3);
+            bool simplifyVariants = SceneryMaterial.AndroidSimplifyVariants || !level9_3;
+            string skipSuffix = simplifyVariants ? "Level9_3" : "Level9_1";
+
+            var sw = Stopwatch.StartNew();
+            int techniquesWarmed = 0, passesWarmed = 0, failed = 0;
+
+            void WarmEffect(Effect fx, string onlyTechnique = null)
             {
-                if (fx == null) continue;
+                if (fx == null) return;
+                int effPasses = 0, effFailed = 0;
+                var effSw = Stopwatch.StartNew();
                 try
                 {
                     foreach (var tech in fx.Techniques)
                     {
+                        if (tech == null) continue;
+                        if (onlyTechnique != null && tech.Name != onlyTechnique) continue;
+                        // SceneryShader has Level9_1 and Level9_3 twins; only one set is ever used.
+                        if (ReferenceEquals(fx, SceneryShader) && !string.IsNullOrEmpty(skipSuffix) && tech.Name.Contains(skipSuffix)) continue;
                         fx.CurrentTechnique = tech;
                         foreach (var pass in tech.Passes)
-                            pass.Apply();
+                        {
+                            try
+                            {
+                                pass.Apply();
+                                if (_activateShaderProgramMethod != null)
+                                    _activateShaderProgramMethod.Invoke(gd, null);
+                                passesWarmed++;
+                                effPasses++;
+                            }
+                            catch (Exception ex)
+                            {
+                                failed++;
+                                effFailed++;
+                                var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                                Console.WriteLine($"ShaderWarmup: {fx.GetType().Name}/{tech.Name} failed: {inner.Message}");
+                            }
+                        }
+                        techniquesWarmed++;
                     }
                     if (fx.Techniques.Count > 0)
                         fx.CurrentTechnique = fx.Techniques[0];
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    failed++;
+                    effFailed++;
+                    Console.WriteLine($"ShaderWarmup: {fx.GetType().Name} failed: {ex.GetBaseException().Message}");
+                }
+                Console.WriteLine($"ShaderWarmup: {fx.GetType().Name} passes={effPasses} failed={effFailed} in {effSw.ElapsedMilliseconds}ms");
             }
+
+            WarmEffect(SceneryShader);
+            WarmEffect(SkyShader);
+            WarmEffect(PrecipitationShader);
+            WarmEffect(ParticleEmitterShader);
+            WarmEffect(PopupWindowShader);
+            WarmEffect(LightConeShader);
+            WarmEffect(LightGlowShader);
+            WarmEffect(DebugShader);
+            WarmEffect(CabShader);
+            if (Viewer.Settings.DynamicShadows && Orts.Viewer3D.Processes.RenderProcess.ShadowMapCount > 0)
+                WarmEffect(ShadowMapShader);
+            if (FsrShader != null)
+            {
+                if (Orts.Viewer3D.Processes.RenderProcess.AndroidUpscaleMode == 3 && FsrShader.Techniques["Sgsr1"] != null)
+                    WarmEffect(FsrShader, "Sgsr1");
+                else if (FsrShader.Techniques["FsrEasuRcasCombined"] != null)
+                    WarmEffect(FsrShader, "FsrEasuRcasCombined");
+                else
+                {
+                    WarmEffect(FsrShader, "FsrEasu");
+                    WarmEffect(FsrShader, "FsrRcas");
+                }
+            }
+
+            Console.WriteLine($"ShaderWarmup: technique={techniquesWarmed} pass={passesWarmed} failed={failed} linkHook={_activateShaderProgramMethod != null} in {sw.ElapsedMilliseconds}ms");
         }
 #endif
 
