@@ -358,7 +358,10 @@ namespace Orts.Viewer3D
                 Trace.TraceWarning("VRAM {0}MB reached 85% of budget {1}MB — switching remaining non-cab textures to {2}.",
                     TotalTextureBytes / (1024 * 1024), AndroidTextureBudgetBytes / (1024 * 1024), nextMode);
             }
-            if (TotalTextureBytes > AndroidTextureBudgetBytes && Formats.Msts.MobileTextureCache.MaxTextureSize > 512)
+            bool isCompressedMode = Formats.Msts.MobileTextureCache.TextureMode == Formats.Msts.MobileTextureMode.Etc2Hardware
+                || Formats.Msts.MobileTextureCache.TextureMode == Formats.Msts.MobileTextureMode.Astc4x4
+                || Formats.Msts.MobileTextureCache.TextureMode == Formats.Msts.MobileTextureMode.Astc6x6;
+            if (!isCompressedMode && TotalTextureBytes > AndroidTextureBudgetBytes && Formats.Msts.MobileTextureCache.MaxTextureSize > 512)
             {
                 Formats.Msts.MobileTextureCache.MaxTextureSize = 512;
                 Trace.TraceWarning("VRAM {0}MB exceeded budget {1}MB — lowering MaxTextureSize to 512 for remaining textures.",

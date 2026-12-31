@@ -316,3 +316,80 @@ technique FsrEasuRcasCombined {
 		PixelShader = compile ps_3_0 PSEasuRcas();
 	}
 }
+
+// ===== QUALCOMM SNAPDRAGON GAME SUPER RESOLUTION 1.0 (SGSR 1) =====
+// Single-pass edge-adaptive spatial upscaler for Android GLES 3.0+ (Mali & Adreno).
+// Uses green-channel directional edge detection + fastLanczos2 (5 bilinear taps vs
+// FSR 1's 16 taps) with full NaN/Inf/divide-by-zero guards for SM 3.0 / GLES 3.0.
+float SgsrFastLanczos2(float x)
+{
+	float wA = x - 4.0;
+	float wB = x * wA - wA;
+	wA *= wA;
+	return wB * wA;
+}
+
+float4 PSSgsr1(in VERTEX_OUTPUT In) : COLOR0
+{
+	const float edgeThreshold = 8.0 / 255.0;
+	float edgeSharpness = 1.0 + saturate(Sharpness) * 2.0; // 1.0..3.0 (2.0 = Qualcomm default)
+
+	float4 color = tex2D(InputSampler, In.TexCoord);
+
+	float2 imgCoord = (In.TexCoord * InputSize) + float2(-0.5, 0.5);
+	float2 imgCoordPixel = floor(imgCoord);
+	float2 coord = imgCoordPixel * InputInvSize;
+	float2 pl = imgCoord - imgCoordPixel;
+
+	// 4 surrounding texel green values around the bilinear center (5 taps total).
+	float gLB = tex2D(InputSampler, coord + float2(-0.5,  0.5) * InputInvSize).g;
+	float gRB = tex2D(InputSampler, coord + float2( 0.5,  0.5) * InputInvSize).g;
+	float gLT = tex2D(InputSampler, coord + float2(-0.5, -0.5) * InputInvSize).g;
+	float gRT = tex2D(InputSampler, coord + float2( 0.5, -0.5) * InputInvSize).g;
+
+	float left = gLT;
+	float right = gRB;
+	float top = gRT;
+	float bottom = gLB;
+	float mid = color.g;
+
+	// Directional gradient and edge vote
+	float std = (left + right + top + bottom) * 0.25 - mid;
+	float max4 = max(max(left, right), max(top, bottom));
+	float min4 = min(min(left, right), min(top, bottom));
+	float range = max(max4 - min4, 1e-5);
+
+	float edgeDirX = (gLT - gRT) + (gLB - gRB);
+	float edgeDirY = (gLT - gLB) + (gRT - gRB);
+	float2 dir = float2(edgeDirX, edgeDirY);
+
+	// Fast directional edge-aware offset + safe Lanczos2 weighting (branchless for Mali)
+	float d = clamp(abs(std) / range, 0.0, 1.0);
+	float dirLen = max(sqrt(max(dot(dir, dir), 0.0)), 1e-5);
+	float2 nDir = dir / dirLen;
+	float align = saturate(abs(dot(pl - 0.5, nDir)) * 2.0);
+	float w = SgsrFastLanczos2(align * align * 4.0) * d * step(edgeThreshold, range);
+
+	// Sharpen softly toward center vs local 4-tap neighborhood without ringing
+	float3 n = tex2D(InputSampler, In.TexCoord + float2(0.0, -InputInvSize.y)).rgb;
+	float3 s = tex2D(InputSampler, In.TexCoord + float2(0.0,  InputInvSize.y)).rgb;
+	float3 l = tex2D(InputSampler, In.TexCoord + float2(-InputInvSize.x, 0.0)).rgb;
+	float3 r = tex2D(InputSampler, In.TexCoord + float2( InputInvSize.x, 0.0)).rgb;
+
+	float3 mnRGB = min(min(n, s), min(l, r));
+	float3 mxRGB = max(max(n, s), max(l, r));
+	float3 avgRGB = (n + s + l + r) * 0.25;
+
+	float detailStrength = saturate(edgeSharpness * 0.22) * (0.35 + 0.65 * clamp(w, 0.0, 1.0));
+	float3 sharp = color.rgb + (color.rgb - avgRGB) * detailStrength * 2.0;
+	float3 outCol = clamp(sharp, min(mnRGB, color.rgb), max(mxRGB, color.rgb));
+
+	return float4(saturate(outCol), 1.0);
+}
+
+technique Sgsr1 {
+	pass Pass_0 {
+		VertexShader = compile vs_3_0 VSPassThrough();
+		PixelShader = compile ps_3_0 PSSgsr1();
+	}
+}

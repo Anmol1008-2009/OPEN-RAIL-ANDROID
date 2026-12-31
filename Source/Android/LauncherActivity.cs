@@ -2411,18 +2411,18 @@ public class LauncherActivity : AndroidGameActivity
         resUpscaleCard.AddView(resSegRow);
 
         RowLabel(resUpscaleCard, "Upscaler");
-        var (fsrSegRow, RefreshFsrSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "HW Bilinear", "FSR RCAS", "FSR 1.0 Full" },
-            Math.Clamp(_upscaleMode, 0, 2),
+        var (fsrSegRow, RefreshFsrSeg) = M3EComponents.MakeSegmentedRow(this, new[] { "HW Bilinear", "FSR RCAS", "FSR 1.0", "SGSR 1" },
+            Math.Clamp(_upscaleMode, 0, 3),
             i => { _upscaleMode = i;  MarkCustomIfUser(); },
             LauncherTheme.AccentAmber);
         resUpscaleCard.AddView(fsrSegRow);
 
-        var fsrSharpLbl = RowLabel(resUpscaleCard, $"FSR Sharpness — {(int)Math.Round(_fsrSharpness * 100)}%", 12.5f, false);
+        var fsrSharpLbl = RowLabel(resUpscaleCard, $"Sharpness — {(int)Math.Round(_fsrSharpness * 100)}%", 12.5f, false);
         var fsrSharpSeek = M3EComponents.MakeSlider(this, 100, (int)Math.Round(_fsrSharpness * 100));
         fsrSharpSeek.ProgressChanged += (_, e) =>
         {
             _fsrSharpness = e.Progress / 100f;
-            fsrSharpLbl.Text = $"FSR Sharpness — {e.Progress}%";
+            fsrSharpLbl.Text = $"Sharpness — {e.Progress}%";
         };
         resUpscaleCard.AddView(fsrSharpSeek);
 
@@ -2693,7 +2693,7 @@ public class LauncherActivity : AndroidGameActivity
             _applyingProfile = true;
             RefreshPresetPills();
             RefreshResSeg(FindFloatIdx(resVals, _renderScale, 0.03f));
-            RefreshFsrSeg(Math.Clamp(_upscaleMode, 0, 2));
+            RefreshFsrSeg(Math.Clamp(_upscaleMode, 0, 3));
             fsrSharpSeek.Progress = Math.Clamp((int)Math.Round(_fsrSharpness * 100), 0, 100);
             RefreshAnisoSeg(FindIntIdx(anisoVals, _maxAnisotropy));
             RefreshTexModeSeg(Math.Clamp(_textureMode, 0, 4));

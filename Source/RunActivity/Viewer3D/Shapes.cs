@@ -2632,7 +2632,9 @@ namespace Orts.Viewer3D
 
         public void PrepareFrame(RenderFrame frame, WorldPosition location, Matrix[] animatedXNAMatrices, bool[] subObjVisible, ShapeFlags flags, bool[] matrixVisible = null)
         {
-            var lodBias = ((float)Viewer.Settings.LODBias / 100 + 1);
+            var isRollingStock = (flags & ShapeFlags.RollingStock) != 0;
+            var effectiveLodBiasSetting = isRollingStock ? Math.Max(0, Viewer.Settings.LODBias) : Viewer.Settings.LODBias;
+            var lodBias = ((float)effectiveLodBiasSetting / 100 + 1);
 
             // Locate relative to the camera
             var dTileX = location.TileX - Viewer.Camera.TileX;
@@ -2672,16 +2674,16 @@ namespace Orts.Viewer3D
                 // viewing distance - right down to the lowest detail viewing distance. Otherwise, we'll scale the
                 // highest detail viewing distance up by 100% and then the object will just disappear!
 
-                if (Viewer.Settings.LODBias == 100)
+                if (effectiveLodBiasSetting == 100)
                     // Maximum detail!
                     displayDetailLevel = 0;
-                else if (Viewer.Settings.LODBias > -100)
+                else if (effectiveLodBiasSetting > -100)
                     // Not minimum detail, so find the correct level (with scaling by LODBias)
                     while ((displayDetailLevel > 0) && Viewer.Camera.InRange(mstsLocation, lodControl.DistanceLevels[displayDetailLevel - 1].ViewSphereRadius, lodControl.DistanceLevels[displayDetailLevel - 1].ViewingDistance * lodBias))
                         displayDetailLevel--;
 
                 var displayDetail = lodControl.DistanceLevels[displayDetailLevel];
-                var distanceDetail = Viewer.Settings.LODBias == 100
+                var distanceDetail = effectiveLodBiasSetting == 100
                     ? lodControl.DistanceLevels[lodControl.DistanceLevels.Length - 1]
                     : displayDetail;
 

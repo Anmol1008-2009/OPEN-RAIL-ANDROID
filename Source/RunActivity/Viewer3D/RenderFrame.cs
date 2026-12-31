@@ -1055,7 +1055,11 @@ namespace Orts.Viewer3D
 #if ANDROID
                 AndroidGlHelpers.InvalidateCurrentDepthStencil(depthOnly: false);
 #endif
-                if (useCombinedFsr)
+                if (Processes.RenderProcess.AndroidUpscaleMode == 3 && FsrShader.Techniques["Sgsr1"] != null)
+                {
+                    ResolveSgsr1(graphicsDevice);
+                }
+                else if (useCombinedFsr)
                 {
                     // Combined FSR + Tonemap single pass (saves 2 full-screen passes)
                     ResolveFsrCombined(graphicsDevice);
@@ -1136,6 +1140,28 @@ namespace Orts.Viewer3D
             gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
 
             FsrShader.SetEasuRcas(RenderSurface, sharpness);
+            FsrShader.CurrentTechnique.Passes[0].Apply();
+
+            gd.SamplerStates[0] = SamplerState.LinearClamp;
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
+        }
+
+        void ResolveSgsr1(GraphicsDevice gd)
+        {
+            int backW = gd.PresentationParameters.BackBufferWidth;
+            int backH = gd.PresentationParameters.BackBufferHeight;
+            float sharpness = Processes.RenderProcess.AndroidFsrSharpness;
+
+            gd.RasterizerState = RasterizerState.CullNone;
+            gd.DepthStencilState = DepthStencilState.None;
+            gd.BlendState = BlendState.Opaque;
+            gd.SetRenderTarget(null);
+            gd.Viewport = new Viewport(0, 0, backW, backH);
+            gd.ScissorRectangle = new Rectangle(0, 0, backW, backH);
+            gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Transparent, 1, 0);
+
+            if (!FsrShader.TrySetSgsr1(RenderSurface, sharpness))
+                FsrShader.SetEasuRcas(RenderSurface, sharpness);
             FsrShader.CurrentTechnique.Passes[0].Apply();
 
             gd.SamplerStates[0] = SamplerState.LinearClamp;

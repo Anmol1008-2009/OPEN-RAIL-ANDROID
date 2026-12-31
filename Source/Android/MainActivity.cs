@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.2-local (exact ASTC VRAM bytes + GL bind restore + FSR viewport/scissor reset) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.3-local (SGSR 1 upscaler + loco texture & LOD protection + ASTC 4x4/6x6) 2026-12-31");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
         CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");
@@ -144,7 +144,7 @@ public class MainActivity : AndroidGameActivity
 
                 WindowTextManager.AndroidGuiScale = Math.Clamp(guiScale, 0.7f, 3.0f);
                 RenderProcess.AndroidRenderScale = Math.Clamp(renderScale, 0.4f, 1.0f);
-                RenderProcess.AndroidUpscaleMode = Math.Clamp(upscaleMode, 0, 2);
+                RenderProcess.AndroidUpscaleMode = Math.Clamp(upscaleMode, 0, 3);
                 RenderProcess.AndroidFsrSharpness = Math.Clamp(fsrSharpness, 0.0f, 1.0f);
                 SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);

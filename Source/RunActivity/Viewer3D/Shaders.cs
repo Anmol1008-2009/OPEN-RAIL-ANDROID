@@ -801,5 +801,18 @@ namespace Orts.Viewer3D
             outputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));
             sharpness.SetValue(MathHelper.Clamp(sharpnessFactor, 0.0f, 1.0f));
         }
+
+        public bool TrySetSgsr1(Texture2D source, float sharpnessFactor)
+        {
+            var tech = Techniques["Sgsr1"];
+            if (tech == null) return false;
+            CurrentTechnique = tech;
+            inputTexture.SetValue(source);
+            inputSize.SetValue(new Vector2(source.Width, source.Height));
+            inputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));
+            outputInvSize.SetValue(new Vector2(1.0f / source.Width, 1.0f / source.Height));
+            sharpness.SetValue(MathHelper.Clamp(sharpnessFactor, 0.0f, 1.0f));
+            return true;
+        }
     }
 }
