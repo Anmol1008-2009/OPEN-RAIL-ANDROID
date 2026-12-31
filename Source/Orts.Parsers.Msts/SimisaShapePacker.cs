@@ -11,6 +11,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Orts.Parsers.Msts
@@ -270,6 +271,19 @@ namespace Orts.Parsers.Msts
 
         static void WalkStats(SBR block, ShapeStats stats, bool isRoot)
         {
+            if (isRoot)
+            {
+                // BinaryFileReader.EndOfBlock() calls BinaryReader.PeekChar(), which ALWAYS returns -1
+                // on a non-seekable DeflateStream (every compressed SIMISA@F .s file!).
+                // Read the single root shape() block directly, matching ShapeFile.cs.
+                using var rootShape = block.ReadSubBlock();
+                if (rootShape.ID == TokenID.shape)
+                    WalkStats(rootShape, stats, isRoot: false);
+                else
+                    rootShape.Skip();
+                return;
+            }
+
             while (!block.EndOfBlock())
             {
                 using var sub = block.ReadSubBlock();
@@ -338,15 +352,15 @@ namespace Orts.Parsers.Msts
         static byte[] EncodeShapeToBinary(string text, int startIndex)
         {
             var lexer = new ShapeTextLexer(text, startIndex);
-            using var ms = new MemoryStream(Math.Max(1024, text.Length / 2));
+            using var ms = new MemoryStream(Math.Max(1024, text.Length / 4));
             ms.Write(BinarySubHeader, 0, BinarySubHeader.Length);
-
-            var rootBytes = EncodeBlock(lexer);
-            ms.Write(rootBytes, 0, rootBytes.Length);
+            using var bw = new BinaryWriter(ms, Encoding.Unicode, leaveOpen: true);
+            EncodeBlock(lexer, ms, bw);
+            bw.Flush();
             return ms.ToArray();
         }
 
-        static byte[] EncodeBlock(ShapeTextLexer lexer)
+        static void EncodeBlock(ShapeTextLexer lexer, MemoryStream ms, BinaryWriter bw)
         {
             string tokenName = lexer.ReadIdentifier();
             if (!Enum.TryParse<TokenID>(tokenName, ignoreCase: false, out var tokenId))
@@ -361,19 +375,24 @@ namespace Orts.Parsers.Msts
                     throw new FormatException($"Expected '(' after token '{tokenName}'");
             }
 
-            using var body = new MemoryStream(64);
-            byte[] labelBytes = label.Length > 0 ? Encoding.Unicode.GetBytes(label) : Array.Empty<byte>();
             if (label.Length > 255)
                 throw new NotSupportedException($"Block label too long ({label.Length})");
-            body.WriteByte((byte)label.Length);
-            if (labelBytes.Length > 0)
-                body.Write(labelBytes, 0, labelBytes.Length);
+
+            // Write header (tokenId, flags=0, placeholder length=0) directly to the single stream.
+            bw.Write((ushort)tokenId);
+            bw.Write((ushort)0);
+            long lenPos = ms.Position;
+            bw.Write((uint)0);
+            long payloadStart = ms.Position;
+
+            bw.Write((byte)label.Length);
+            if (label.Length > 0)
+                bw.Write(MemoryMarshal.AsBytes(label.AsSpan()));
 
             // Encode block contents according to Open Rails BinaryBlockReader conventions.
             bool isFlagsBlock = tokenId is TokenID.shape_header or TokenID.sub_object_header
                 or TokenID.vtx_state or TokenID.prim_state or TokenID.tex_idxs
                 or TokenID.geometry_info or TokenID.dlevel_selection;
-            using var bw = new BinaryWriter(body, Encoding.Unicode, leaveOpen: true);
 
             while (true)
             {
@@ -388,7 +407,7 @@ namespace Orts.Parsers.Msts
                     string s = lexer.ReadQuotedString();
                     bw.Write((ushort)s.Length);
                     if (s.Length > 0)
-                        bw.Write(Encoding.Unicode.GetBytes(s));
+                        bw.Write(MemoryMarshal.AsBytes(s.AsSpan()));
                     continue;
                 }
 
@@ -401,8 +420,7 @@ namespace Orts.Parsers.Msts
                 if (next == '(' && Enum.TryParse<TokenID>(tok, ignoreCase: false, out _))
                 {
                     lexer.Position = saved;
-                    byte[] child = EncodeBlock(lexer);
-                    body.Write(child, 0, child.Length);
+                    EncodeBlock(lexer, ms, bw);
                     continue;
                 }
 
@@ -417,8 +435,7 @@ namespace Orts.Parsers.Msts
                         if (lexer.PeekChar() == '(')
                         {
                             lexer.Position = saved;
-                            byte[] child = EncodeBlock(lexer);
-                            body.Write(child, 0, child.Length);
+                            EncodeBlock(lexer, ms, bw);
                             continue;
                         }
                         lexer.Position = afterTok;
@@ -454,21 +471,18 @@ namespace Orts.Parsers.Msts
                     // String token (e.g. BlendATexDiff, MipLinear, texture filenames)
                     bw.Write((ushort)tok.Length);
                     if (tok.Length > 0)
-                        bw.Write(Encoding.Unicode.GetBytes(tok));
+                        bw.Write(MemoryMarshal.AsBytes(tok.AsSpan()));
                 }
             }
 
+            // Patch block payload length in-place (zero allocations).
             bw.Flush();
-            byte[] payload = body.ToArray();
-
-            using var block = new MemoryStream(payload.Length + 8);
-            using var headerWriter = new BinaryWriter(block, Encoding.ASCII, leaveOpen: true);
-            headerWriter.Write((ushort)tokenId);
-            headerWriter.Write((ushort)0); // flags
-            headerWriter.Write((uint)payload.Length);
-            headerWriter.Flush();
-            block.Write(payload, 0, payload.Length);
-            return block.ToArray();
+            long payloadEnd = ms.Position;
+            uint payloadLen = checked((uint)(payloadEnd - payloadStart));
+            ms.Position = lenPos;
+            bw.Write(payloadLen);
+            bw.Flush();
+            ms.Position = payloadEnd;
         }
 
         static bool TryParseHexUint(string s, out uint value)

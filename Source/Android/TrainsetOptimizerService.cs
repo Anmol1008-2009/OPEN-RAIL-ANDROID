@@ -284,7 +284,8 @@ public sealed class TrainsetOptimizerService : Service
 
             var options = new ParallelOptions
             {
-                MaxDegreeOfParallelism = 3,
+                // Single-stream packing prevents simultaneous 45-224 MB shape allocations on Android.
+                MaxDegreeOfParallelism = 1,
                 CancellationToken = token
             };
 
@@ -313,7 +314,7 @@ public sealed class TrainsetOptimizerService : Service
                         PushLog($"SKIP {Path.GetFileName(file)}: {result.Message}");
                 }
 
-                if (scanned % 10 == 0 || scanned == _totalCount)
+                if (scanned % 5 == 0 || scanned == _totalCount || result.Status == ShapePackStatus.Compressed)
                 {
                     int pct = (int)(100.0 * scanned / _totalCount);
                     double mb = Interlocked.Read(ref _savedBytes) / (1024.0 * 1024.0);
@@ -340,6 +341,7 @@ public sealed class TrainsetOptimizerService : Service
 
     static void PushLog(string line)
     {
+        try { global::Android.Util.Log.Info("OpenRailsOpt", line); } catch { }
         _recentLogs.Enqueue(line);
         while (_recentLogs.Count > 40)
             _recentLogs.TryDequeue(out _);

@@ -1217,8 +1217,25 @@ public class LauncherActivity : AndroidGameActivity
             Text = TrainsetOptimizerService.StatusText,
             TextSize = 13f
         };
-        statusView.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        statusView.SetPadding(Dp(14), Dp(10), Dp(14), Dp(4));
         body.AddView(statusView);
+
+        // Compact skip/error preview right under status so failures are never hidden off-screen.
+        var logBox = new TextView(this)
+        {
+            Text = FormatOptimizerLogs(),
+            TextSize = 11f
+        };
+        logBox.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
+        logBox.SetTextColor(MpvThemeEngine.Current.OnSurfaceVariant);
+        var logBg = new GradientDrawable();
+        logBg.SetCornerRadius(Dp(10));
+        logBg.SetColor(MpvThemeEngine.Current.SurfaceContainerLow);
+        logBox.Background = logBg;
+        var logLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        logLp.SetMargins(Dp(12), Dp(2), Dp(12), Dp(8));
+        logBox.LayoutParameters = logLp;
+        body.AddView(logBox);
 
         var backupSwitch = new Switch(this)
         {
@@ -1363,25 +1380,6 @@ public class LauncherActivity : AndroidGameActivity
         };
         astcToggle.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
         body.AddView(astcToggle);
-
-        // --- Recent Skip/Error Log Box ---
-        var logHeader = MpvComponents.MakeSectionHeader(this, "Recent Skip / Error Log", "Diagnostics", topMarginDp: 12);
-        body.AddView(logHeader);
-        var logBox = new TextView(this)
-        {
-            Text = FormatOptimizerLogs(),
-            TextSize = 11f
-        };
-        logBox.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
-        logBox.SetTextColor(MpvThemeEngine.Current.OnSurfaceVariant);
-        var logBg = new GradientDrawable();
-        logBg.SetCornerRadius(Dp(12));
-        logBg.SetColor(MpvThemeEngine.Current.SurfaceContainerLow);
-        logBox.Background = logBg;
-        var logLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-        logLp.SetMargins(Dp(12), Dp(4), Dp(12), Dp(12));
-        logBox.LayoutParameters = logLp;
-        body.AddView(logBox);
 
         Action onStateChanged = () => RunOnUiThread(() =>
         {
