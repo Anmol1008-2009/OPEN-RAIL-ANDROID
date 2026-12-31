@@ -141,10 +141,13 @@ namespace Orts.Formats.Msts
                 aceInfo.AlphaBits = 1;
 
 #if ANDROID
-            // Keep both 2D CABVIEW and 3D CABVIEW3D textures uncompressed (capped at 1024px)
-            // so cab interiors, glass alpha, and gauges never suffer ETC2/cache black-out.
+            // Keep tiny 2D CABVIEW gauges uncompressed; allow 3D CABVIEW3D textures to use native ASTC
+            // (full RGBA alpha support -> crisp glass/dials while cutting 256MB+ Color32 bloat to ~12-18MB).
             bool isCabTexture = !string.IsNullOrEmpty(sourcePath)
                 && sourcePath.IndexOf("cabview", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool is3DCabTexture = isCabTexture
+                && sourcePath.IndexOf("cabview3d", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool is2DCabTexture = isCabTexture && !is3DCabTexture;
             // Keep rolling-stock (TRAINSET) textures crisp and free from the 4-bit ETC1
             // pink/green blotching on white/smooth liveries and the 512px VRAM emergency drop.
             bool isTrainsetTexture = !string.IsNullOrEmpty(sourcePath)
@@ -178,13 +181,16 @@ namespace Orts.Formats.Msts
                 manualTargetW = Math.Max(4, manualTargetW / 2);
                 manualTargetH = Math.Max(4, manualTargetH / 2);
             }
-            bool manualAceDownscale = (options & SimisAceFormatOptions.MipMaps) == 0 && (manualTargetW != effWidth || manualTargetH != effHeight);
+            // Downscale ANY texture still larger than aceSizeCap after skipMips (even if MipMaps flag is set
+            // with imageCount==1, which previously bypassed downscaling and uploaded 4096x4096 = 85MB Color32 each!).
+            bool manualAceDownscale = (manualTargetW != effWidth || manualTargetH != effHeight);
             if (manualAceDownscale)
             {
                 effWidth = manualTargetW;
                 effHeight = manualTargetH;
             }
-            if (!isCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba)
+            if (!is2DCabTexture && decompressDxt && MobileTextureCache.TextureMode != MobileTextureMode.FullRgba
+                && (!is3DCabTexture || MobileTextureCache.IsAstcMode))
                 textureFormat = MobileTextureCache.ChooseTargetFormat(aceInfo.AlphaBits > 0);
 #endif
 
@@ -206,11 +212,11 @@ namespace Orts.Formats.Msts
 #if ANDROID
                 int keptCount = imageCount - skipMips;
                 var keptMips = new byte[keptCount][];
-                bool wantAstc = decompressDxt && !isCabTexture && MobileTextureCache.IsAstcMode
+                bool wantAstc = decompressDxt && !is2DCabTexture && MobileTextureCache.IsAstcMode
                     && NativeAstc.IsAvailable && !GlAstcTexture.IsDisabled;
                 bool keepFallback = wantAstc || (decompressDxt && textureFormat != SurfaceFormat.Color && !MobileTextureCache.Etc2Verified);
                 byte[][] fallbackRgba = keepFallback ? new byte[keptCount][] : null;
-                bool willGenerateMips = !isCabTexture && keptCount == 1 && decompressDxt
+                bool willGenerateMips = !is2DCabTexture && keptCount == 1 && decompressDxt
                     && effWidth >= 64 && effHeight >= 64
                     && MobileTextureCache.IsPowerOfTwo(effWidth)
                     && MobileTextureCache.IsPowerOfTwo(effHeight);
