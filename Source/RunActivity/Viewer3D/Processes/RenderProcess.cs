@@ -43,6 +43,11 @@ namespace Orts.Viewer3D.Processes
         public static bool ExperimentalGlOptimizations { get; set; }
         public static Action<bool> AndroidGameLoadingHook;
         public static float AndroidLastUpdateWaitMs { get; private set; }
+        // Split of AndroidLastUpdateWaitMs: time blocked waiting for the Updater thread vs time
+        // spent pumping LoaderProcess GL uploads. Lets the log tell a slow-updater stall from a
+        // loader-upload bottleneck (they need opposite fixes).
+        public static float AndroidUpdaterWaitMs { get; private set; }
+        public static float AndroidLoaderPumpMs { get; private set; }
         bool _lastAndroidLoadingState = true;
         const long MaximumAndroidFrameCadenceNs = 250_000_000;
         long _androidDrawStartTicks;
@@ -338,6 +343,9 @@ namespace Orts.Viewer3D.Processes
                 while (!Game.UpdaterProcess.WaitTillFinished(4))
                     Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
                 Orts.Viewer3D.UIThreadMarshal.PumpUIThread();
+#if ANDROID
+                long updWaitEnd = Stopwatch.GetTimestamp();
+#endif
 
                 // While LoaderProcess is active (especially during initial route load or tile streaming),
                 // pump queued GL resource creations multiple times per frame so LoaderProcess isn't bottlenecked
@@ -353,7 +361,10 @@ namespace Orts.Viewer3D.Processes
                     }
                 }
 #if ANDROID
-                AndroidLastUpdateWaitMs = (Stopwatch.GetTimestamp() - updWaitStart) * (1000f / Stopwatch.Frequency);
+                long updWaitTotalEnd = Stopwatch.GetTimestamp();
+                AndroidUpdaterWaitMs = (updWaitEnd - updWaitStart) * (1000f / Stopwatch.Frequency);
+                AndroidLoaderPumpMs = (updWaitTotalEnd - updWaitEnd) * (1000f / Stopwatch.Frequency);
+                AndroidLastUpdateWaitMs = (updWaitTotalEnd - updWaitStart) * (1000f / Stopwatch.Frequency);
 #endif
 #else
                 Game.UpdaterProcess.WaitTillFinished();
@@ -479,7 +490,7 @@ namespace Orts.Viewer3D.Processes
                 && nowTicks - _lastSlowFrameLogTicks >= Stopwatch.Frequency)
             {
                 _lastSlowFrameLogTicks = nowTicks;
-                Console.WriteLine($"SlowFrame: cadence={renderCadenceNs / 1_000_000.0:F1}ms draw={drawWorkNs / 1_000_000.0:F1}ms wait={AndroidLastUpdateWaitMs:F1}ms paused={gsvSlow.Viewer.Simulator.Paused}");
+                Console.WriteLine($"SlowFrame: cadence={renderCadenceNs / 1_000_000.0:F1}ms draw={drawWorkNs / 1_000_000.0:F1}ms wait={AndroidLastUpdateWaitMs:F1}ms (upd={AndroidUpdaterWaitMs:F1} ldr={AndroidLoaderPumpMs:F1}) loaderActive={!Game.LoaderProcess.Finished} paused={gsvSlow.Viewer.Simulator.Paused}");
             }
 
             if (hook != null)

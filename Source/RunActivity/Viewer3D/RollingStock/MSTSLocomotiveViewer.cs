@@ -340,12 +340,26 @@ namespace Orts.Viewer3D.RollingStock
         /// We are about to display a video frame.  Calculate positions for 
         /// animated objects, and add their primitives to the RenderFrame list.
         /// </summary>
+#if ANDROID
+        // Diagnostic: wall-clock ms spent in the 3D cab's PrepareFrame on the last updater frame,
+        // so the log can prove whether a heavy cab (many materials/parts) is the stall source.
+        public static float Android3DCabPrepareMs { get; private set; }
+#endif
+
         public override void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
             if (Viewer.Camera.AttachedCar == this.MSTSWagon && Viewer.Camera.Style == Camera.Styles.ThreeDimCab)
             {
                 if (ThreeDimentionCabViewer != null)
+                {
+#if ANDROID
+                    var cabSw = Stopwatch.StartNew();
+#endif
                     ThreeDimentionCabViewer.PrepareFrame(frame, elapsedTime);
+#if ANDROID
+                    Android3DCabPrepareMs = cabSw.ElapsedMilliseconds;
+#endif
+                }
             }
 
             // Wipers and bell animation

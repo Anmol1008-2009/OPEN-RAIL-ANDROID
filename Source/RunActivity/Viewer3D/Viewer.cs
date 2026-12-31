@@ -807,11 +807,24 @@ namespace Orts.Viewer3D
             WindowManager.Load();
         }
 
+#if ANDROID
+        static long _lastUpdaterPhaseLogTicks;
+#endif
+
         [CallOnThread("Updater")]
         public void Update(RenderFrame frame, float elapsedRealTime)
         {
             RealTime += elapsedRealTime;
             var elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
+
+#if ANDROID
+            // Per-phase updater timing: logged once at the end of this method when the frame's
+            // Update is slow, to pinpoint which phase stalls the 3D cab (sim vs sound vs world vs
+            // camera vs PrepareFrame). Cheap (Stopwatch.GetTimestamp ~20ns); Android-only.
+            var diagSw = Stopwatch.StartNew();
+            long mark = diagSw.ElapsedMilliseconds;
+            long diagSim = 0, diagSnd = 0, diagWorld = 0, diagCam = 0, diagPrep = 0;
+#endif
 
             // auto save
             if (Simulator.Settings.AutoSaveActive && RealTime > AutoSaveDueAt && !Simulator.Paused)
@@ -836,7 +849,13 @@ namespace Orts.Viewer3D
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
+#if ANDROID
+            mark = diagSw.ElapsedMilliseconds;
+#endif
             Simulator.Update(elapsedTime.ClockSeconds);
+#if ANDROID
+            diagSim = diagSw.ElapsedMilliseconds - mark; mark = diagSw.ElapsedMilliseconds;
+#endif
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -852,9 +871,15 @@ namespace Orts.Viewer3D
             UserInput.RDState.ShowSpeed(MpS.FromMpS(PlayerLocomotive.SpeedMpS, PlayerLocomotive.IsMetric));
 
             // This has to be done also for stopped trains
+#if ANDROID
+            mark = diagSw.ElapsedMilliseconds;
+#endif
             var cars = World.Trains.Cars;
             foreach (var car in cars)
                 car.Value.UpdateSoundPosition();
+#if ANDROID
+            diagSnd = diagSw.ElapsedMilliseconds - mark; mark = diagSw.ElapsedMilliseconds;
+#endif
 
             if (Simulator.ReplayCommandList != null)
             {
@@ -880,7 +905,13 @@ namespace Orts.Viewer3D
                 Log.ReplayComplete = false;
             }
 
+#if ANDROID
+            mark = diagSw.ElapsedMilliseconds;
+#endif
             World.Update(elapsedTime);
+#if ANDROID
+            diagWorld = diagSw.ElapsedMilliseconds - mark; mark = diagSw.ElapsedMilliseconds;
+#endif
 
             if (frame.IsScreenChanged)
                 Camera.ScreenChanged();
@@ -894,7 +925,13 @@ namespace Orts.Viewer3D
             }
 
             // Update camera first...
+#if ANDROID
+            mark = diagSw.ElapsedMilliseconds;
+#endif
             Camera.Update(elapsedTime);
+#if ANDROID
+            diagCam = diagSw.ElapsedMilliseconds - mark; mark = diagSw.ElapsedMilliseconds;
+#endif
             // No above camera means we're allowed to auto-switch to cab view.
             if ((AbovegroundCamera == null) && Camera.IsUnderground)
             {
@@ -935,6 +972,9 @@ namespace Orts.Viewer3D
 
             Simulator.ActiveMovingTable = FindActiveMovingTable();
 
+#if ANDROID
+            mark = diagSw.ElapsedMilliseconds;
+#endif
             frame.PrepareFrame(this);
             Camera.PrepareFrame(frame, elapsedTime);
             frame.PrepareFrame(elapsedTime);
@@ -949,6 +989,9 @@ namespace Orts.Viewer3D
                 OutOfFocusWindow.Visible = !this.Game.IsActive;
 
             WindowManager.PrepareFrame(frame, elapsedTime);
+#if ANDROID
+            diagPrep = diagSw.ElapsedMilliseconds - mark;
+#endif
 
             SwitchPanelModule.SendSwitchPanelIfChanged();
             
@@ -956,6 +999,16 @@ namespace Orts.Viewer3D
             {
                 TrainCarOperationsWebpage.handleReceiveAndSend();
             }
+
+#if ANDROID
+            long diagTotal = diagSw.ElapsedMilliseconds;
+            long diagNow = Stopwatch.GetTimestamp();
+            if (diagTotal > 80 && diagNow - _lastUpdaterPhaseLogTicks >= Stopwatch.Frequency / 2)
+            {
+                _lastUpdaterPhaseLogTicks = diagNow;
+                Console.WriteLine($"UpdaterPhase: total={diagTotal}ms sim={diagSim} snd={diagSnd} world={diagWorld} cam={diagCam} prepFrame={diagPrep} cab3d={RollingStock.MSTSLocomotiveViewer.Android3DCabPrepareMs:F1}ms cars={cars.Count()}");
+            }
+#endif
         }
 
         private void LoadDefectCarSound(TrainCar car, string filename)

@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.10-local (render-thread shader warmup: links GL programs under loading screen; kills 3 FPS cab startup) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.11-local (cab stall diagnostics: updater/loader wait split + per-phase Update timing + 3D-cab PrepareFrame timer) 2027-01-01");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
