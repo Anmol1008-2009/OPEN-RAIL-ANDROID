@@ -267,6 +267,7 @@ public class LauncherActivity : AndroidGameActivity
     private bool _simplifyShaderVariants = false;
     private int _maxTrackLODs = 0;
     private bool _tightTrackCulling = false;
+    private bool _experimentalGlOpts = false;
     private string _graphicsProfile = PresetBalanced30;
     private bool _applyingProfile = false;
     private int _timeIdx = 1;
@@ -563,6 +564,7 @@ public class LauncherActivity : AndroidGameActivity
         _performanceTarget = p.GetInt("performanceTarget", 30);
         _lock60Hz = p.GetBoolean("lock60Hz", true);
         _showTelemetry = p.GetBoolean("showTelemetry", true);
+        _experimentalGlOpts = p.GetBoolean("experimentalGlOptimizations", false);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
         _textureMode = Math.Clamp(p.GetInt("textureMode", 2), 0, 4);
@@ -658,6 +660,7 @@ public class LauncherActivity : AndroidGameActivity
         e.PutInt("performanceTarget", _performanceTarget);
         e.PutBoolean("lock60Hz", _lock60Hz);
         e.PutBoolean("showTelemetry", _showTelemetry);
+        e.PutBoolean("experimentalGlOptimizations", _experimentalGlOpts);
         e.PutInt("lodBias", _lodBias);
         e.PutBoolean("cullTrainDetails", _cullTrainDetails);
         e.PutInt("textureMode", _textureMode);
@@ -2433,6 +2436,7 @@ public class LauncherActivity : AndroidGameActivity
         var swInstancing = M3EComponents.MakeSwitchRow(this, aidsCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; MarkCustomIfUser(); });
         var swCullTrain = M3EComponents.MakeSwitchRow(this, aidsCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; MarkCustomIfUser(); });
         M3EComponents.MakeSwitchRow(this, aidsCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
+        M3EComponents.MakeSwitchRow(this, aidsCard, "Experimental GL Buffer Orphaning (A/B test)", _experimentalGlOpts, v => { _experimentalGlOpts = v; });
 
         // ============================== VISUALS ==============================
         M3EComponents.MakeSectionTitle(this, panel, "Visuals", "World detail, textures, shadows & atmosphere");
@@ -4849,6 +4853,7 @@ public class LauncherActivity : AndroidGameActivity
         intent.PutExtra("simplifyShaderVariants", _simplifyShaderVariants);
         intent.PutExtra("maxTrackLODs", _maxTrackLODs);
         intent.PutExtra("tightTrackCulling", _tightTrackCulling);
+        intent.PutExtra("experimentalGlOptimizations", _experimentalGlOpts);
         intent.PutExtra("lock60Hz", _lock60Hz);
         intent.PutExtra("showTelemetry", _showTelemetry);
         _ = StartRouteActivityAsync(intent);

@@ -171,9 +171,9 @@ namespace Orts.Formats.Msts
                 }
             }
             catch { }
-            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v6");
-            var hash = SHA256.HashData(raw);
-            return Path.Combine(CacheDirectory, Convert.ToHexString(hash.AsSpan(0, 12)) + ".otc");
+            var raw = Encoding.UTF8.GetBytes($"{sourcePath.ToLowerInvariant()}|{len}|{ticks}|{(int)TextureMode}|{MaxTextureSize}|v7");
+            var key = FastHash.CacheKey64Hex(raw);
+            return Path.Combine(CacheDirectory, key + ".otc");
         }
 
         public static bool TryLoadCachedTexture(GraphicsDevice device, string sourcePath, out Texture2D texture)

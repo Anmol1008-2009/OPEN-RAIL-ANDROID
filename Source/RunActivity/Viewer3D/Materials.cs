@@ -51,6 +51,7 @@ namespace Orts.Viewer3D
 
         public static long AndroidTextureBudgetBytes { get; set; } = 500L * 1024 * 1024;
         public static long CurrentAndroidTextureBytes { get; private set; }
+        long _nextVramDiagMb = 200;
         readonly Viewer Viewer;
         readonly GraphicsDevice GraphicsDevice;
         Dictionary<string, Texture2D> Textures = new Dictionary<string, Texture2D>();
@@ -342,6 +343,26 @@ namespace Orts.Viewer3D
             TextureLastUsed[key] = ++LruClock;
             TotalTextureBytes += bytes;
             CurrentAndroidTextureBytes = TotalTextureBytes;
+#if ANDROID
+            long curMb = TotalTextureBytes / (1024 * 1024);
+            if (curMb >= _nextVramDiagMb)
+            {
+                _nextVramDiagMb = curMb + 200;
+                long astcB = 0, etcB = 0, colorB = 0, compactB = 0;
+                int astcN = 0, etcN = 0, colorN = 0, compactN = 0;
+                foreach (var kv in Textures)
+                {
+                    var t = kv.Value;
+                    if (t == null) continue;
+                    long tb = TextureBytes.TryGetValue(kv.Key, out var bVal) ? bVal : 0;
+                    if (t.Tag is Formats.Msts.AceInfo ai && ai.AstcBlockSize > 0) { astcB += tb; astcN++; }
+                    else if (t.Format == SurfaceFormat.Rgb8Etc2 || t.Format == SurfaceFormat.Rgba8Etc2) { etcB += tb; etcN++; }
+                    else if (t.Format == SurfaceFormat.Bgr565 || t.Format == SurfaceFormat.Bgra4444 || t.Format == SurfaceFormat.Bgra5551) { compactB += tb; compactN++; }
+                    else { colorB += tb; colorN++; }
+                }
+                Console.WriteLine($"VramDiag: total={curMb}MB ASTC={astcB / 1048576}MB({astcN}) ETC2={etcB / 1048576}MB({etcN}) Color32={colorB / 1048576}MB({colorN}) 16bit={compactB / 1048576}MB({compactN})");
+            }
+#endif
 
 #if ANDROID
             // Safety valve: during initial World.Load() all textures are marked so Sweep()

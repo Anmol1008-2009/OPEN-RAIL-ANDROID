@@ -40,7 +40,8 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.3-local (SGSR 1 upscaler + loco texture & LOD protection + ASTC 4x4/6x6) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.4-local (Valhall vertex-cache + Arm64 Crc32 + exp GL orphan + OnTrimMemory + VramDiag) 2026-12-31");
+        Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
         CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");
@@ -136,6 +137,8 @@ public class MainActivity : AndroidGameActivity
                 int shadowMapDistance = Intent?.GetIntExtra("shadowMapDistance", 1500) ?? 1500;
                 int particleLimit = Intent?.GetIntExtra("particleLimit", 60) ?? 60;
                 bool aggressiveTrainCulling = Intent?.GetBooleanExtra("aggressiveTrainCulling", false) ?? false;
+                bool expGlOpts = Intent?.GetBooleanExtra("experimentalGlOptimizations", false) ?? false;
+                RenderProcess.ExperimentalGlOptimizations = expGlOpts;
                 int trainCullDistance = Intent?.GetIntExtra("trainCullDistance", 75) ?? 75;
                 bool disableWaterReflections = Intent?.GetBooleanExtra("disableWaterReflections", false) ?? false;
                 bool simplifyShaderVariants = Intent?.GetBooleanExtra("simplifyShaderVariants", false) ?? false;
@@ -285,6 +288,23 @@ public class MainActivity : AndroidGameActivity
     {
         _perfManager?.PauseSessions();
         base.OnPause();
+    }
+
+    public override void OnTrimMemory(global::Android.Content.TrimMemory level)
+    {
+        base.OnTrimMemory(level);
+        if (level >= global::Android.Content.TrimMemory.RunningLow)
+        {
+            Console.WriteLine($"MemoryTrim: level={level} — running optimized GC to avoid LMK kill.");
+            GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
+        }
+    }
+
+    public override void OnLowMemory()
+    {
+        base.OnLowMemory();
+        Console.WriteLine("MemoryTrim: OnLowMemory — compacting managed heap.");
+        GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
     }
 
     protected override void OnDestroy()

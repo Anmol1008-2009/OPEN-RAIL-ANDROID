@@ -40,6 +40,7 @@ namespace Orts.Viewer3D.Processes
         public static Func<int> AndroidGetNativeTid;
         public static int AndroidLoaderUploadBudgetMs { get; set; } = 3;
         public static bool AndroidThrottleFarShadows { get; set; }
+        public static bool ExperimentalGlOptimizations { get; set; }
         public static Action<bool> AndroidGameLoadingHook;
         public static float AndroidLastUpdateWaitMs { get; private set; }
         bool _lastAndroidLoadingState = true;

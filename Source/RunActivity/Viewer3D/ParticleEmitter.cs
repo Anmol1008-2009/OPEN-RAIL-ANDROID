@@ -407,6 +407,11 @@ namespace Orts.Viewer3D
                 var numParticlesToAdd = FirstFreeParticle - FirstNewParticle;
                 VertexBuffer.SetData(FirstNewParticle * ParticleVertex.VertexStride * VerticiesPerParticle, Vertices, FirstNewParticle * VerticiesPerParticle, numParticlesToAdd * VerticiesPerParticle, ParticleVertex.VertexStride, SetDataOptions.NoOverwrite);
             }
+            else if (Processes.RenderProcess.ExperimentalGlOptimizations)
+            {
+                // Safe GL buffer orphaning on ring-buffer wrap (no persistent maps, no GPU wait stall on Mali).
+                VertexBuffer.SetData(0, Vertices, 0, Vertices.Length, ParticleVertex.VertexStride, SetDataOptions.Discard);
+            }
             else
             {
                 var numParticlesToAddAtEnd = MaxParticles - FirstNewParticle;

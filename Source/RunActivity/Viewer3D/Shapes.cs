@@ -2464,13 +2464,23 @@ namespace Orts.Viewer3D
                     }
                 }
 
+                var arrays = new short[indexes.Count][];
+                int ai = 0;
+                foreach (var index in indexes)
+                {
+                    var arr = index.Value.ToArray();
+#if ANDROID
+                    VertexCacheOptimizer.OptimizeTriangleList(arr);
+#endif
+                    arrays[ai++] = arr;
+                }
                 ShapePrimitives = new ShapePrimitive[indexes.Count];
                 var primitiveIndex = 0;
                 GraphicsMarshal.Run(() =>
                 {
                     foreach (var index in indexes)
                     {
-                        var arr = index.Value.ToArray();
+                        var arr = arrays[primitiveIndex];
                         var indexBuffer = new IndexBuffer(sharedShape.Viewer.GraphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
                         indexBuffer.SetData(arr);
                         var primitiveMaterial = primitiveMaterials.First(d => d.Key == index.Key);
