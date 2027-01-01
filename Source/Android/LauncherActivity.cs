@@ -169,6 +169,10 @@ public class LauncherActivity : AndroidGameActivity
     private readonly List<RouteEntry> _filteredRoutes = new();
     private readonly List<ConsistEntry> _consists = new();
     private readonly List<ConsistEntry> _filteredConsists = new();
+
+    // Consist Repair tab state
+    private ConsistReplacer.Report? _repairReport;
+    private LinearLayout? _repairResults;
     private readonly List<StockEntry> _allStock = new();
     private readonly List<StockEntry> _filteredStock = new();
     private readonly List<BuilderCarItem> _builderCars = new();
@@ -806,6 +810,9 @@ public class LauncherActivity : AndroidGameActivity
         _tabPanels.Add(aboutView);
         panelStack.AddView(aboutView);
 
+        // Tab 4: Consist Repair (scan consists for missing addons + swap in compatible owned stock)
+        panelStack.AddView(BuildConsistRepairTab());
+
         stage.AddView(panelStack);
         _rootHost.AddView(stage);
 
@@ -816,6 +823,7 @@ public class LauncherActivity : AndroidGameActivity
             new MpvFloatingNavBar.NavItem("Studio", Resource.Drawable.ic_mpvrx_layers),
             new MpvFloatingNavBar.NavItem("Settings", Resource.Drawable.ic_mpvrx_tune),
             new MpvFloatingNavBar.NavItem("About", Resource.Drawable.ic_mpvrx_info),
+            new MpvFloatingNavBar.NavItem("Repair", Resource.Drawable.ic_mpvrx_swap),
         };
         _floatingNavBar = new MpvFloatingNavBar(this, navItems, _selectedTab, SelectTab);
         var navLp = new FrameLayout.LayoutParams(
@@ -2858,6 +2866,109 @@ public class LauncherActivity : AndroidGameActivity
     // -----------------------------------------------------------------------
     // Navigation & Preview Lifecycle
     // -----------------------------------------------------------------------
+
+    // ---- Consist Repair tab ----
+
+    private View BuildConsistRepairTab()
+    {
+        var p = MpvThemeEngine.Current;
+        var scroll = new ScrollView(this) { FillViewport = true };
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding(Dp(16), Dp(16), Dp(16), Dp(96));
+
+        var card = LauncherTheme.MakeCard(this, body, "CONSIST REPAIR", LauncherTheme.AccentCyan, 12);
+        card.AddView(MpvComponents.MakeText(this,
+            "Scan your consists (.con) for locomotives and coaches you don't own, then swap in compatible ones you do have. Never mixes LHB with ICF. Your original .con is backed up to .bak before any change.",
+            13f, p.OnSurfaceVariant));
+
+        var scanBtn = LauncherTheme.MakeChipButton(this, "Scan my consists", true, LauncherTheme.AccentCyan);
+        scanBtn.Click += (_, _) => RunConsistRepairScan();
+        card.AddView(scanBtn);
+
+        _repairResults = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        card.AddView(_repairResults);
+
+        var repairBtn = LauncherTheme.MakeChipButton(this, "Repair — swap missing for compatible", false, LauncherTheme.AccentGreen);
+        repairBtn.Click += (_, _) => RunConsistRepairApply();
+        card.AddView(repairBtn);
+
+        scroll.AddView(body);
+        _tabPanels.Add(scroll);
+        return scroll;
+    }
+
+    private void RunConsistRepairScan()
+    {
+        try
+        {
+            var roots = AndroidStorageHelper.GetSavedContentFolders(this);
+            var cons = _consists.Select(c => c.FilePath).ToList();
+            if (roots.Count == 0)
+            {
+                SetStatusBanner("Add a content folder in Storage & Tools first.", LauncherTheme.AccentAmber);
+                return;
+            }
+            if (cons.Count == 0)
+            {
+                SetStatusBanner("No consists found to scan.", LauncherTheme.AccentAmber);
+                return;
+            }
+            SetStatusBanner($"Scanning {cons.Count} consist(s)…", LauncherTheme.AccentCyan);
+            _repairReport = ConsistReplacer.Scan(roots, cons);
+            RenderRepairResults();
+            SetStatusBanner(_repairReport.Problems.Count == 0
+                ? "Scan complete — no missing addons."
+                : $"Scan complete — {_repairReport.Problems.Count} missing, {_repairReport.Fixes.Count} replaceable.",
+                _repairReport.Problems.Count == 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
+        }
+        catch (Exception ex)
+        {
+            SetStatusBanner("Scan failed: " + ex.Message, LauncherTheme.AccentAmber);
+        }
+    }
+
+    private void RenderRepairResults()
+    {
+        if (_repairResults == null || _repairReport == null) return;
+        _repairResults.RemoveAllViews();
+        var p = MpvThemeEngine.Current;
+        if (_repairReport.Problems.Count == 0)
+        {
+            _repairResults.AddView(MpvComponents.MakeText(this, "All good — every consist references stock you own.", 13f, p.Primary));
+            return;
+        }
+        foreach (var fix in _repairReport.Fixes)
+            _repairResults.AddView(MpvComponents.MakeText(this,
+                $"• {fix.Problem.Reason}  →  {fix.Replacement.Folder}/{fix.Replacement.Name}  ({fix.Why})", 12.5f, p.OnSurfaceVariant));
+        foreach (var prob in _repairReport.Problems)
+            if (!_repairReport.Fixes.Any(f => f.Problem.ConsistPath == prob.ConsistPath && f.Problem.WagonIndex == prob.WagonIndex))
+                _repairResults.AddView(MpvComponents.MakeText(this,
+                    $"• {prob.Reason}  →  no compatible replacement installed", 12.5f, p.Error));
+    }
+
+    private void RunConsistRepairApply()
+    {
+        try
+        {
+            if (_repairReport == null || _repairReport.Fixes.Count == 0)
+            {
+                SetStatusBanner("Scan first — nothing to repair yet.", LauncherTheme.AccentAmber);
+                return;
+            }
+            int repaired = ConsistReplacer.ApplyRepairs(_repairReport);
+            _repairReport = null;
+            _repairResults?.RemoveAllViews();
+            SetStatusBanner(repaired > 0
+                ? $"Repaired {repaired} consist file(s). Originals saved as .bak."
+                : "No files needed changing.",
+                repaired > 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
+            ShowToast(repaired > 0 ? "Consist repair applied." : "Nothing to repair.");
+        }
+        catch (Exception ex)
+        {
+            SetStatusBanner("Repair failed: " + ex.Message, LauncherTheme.AccentAmber);
+        }
+    }
 
     private void SelectTab(int index)
     {
