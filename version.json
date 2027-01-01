@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "0.6.17",
+  "versionCode": 5,
+  "versionName": "0.6.18",
   "mode": "browser",
-  "changelog": "Improved 3D cab FPS & stability + native ARM64 NEON ASTC 4x4/6x6 texture compression + Qualcomm SGSR 1 upscaler + fixed TS-01 shape packer + fixed TS-02 dedup suffix fallback & manifest merge + fixed F2 Save crash + Consist Repair tab!",
+  "changelog": "v0.6.18: Consist Repair \u2014 fixed bottom REPLACE bar, WAP4_AI\u2261WAP4 variant matching, leftovers 'replace with ANY loco/coach' popup with disclaimer, and fixed the .con quoting bug (Repair tab is safe to use again). NARMADA V4 route activities fully repaired.",
   "downloadUrl": "https://shrinkme.click/ujOtcuxe"
 }
