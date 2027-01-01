@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "0.6.15",
+  "versionCode": 7,
+  "versionName": "0.6.17",
   "mode": "browser",
-  "changelog": "Native ARM64 NEON ASTC 4x4/6x6 texture compression (cuts VRAM & RAM drastically!) + Qualcomm SGSR 1 upscaler + structured ACE 0x05 skipMips & ASTC + fixed TS-01 shape packer + fixed TS-02 dedup suffix fallback & manifest merge + fixed F2 Save crash + 3D cab behind-camera culling & Consist Repair tab!",
-  "downloadUrl": "https://shrinkme.click/OcWjvMU"
+  "changelog": "Improved 3D cab FPS & stability + native ARM64 NEON ASTC 4x4/6x6 texture compression + Qualcomm SGSR 1 upscaler + fixed TS-01 shape packer + fixed TS-02 dedup suffix fallback & manifest merge + fixed F2 Save crash + Consist Repair tab!",
+  "downloadUrl": "https://shrinkme.click/ujOtcuxe"
 }
