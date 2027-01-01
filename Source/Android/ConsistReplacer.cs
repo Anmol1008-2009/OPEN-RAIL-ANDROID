@@ -53,6 +53,10 @@ internal static class ConsistReplacer
         // (no compatible stock installed). Candidates[i][0] is the auto pick; manual mode lets the
         // user choose any entry (or skip). Inspired by Railverse's preview_con_replacements flow.
         public readonly List<List<StockItem>> Candidates = new();
+        // Full installed-stock snapshot from the scan — powers the "replace leftovers with ANY
+        // locomotive/coach" last-resort fallback (BuildAnyChoices). Copied along when a Report is
+        // filtered down to leftovers, so the fallback always has stock to draw from.
+        public List<StockItem> Inventory = new();
         public int ScannedConsists;
         public int InstalledStock;
     }
@@ -75,6 +79,7 @@ internal static class ConsistReplacer
         progress?.Invoke(0, "Inventorying installed trainsets…");
         var inventory = BuildInventory(contentRoots, progress);
         report.InstalledStock = inventory.Count;
+        report.Inventory = inventory;
 
         int total = consistFiles.Count;
         for (int ci = 0; ci < total; ci++)
@@ -157,6 +162,42 @@ internal static class ConsistReplacer
         }
         progress?.Invoke(100, "Repair complete");
         return repaired;
+    }
+
+    /// <summary>
+    /// Last-resort "anything that drives" choices (user-facing disclaimer applies): every problem
+    /// gets the FIRST matching-role stock from the scan inventory — any locomotive for missing
+    /// locomotives; for missing coaches, any IR coach-category wagon first, else any wagon. This is
+    /// deliberately NOT similarity-matched: the point is to make the consist runnable even when no
+    /// good substitute exists. Problems keep a null choice only when the inventory has no stock of
+    /// that role at all. Feed the result to ApplyRepairs(report, choices, …).
+    /// </summary>
+    public static Dictionary<int, StockItem?> BuildAnyChoices(Report report)
+    {
+        StockItem? anyEngine = null, anyCoach = null, anyWagon = null;
+        foreach (var s in report.Inventory)
+        {
+            if (s.IsEngine)
+            {
+                anyEngine ??= s;
+            }
+            else
+            {
+                anyWagon ??= s;
+                if (CoachCategory(s.Folder, s.Name).Length > 0) anyCoach ??= s;
+            }
+        }
+
+        var choices = new Dictionary<int, StockItem?>();
+        for (int i = 0; i < report.Problems.Count; i++)
+        {
+            var prob = report.Problems[i];
+            if (prob.Kind == "Engine")
+                choices[i] = anyEngine;
+            else
+                choices[i] = anyCoach ?? anyWagon;
+        }
+        return choices;
     }
 
     private static string ReplaceBlocks(string text, Dictionary<int, Fix> fixesByIndex)

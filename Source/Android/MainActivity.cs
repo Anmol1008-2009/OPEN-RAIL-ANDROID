@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.17-local (repair: fixed bottom REPLACE bar + WAP4_AI≡WAP4 variant matching) 2027-01-01");
+        Console.WriteLine("BuildStamp: v0.6.18-local (repair: leftovers -> 'replace with ANY loco/coach' popup + disclaimer) 2027-01-01");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");

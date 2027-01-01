@@ -3262,7 +3262,7 @@ public class LauncherActivity : AndroidGameActivity
                 if (unreplaced.Count > 0)
                 {
                     // Keep ONLY the unreplaced problems so Manual shows exactly what's left (no stale rows).
-                    var filtered = new ConsistReplacer.Report { ScannedConsists = report.ScannedConsists, InstalledStock = report.InstalledStock };
+                    var filtered = new ConsistReplacer.Report { ScannedConsists = report.ScannedConsists, InstalledStock = report.InstalledStock, Inventory = report.Inventory };
                     foreach (int i in keptIndices)
                     {
                         var prob = report.Problems[i];
@@ -3284,7 +3284,9 @@ public class LauncherActivity : AndroidGameActivity
                     UpdateRepairApplyButton();
                     SetInlineRepairStatus("Leftovers are shown in Manual mode — pick a replacement or Skip each, then press REPLACE.");
                     SetStatusBanner($"{repaired} file(s) repaired — {unreplaced.Count} item(s) could NOT be replaced.", LauncherTheme.AccentAmber);
-                    ShowUnreplacedDialog(unreplaced, repaired);
+                    // Ask (with disclaimer) whether to just swap the leftovers with ANY owned
+                    // locomotive/coach — "make it runnable" last resort.
+                    OfferAnyReplaceSheet(unreplaced, filtered, repaired);
                 }
                 else
                 {
@@ -3305,18 +3307,27 @@ public class LauncherActivity : AndroidGameActivity
         });
     }
 
-    private void ShowUnreplacedDialog(List<string> unreplaced, int repaired)
+    /// <summary>
+    /// After a repair pass left items unreplaced, ask the user (with a clear disclaimer) whether to
+    /// swap those leftovers with ANY owned locomotive/coach — the "make it runnable" last resort —
+    /// or leave them for manual fixing in Manual mode.
+    /// </summary>
+    private void OfferAnyReplaceSheet(List<string> unreplaced, ConsistReplacer.Report filtered, int repaired)
     {
         var p = MpvThemeEngine.Current;
-        var scroll = new ScrollView(this);
         var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
         body.SetPadding(Dp(4), Dp(4), Dp(4), Dp(8));
-        body.AddView(MpvComponents.MakeText(this, $"{unreplaced.Count} consist item(s) could NOT be replaced", 16f, p.Error, MpvThemeEngine.BodyBold));
-        var why = MpvComponents.MakeText(this,
-            "You don't own compatible stock for these (and LHB is never mixed with ICF). They still reference missing addons — install the missing stock, or edit the consist by hand.",
-            12.5f, p.OnSurfaceVariant);
-        why.SetPadding(0, Dp(4), 0, Dp(10));
-        body.AddView(why);
+        body.AddView(MpvComponents.MakeText(this, $"{unreplaced.Count} item(s) could NOT be replaced", 16f, p.Error, MpvThemeEngine.BodyBold));
+        var ask = MpvComponents.MakeText(this,
+            "Replace the leftovers with ANY locomotive or coach you own?",
+            14f, p.OnSurface, MpvThemeEngine.BodyBold);
+        ask.SetPadding(0, Dp(10), 0, 0);
+        body.AddView(ask);
+        var disclaimer = MpvComponents.MakeText(this,
+            "Disclaimer: this is a last-resort swap — each leftover gets the first same-kind stock in your collection (a locomotive for missing locomotives, a coach for missing coaches), even if it is not a good match. Looks, performance and liveries may differ from the original. Your .con files stay backed up as .bak, so you can always restore them.",
+            12f, p.OnSurfaceVariant);
+        disclaimer.SetPadding(0, Dp(4), 0, Dp(10));
+        body.AddView(disclaimer);
         foreach (var u in unreplaced)
         {
             var row = MpvComponents.MakeText(this, "•  " + u, 12.5f, p.OnSurface);
@@ -3324,12 +3335,92 @@ public class LauncherActivity : AndroidGameActivity
             body.AddView(row);
         }
         var note = MpvComponents.MakeText(this,
-            repaired > 0 ? $"Repaired {repaired} file(s) so far — originals are backed up as .bak." : "No files were changed.",
+            repaired > 0 ? $"Repaired {repaired} file(s) so far — originals are backed up as .bak." : "No files were changed yet.",
             12f, p.OnSurfaceVariant);
-        note.SetPadding(0, Dp(10), 0, 0);
+        note.SetPadding(0, Dp(10), 0, Dp(12));
         body.AddView(note);
+
+        Dialog? dlg = null;
+        var yesBtn = LauncherTheme.MakeChipButton(this, "Yes — replace with anything", true, LauncherTheme.AccentGreen);
+        MakeRepairButtonFullWidth(yesBtn);
+        yesBtn.Click += (_, _) =>
+        {
+            dlg?.Dismiss();
+            RunAnyReplaceFallback(filtered);
+        };
+        body.AddView(yesBtn);
+        var noBtn = LauncherTheme.MakeChipButton(this, "No — leave them for manual fixing", false, LauncherTheme.AccentAmber);
+        MakeRepairButtonFullWidth(noBtn);
+        noBtn.Click += (_, _) => dlg?.Dismiss();
+        body.AddView(noBtn);
+
+        var scroll = new ScrollView(this);
         scroll.AddView(body);
-        MpvComponents.ShowExpressiveSheet(this, "Consist Repair — leftovers", scroll, "Fix these manually", maxHeightPercent: 80);
+        dlg = MpvComponents.ShowExpressiveSheet(this, "Consist Repair — leftovers?", scroll,
+            repaired > 0 ? $"{repaired} file(s) repaired so far" : "No files changed yet", maxHeightPercent: 84);
+    }
+
+    /// <summary>
+    /// Runs the "anything that drives" fallback: every leftover problem is swapped with the first
+    /// same-kind stock in the scan inventory (ConsistReplacer.BuildAnyChoices) via the same
+    /// background apply job + .bak backup convention as a normal repair.
+    /// </summary>
+    private void RunAnyReplaceFallback(ConsistReplacer.Report filtered)
+    {
+        if (ConsistRepairJob.IsRunning)
+        {
+            SetStatusBanner("Another repair job is already running — try again in a moment.", LauncherTheme.AccentAmber);
+            return;
+        }
+        var choices = ConsistReplacer.BuildAnyChoices(filtered);
+        if (choices.Values.All(v => v == null))
+        {
+            SetStatusBanner("No locomotives or coaches available to substitute — install some stock first.", LauncherTheme.AccentAmber);
+            return;
+        }
+
+        if (_repairApplyBtn != null)
+        {
+            _repairApplyBtn.Enabled = false;
+            LauncherTheme.StyleChipButton(this, _repairApplyBtn, false, LauncherTheme.AccentGreen);
+        }
+        SetStatusBanner("Consist repair: swapping leftovers with any compatible stock…", LauncherTheme.AccentCyan);
+        SetInlineRepairStatus("Last-resort swap running on a background thread — originals stay backed up as .bak.");
+
+        ConsistRepairJob.RunApply(filtered, choices, repaired =>
+        {
+            if (IsDestroyed || IsFinishing) return;
+            RunOnUiThread(() =>
+            {
+                var still = new List<string>();
+                for (int i = 0; i < filtered.Problems.Count; i++)
+                {
+                    var prob = filtered.Problems[i];
+                    if (!choices.TryGetValue(i, out var sel) || sel == null)
+                        still.Add($"{(prob.Kind == "Engine" ? "Loco" : "Coach")} '{prob.Name}' ({prob.Folder})");
+                }
+
+                if (still.Count == 0)
+                {
+                    _repairReport = null;
+                    _manualSelections.Clear();
+                    RenderRepairResults();
+                    UpdateRepairApplyButton();
+                    SetInlineRepairStatus($"All leftovers swapped with any compatible stock — {repaired} file(s) rewritten. Restore anytime from the .bak copies.");
+                    SetStatusBanner($"Every leftover replaced — {repaired} file(s) repaired. The consists can run now.", LauncherTheme.AccentGreen);
+                    ShowToast("Leftovers replaced with any compatible stock.");
+                }
+                else
+                {
+                    // Extremely rare: inventory had no stock of some role at all. Keep the filtered
+                    // report (Manual mode) so the user still sees what remains.
+                    RenderRepairResults();
+                    UpdateRepairApplyButton();
+                    SetInlineRepairStatus($"{repaired} file(s) rewritten — {still.Count} item(s) still missing (no stock of that kind installed).");
+                    SetStatusBanner($"{still.Count} item(s) could not be swapped — no matching stock installed.", LauncherTheme.AccentAmber);
+                }
+            });
+        });
     }
 
     private void SelectTab(int index)
