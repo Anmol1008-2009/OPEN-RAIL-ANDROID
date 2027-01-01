@@ -2902,13 +2902,25 @@ public class LauncherActivity : AndroidGameActivity
     private View BuildConsistRepairTab()
     {
         var p = MpvThemeEngine.Current;
+        // Root = [scrollable content] + [FIXED bottom Replace bar]. The Replace button used to sit
+        // at the very bottom of a long scroll and got missed ("there's no button"); pinning it makes
+        // it always visible.
+        var root = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        // Reserve clearance for the floating bottom nav pill (56dp tall + ~14dp margin, drawn
+        // OVER the panels) so the fixed Replace bar never hides behind it — in v0.6.16 the
+        // apply card sat right in that zone and users literally could not find it.
+        root.SetPadding(0, 0, 0, Dp(72));
         var scroll = new ScrollView(this)
         {
             FillViewport = true,
-            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f)
         };
         var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        panel.SetPadding(0, 0, Dp(2), Dp(12));
+        panel.SetPadding(0, Dp(4), Dp(2), Dp(4));
 
         // Hero card: title + description + Auto/Manual mode toggle + scan action.
         var hero = LauncherTheme.MakeCard(this, panel, null, null, 12);
@@ -2925,15 +2937,15 @@ public class LauncherActivity : AndroidGameActivity
         _repairModeRefresh = modeRefresh;
         hero.AddView(modeRow);
         var modeHint = RepairText(_repairManualMode
-            ? "Manual: tap a replacement for each missing item, or Skip it."
-            : "Auto: apply the single best compatible match for each missing item.", 12f, p.OnSurfaceVariant);
+            ? "Manual: tap a replacement chip on each missing item (or Skip it), then press REPLACE below."
+            : "Auto: replace each missing item with its single best compatible match.", 12f, p.OnSurfaceVariant);
         modeHint.SetPadding(0, Dp(6), 0, 0);
         hero.AddView(modeHint);
         _repairModeHint = modeHint;
 
         var scanWrap = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         scanWrap.SetPadding(0, Dp(12), 0, 0);
-        _repairScanBtn = LauncherTheme.MakeChipButton(this, "Scan my consists", true, LauncherTheme.AccentGreen);
+        _repairScanBtn = LauncherTheme.MakeChipButton(this, "Scan my consists", true, LauncherTheme.AccentCyan);
         MakeRepairButtonFullWidth(_repairScanBtn);
         _repairScanBtn.Click += (_, _) => RunConsistRepairScan();
         scanWrap.AddView(_repairScanBtn);
@@ -2950,20 +2962,30 @@ public class LauncherActivity : AndroidGameActivity
         _repairResultsGroup.Visibility = ViewStates.Gone;
         panel.AddView(_repairResultsGroup);
 
-        // Apply action card.
-        var actCard = LauncherTheme.MakeCard(this, panel, null, null, 12);
-        _repairApplyBtn = LauncherTheme.MakeChipButton(this, "Fix all automatically", false, LauncherTheme.AccentGreen);
+        scroll.AddView(panel);
+        root.AddView(scroll);
+
+        // Fixed bottom Replace bar — always visible, never buried under results.
+        var bottomBar = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        bottomBar.SetPadding(Dp(14), Dp(8), Dp(14), Dp(10));
+        bottomBar.SetBackgroundColor(MpvThemeEngine.WithAlpha(p.SurfaceContainerHigh, 0.97f));
+        _repairApplyBtn = LauncherTheme.MakeChipButton(this, "Replace", false, LauncherTheme.AccentGreen);
         MakeRepairButtonFullWidth(_repairApplyBtn);
         _repairApplyBtn.Enabled = false;
         _repairApplyBtn.Click += (_, _) => RunConsistRepairApply();
-        actCard.AddView(_repairApplyBtn);
-        _repairInlineStatus = RepairText(string.Empty, 12f, p.OnSurfaceVariant);
-        _repairInlineStatus.SetPadding(0, Dp(8), 0, 0);
-        actCard.AddView(_repairInlineStatus);
+        bottomBar.AddView(_repairApplyBtn);
+        _repairInlineStatus = RepairText(string.Empty, 11.5f, p.OnSurfaceVariant);
+        _repairInlineStatus.Gravity = GravityFlags.CenterHorizontal;
+        _repairInlineStatus.SetPadding(0, Dp(6), 0, 0);
+        bottomBar.AddView(_repairInlineStatus);
+        root.AddView(bottomBar);
 
-        scroll.AddView(panel);
-        _tabPanels.Add(scroll);
-        return scroll;
+        _tabPanels.Add(root);
+        // Re-sync with persisted state: a theme rebuild recreates these widgets but keeps
+        // _repairReport/_repairManualMode, so restore the results view + Replace button state.
+        RenderRepairResults();
+        UpdateRepairApplyButton();
+        return root;
     }
 
     private TextView RepairText(string text, float size, Color color, bool bold = false)
@@ -2974,8 +2996,8 @@ public class LauncherActivity : AndroidGameActivity
         _repairManualMode = manual;
         if (_repairModeHint != null)
             _repairModeHint.Text = manual
-                ? "Manual: tap a replacement for each missing item, or Skip it."
-                : "Auto: apply the single best compatible match for each missing item.";
+                ? "Manual: tap a replacement chip on each missing item (or Skip it), then press REPLACE below."
+                : "Auto: replace each missing item with its single best compatible match.";
         RenderRepairResults();
         UpdateRepairApplyButton();
     }
@@ -2984,23 +3006,27 @@ public class LauncherActivity : AndroidGameActivity
     {
         var report = _repairReport;
         if (_repairApplyBtn == null) return;
+        bool enabled;
         if (report == null || ConsistRepairJob.IsRunning || report.Problems.Count == 0)
         {
-            _repairApplyBtn.Enabled = false;
-            _repairApplyBtn.Text = _repairManualMode ? "Apply selected" : "Fix all automatically";
-            return;
+            enabled = false;
+            _repairApplyBtn.Text = "Replace";
         }
-        if (_repairManualMode)
+        else if (_repairManualMode)
         {
             int n = _manualSelections.Values.Count(v => v != null);
-            _repairApplyBtn.Text = n > 0 ? $"Apply selected ({n})" : "Apply selected";
-            _repairApplyBtn.Enabled = n > 0;
+            enabled = n > 0;
+            _repairApplyBtn.Text = n > 0 ? $"Replace {n} item{(n == 1 ? "" : "s")}" : "Replace";
         }
         else
         {
-            _repairApplyBtn.Text = report.Fixes.Count > 0 ? $"Fix all automatically ({report.Fixes.Count})" : "Fix all automatically";
-            _repairApplyBtn.Enabled = report.Fixes.Count > 0;
+            enabled = report.Fixes.Count > 0;
+            _repairApplyBtn.Text = enabled ? $"Replace all ({report.Fixes.Count})" : "Replace";
         }
+        _repairApplyBtn.Enabled = enabled;
+        // Keep the chip's visual weight in sync with its enabled state so the primary action is
+        // unmistakable once a scan has something to replace (v0.6.16 hid it under the scroll).
+        LauncherTheme.StyleChipButton(this, _repairApplyBtn, enabled, LauncherTheme.AccentGreen);
     }
 
     private void SelectManualCandidate(int problemIndex, ConsistReplacer.StockItem? item)
@@ -3077,7 +3103,7 @@ public class LauncherActivity : AndroidGameActivity
                 }
                 else
                 {
-                    SetInlineRepairStatus($"{report.Problems.Count} missing · {report.Fixes.Count} replaceable — pick Auto or Manual below, then apply.");
+                    SetInlineRepairStatus($"{report.Problems.Count} missing · {report.Fixes.Count} replaceable — pick Auto or Manual, then press REPLACE below.");
                     SetStatusBanner($"Scan complete — {report.Problems.Count} missing, {report.Fixes.Count} replaceable.", LauncherTheme.AccentAmber);
                 }
             });
@@ -3168,8 +3194,8 @@ public class LauncherActivity : AndroidGameActivity
                     card.AddView(hscroll);
 
                     var detail = sel != null
-                        ? RepairText($"→ {sel.Folder}/{sel.Name} · {ConsistReplacer.DescribeReplacement(prob, sel)}", 12f, p.Primary)
-                        : RepairText("→ skipped — this entry is left unchanged", 12f, p.OnSurfaceVariant);
+                        ? RepairText($"Replacing with {sel.Folder}/{sel.Name} · {ConsistReplacer.DescribeReplacement(prob, sel)}", 12f, p.Primary)
+                        : RepairText("Skipping — this entry is left unchanged", 12f, p.OnSurfaceVariant);
                     detail.SetPadding(0, Dp(8), 0, 0);
                     card.AddView(detail);
                 }
@@ -3204,7 +3230,11 @@ public class LauncherActivity : AndroidGameActivity
             }
         }
 
-        if (_repairApplyBtn != null) _repairApplyBtn.Enabled = false;
+        if (_repairApplyBtn != null)
+        {
+            _repairApplyBtn.Enabled = false;
+            LauncherTheme.StyleChipButton(this, _repairApplyBtn, false, LauncherTheme.AccentGreen);
+        }
         SetStatusBanner("Consist repair: applying…", LauncherTheme.AccentCyan);
         SetInlineRepairStatus("Patching .con files on a background thread — originals are backed up to .bak.");
 
@@ -3252,7 +3282,7 @@ public class LauncherActivity : AndroidGameActivity
                     _repairModeRefresh?.Invoke(1);
                     RenderRepairResults();
                     UpdateRepairApplyButton();
-                    SetInlineRepairStatus("Leftovers are shown in Manual mode — pick a replacement or Skip each, then Apply.");
+                    SetInlineRepairStatus("Leftovers are shown in Manual mode — pick a replacement or Skip each, then press REPLACE.");
                     SetStatusBanner($"{repaired} file(s) repaired — {unreplaced.Count} item(s) could NOT be replaced.", LauncherTheme.AccentAmber);
                     ShowUnreplacedDialog(unreplaced, repaired);
                 }

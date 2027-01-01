@@ -326,6 +326,7 @@ internal static class ConsistReplacer
         string missingText = problem.Folder + " " + problem.Name;
         string missingStd = StandardOf(missingText);
         string missingCat = CoachCategory(problem.Folder, problem.Name);
+        string missingBase = BaseName(problem.Name);
 
         var scored = new List<(StockItem item, int score)>();
         foreach (var item in inventory)
@@ -333,7 +334,8 @@ internal static class ConsistReplacer
             if (item.IsEngine != wantEngine) continue;
             if (string.Equals(item.Folder, problem.Folder, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(item.Name, problem.Name, StringComparison.OrdinalIgnoreCase)) continue;
-            int score = ScoreMatch(missingText, item.Folder + " " + item.Name, missingStd, StandardOf(item.Folder + " " + item.Name), missingCat, CoachCategory(item.Folder, item.Name));
+            int score = ScoreMatch(missingText, item.Folder + " " + item.Name, missingStd, StandardOf(item.Folder + " " + item.Name),
+                missingCat, CoachCategory(item.Folder, item.Name), missingBase, BaseName(item.Name));
             if (score <= 0) continue;
             scored.Add((item, score));
         }
@@ -347,13 +349,22 @@ internal static class ConsistReplacer
         return ok;
     }
 
-    private static int ScoreMatch(string missingText, string candidateText, string missingStd, string candStd, string missingCat, string candCat)
+    private static int ScoreMatch(string missingText, string candidateText, string missingStd, string candStd,
+        string missingCat, string candCat, string missingBase, string candBase)
     {
         // Hard rule: never mix LHB with ICF (or any two different known standards).
         if (missingStd.Length > 0 && candStd.Length > 0 && !string.Equals(missingStd, candStd, StringComparison.OrdinalIgnoreCase))
             return -1;
 
         int score = 0;
+        // Same-class base match with AI/player variant tokens stripped: WAP4_AI ≡ WAP4, WAP-4 ≡ WAP4.
+        // A consist's AI variant and the user's plain model are the same class, so this ranks the
+        // plain model to the top of the candidate list (auto mode replaces it directly).
+        if (missingBase.Length >= 3 && string.Equals(missingBase, candBase, StringComparison.OrdinalIgnoreCase))
+            score += 40;
+        else if (missingBase.Length >= 3 && candBase.Length >= 3
+            && (missingBase.Contains(candBase, StringComparison.OrdinalIgnoreCase) || candBase.Contains(missingBase, StringComparison.OrdinalIgnoreCase)))
+            score += 12;
         // IR coach category (3A/SLR/EOG/…): strong preference; mild penalty when both known but different.
         if (missingCat.Length > 0 && candCat.Length > 0)
             score += string.Equals(missingCat, candCat, StringComparison.OrdinalIgnoreCase) ? 30 : -10;
@@ -380,6 +391,11 @@ internal static class ConsistReplacer
         string pcat = CoachCategory(problem.Folder, problem.Name);
         if (cat.Length > 0 && string.Equals(cat, pcat, StringComparison.OrdinalIgnoreCase))
             return (std.Length > 0 ? std + " · " : "") + cat + " coach — same class";
+        // AI/player variant equivalence: WAP4_AI ≡ WAP4 (same class, plain model owned).
+        string bItem = BaseName(item.Name), bProb = BaseName(problem.Name);
+        if (bItem.Length >= 3 && string.Equals(bItem, bProb, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(item.Name, problem.Name, StringComparison.OrdinalIgnoreCase))
+            return $"same class as your {item.Name} ({problem.Name} is a variant of it)";
         if (std.Length > 0 && string.Equals(std, StandardOf(problem.Folder + " " + problem.Name), StringComparison.OrdinalIgnoreCase))
             return $"same family + {std} standard";
         return "compatible " + (item.IsEngine ? "locomotive" : "coach");
@@ -409,6 +425,30 @@ internal static class ConsistReplacer
             if (char.IsLetterOrDigit(ch)) sb.Append(char.ToUpperInvariant(ch));
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Base model name with AI/player variant tokens stripped and separators folded away, so
+    /// WAP4_AI, WAP-4-AI and "WAP4 Player" all collapse to WAP4. A downloaded activity often
+    /// references the AI variant of a loco the user owns in plain form — same class, so the
+    /// plain model is a valid replacement. Variant tokens are dropped wherever they appear
+    /// (prefix or suffix); at least one name token always survives.
+    /// </summary>
+    private static string BaseName(string name)
+    {
+        string s = name.ToUpperInvariant().Replace('-', ' ').Replace('_', ' ').Replace('.', ' ');
+        var sb = new StringBuilder(name.Length);
+        foreach (var word in s.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (IsVariantToken(word)) continue;
+            foreach (var ch in word)
+                if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    private static bool IsVariantToken(string word) =>
+        word is "AI" or "AIs" or "AI1" or "AI2" or "AI3" or "AI4"
+            or "PLAYER" or "PLAYERS" or "P1" or "P2" or "P3" or "P4";
 }
 
 /// <summary>
