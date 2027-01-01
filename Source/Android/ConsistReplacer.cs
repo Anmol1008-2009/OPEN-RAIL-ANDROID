@@ -26,6 +26,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using ORTS.Common;
+using System.Threading.Tasks;
 using IOPath = System.IO.Path;
 
 namespace Orts.Android;
@@ -48,6 +49,10 @@ internal static class ConsistReplacer
     {
         public readonly List<Problem> Problems = new();
         public readonly List<Fix> Fixes = new();
+        // Ranked compatible replacements per Problem (parallel index). Candidates[i] may be empty
+        // (no compatible stock installed). Candidates[i][0] is the auto pick; manual mode lets the
+        // user choose any entry (or skip). Inspired by Railverse's preview_con_replacements flow.
+        public readonly List<List<StockItem>> Candidates = new();
         public int ScannedConsists;
         public int InstalledStock;
     }
@@ -59,16 +64,24 @@ internal static class ConsistReplacer
         @"(Engine|Wagon|Eot)Data\s*\(\s*(""[^""]*""|[^\s)]+)\s+(""[^""]*""|[^\s)]+)\s*\)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>Scan consists against the installed trainsets. Never writes anything.</summary>
-    public static Report Scan(IReadOnlyList<string> contentRoots, IReadOnlyList<string> consistFiles)
+    /// <summary>Scan consists against the installed trainsets. Never writes anything.
+    /// The optional <paramref name="progress"/> receives (percent 0-100, status text); it exists so
+    /// the launcher can drive the Dynamic-Island pill while the scan runs on a background thread.
+    /// NEVER call Scan on the UI thread: inventorying a large trainset tree (multi-GB folders,
+    /// thousands of files) can take tens of seconds and would ANR the launcher.</summary>
+    public static Report Scan(IReadOnlyList<string> contentRoots, IReadOnlyList<string> consistFiles, Action<int, string>? progress = null)
     {
         var report = new Report();
-        var inventory = BuildInventory(contentRoots);
+        progress?.Invoke(0, "Inventorying installed trainsets…");
+        var inventory = BuildInventory(contentRoots, progress);
         report.InstalledStock = inventory.Count;
 
-        foreach (var con in consistFiles)
+        int total = consistFiles.Count;
+        for (int ci = 0; ci < total; ci++)
         {
+            var con = consistFiles[ci];
             report.ScannedConsists++;
+            progress?.Invoke(40 + (int)(59.0 * ci / Math.Max(1, total)), $"Scanning consist {ci + 1}/{total}…");
             try
             {
                 if (!File.Exists(con)) continue;
@@ -82,25 +95,49 @@ internal static class ConsistReplacer
                     var problem = new Problem(con, i, kind, folder, name,
                         $"missing {(kind == "Engine" ? "locomotive" : "coach")} ({folder}/{name})");
                     report.Problems.Add(problem);
-                    var fix = SuggestReplacement(problem, inventory, contentRoots);
-                    if (fix != null) report.Fixes.Add(fix);
+                    var cands = GetCandidates(inventory, problem, contentRoots, 8);
+                    report.Candidates.Add(cands);
+                    if (cands.Count > 0)
+                        report.Fixes.Add(new Fix(problem, cands[0], 0, DescribeMatch(cands[0], problem)));
                 }
             }
             catch { /* a malformed .con is simply skipped */ }
         }
+        progress?.Invoke(100, "Scan complete");
         return report;
     }
 
+    /// <summary>Auto mode: apply each problem's top-ranked candidate. Backs up every touched .con to .bak.</summary>
+    public static int ApplyRepairs(Report report, Action<int, string>? progress = null)
+        => ApplyRepairs(report, null, progress);
+
     /// <summary>
-    /// Apply the proposed substitutions in-place. Each touched .con is backed up to .bak first.
-    /// Returns the number of files repaired.
+    /// Apply replacements in-place. When <paramref name="manualChoices"/> is null (auto mode) each
+    /// problem's top candidate (report.Fixes) is used. Otherwise manual mode: the dictionary maps
+    /// problem index -> chosen StockItem (a missing key or null value means "skip this one"). Every
+    /// touched .con is backed up to .bak first. Returns the number of files repaired.
     /// </summary>
-    public static int ApplyRepairs(Report report)
+    public static int ApplyRepairs(Report report, Dictionary<int, StockItem?>? manualChoices, Action<int, string>? progress = null)
     {
-        var byFile = report.Fixes.GroupBy(f => f.Problem.ConsistPath, StringComparer.OrdinalIgnoreCase);
-        int repaired = 0;
-        foreach (var group in byFile)
+        List<Fix> effective;
+        if (manualChoices == null)
         {
+            effective = report.Fixes;
+        }
+        else
+        {
+            effective = new List<Fix>();
+            for (int i = 0; i < report.Problems.Count; i++)
+                if (manualChoices.TryGetValue(i, out var sel) && sel != null)
+                    effective.Add(new Fix(report.Problems[i], sel, 0, DescribeMatch(sel, report.Problems[i])));
+        }
+
+        var groups = effective.GroupBy(f => f.Problem.ConsistPath, StringComparer.OrdinalIgnoreCase).ToList();
+        int repaired = 0;
+        for (int gi = 0; gi < groups.Count; gi++)
+        {
+            var group = groups[gi];
+            progress?.Invoke((int)(100.0 * gi / Math.Max(1, groups.Count)), $"Patching consist {gi + 1}/{groups.Count}…");
             try
             {
                 string path = group.Key;
@@ -118,6 +155,7 @@ internal static class ConsistReplacer
             }
             catch { /* skip a file we cannot patch */ }
         }
+        progress?.Invoke(100, "Repair complete");
         return repaired;
     }
 
@@ -196,29 +234,42 @@ internal static class ConsistReplacer
         return false;
     }
 
-    private static List<StockItem> BuildInventory(IReadOnlyList<string> contentRoots)
+    private static List<StockItem> BuildInventory(IReadOnlyList<string> contentRoots, Action<int, string>? progress)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<StockItem>();
+
+        // Collect every trainset folder first (cheap metadata), then walk files with progress
+        // reports so the caller can show a live percentage.
+        var trainsetDirs = new List<string>();
         foreach (var root in contentRoots)
         {
-            string trainsetDir;
-            try { trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET")); }
-            catch { continue; }
-            if (!Directory.Exists(trainsetDir)) continue;
-            foreach (var folder in SafeEnumerateDirectories(trainsetDir))
+            try
             {
-                string folderName = IOPath.GetFileName(folder);
-                foreach (var file in SafeEnumerateFiles(folder))
-                {
-                    string ext = IOPath.GetExtension(file).ToLowerInvariant();
-                    if (ext != ".eng" && ext != ".wag") continue;
-                    string name = IOPath.GetFileNameWithoutExtension(file);
-                    if (!seen.Add(folderName + "/" + name + ext)) continue;
-                    list.Add(new StockItem(folderName, name, ext == ".eng", file));
-                }
+                var trainsetDir = FileSystemCompat.ResolvePath(IOPath.Combine(root, "TRAINS", "TRAINSET"));
+                if (!Directory.Exists(trainsetDir)) continue;
+                trainsetDirs.AddRange(SafeEnumerateDirectories(trainsetDir));
+            }
+            catch { }
+        }
+
+        int dirCount = trainsetDirs.Count;
+        for (int i = 0; i < dirCount; i++)
+        {
+            if ((i & 7) == 0)
+                progress?.Invoke((int)(40.0 * i / Math.Max(1, dirCount)), $"Inventorying trainsets {i + 1}/{dirCount}…");
+            string folder = trainsetDirs[i];
+            string folderName = IOPath.GetFileName(folder);
+            foreach (var file in SafeEnumerateFiles(folder))
+            {
+                string ext = IOPath.GetExtension(file).ToLowerInvariant();
+                if (ext != ".eng" && ext != ".wag") continue;
+                string name = IOPath.GetFileNameWithoutExtension(file);
+                if (!seen.Add(folderName + "/" + name + ext)) continue;
+                list.Add(new StockItem(folderName, name, ext == ".eng", file));
             }
         }
+        progress?.Invoke(40, "Inventory complete");
         return list;
     }
 
@@ -231,52 +282,105 @@ internal static class ConsistReplacer
         try { return Directory.EnumerateFiles(path).ToList(); } catch { return Array.Empty<string>(); }
     }
 
-    private static Fix? SuggestReplacement(Problem problem, List<StockItem> inventory, IReadOnlyList<string> contentRoots)
+    /// <summary>
+    /// IR coach category from folder+name (inspired by Railverse's vg_mapper / con_replacer keyword
+    /// rules, written fresh). Conservative, most-specific-first so ambiguous short codes can't
+    /// misfire. Returns "" when the stock isn't a recognisable IR coach type (e.g. locomotives).
+    /// </summary>
+    private static string CoachCategory(string folder, string name)
+    {
+        string s = (folder + " " + name).ToUpperInvariant();
+        if (Any(s, "EOG", "LPR", "GENERATOR", "POWER_CAR")) return "EOG";
+        if (Any(s, "SLR", "LDS", "SLRD")) return "SLR";                                  // guard/brake van, before SL
+        if (Any(s, "HUMSAFAR")) return "3E";
+        if (Any(s, "AC_3_TIER_ECONOMY", "3_TIER_ECONOMY", "THIRD_AC")) return "3E";
+        if (Any(s, "HCPV", "PARCEL", "VPU", "LUGGAGE", "BAGGAGE")) return "HCPV";
+        if (Any(s, "PANTRY", "DINING")) return "PC";
+        if (Any(s, "AC_FIRST_CUM", "AC12")) return "HA";
+        if (Any(s, "AC_3_TIER", "3_TIER", "3AC", "AC3", "3A", "3T_")) return "3A";
+        if (Any(s, "AC_2_TIER", "2_TIER", "2AC", "AC2", "2A", "AC2WW")) return "2A";
+        if (Any(s, "AC_FIRST", "FIRST_AC", "AC1", "1A", "_FC")) return "1A";
+        if (Any(s, "SLEEPER", "SLP")) return "SL";
+        if (Any(s, "VISTADOME")) return "EV";
+        if (Any(s, "ANUBHUTI")) return "EA";
+        if (Any(s, "EXEC", "CHAIRCAR_AC_FIRST")) return "EC";
+        if (Any(s, "CHAIRCAR", "CHAIR_CAR")) return "CC";
+        if (Any(s, "SECONDCLASS", "SECOND_CLASS", "UNRESERVED", "GSDD", "GENERAL")) return "GEN";
+        return "";
+    }
+
+    private static bool Any(string s, params string[] keys)
+    {
+        foreach (var k in keys) if (s.Contains(k, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Ranked compatible replacements for a missing item (best first). Role-locked (engine→engine,
+    /// coach→coach), never mixes LHB/ICF, and prefers same IR coach category + family + standard.
+    /// Only returns items that truly resolve on disk.
+    /// </summary>
+    private static List<StockItem> GetCandidates(List<StockItem> inventory, Problem problem, IReadOnlyList<string> contentRoots, int max)
     {
         bool wantEngine = problem.Kind == "Engine";
-        string targetStandard = StandardOf(problem.Folder + " " + problem.Name);
+        string missingText = problem.Folder + " " + problem.Name;
+        string missingStd = StandardOf(missingText);
+        string missingCat = CoachCategory(problem.Folder, problem.Name);
 
-        StockItem? best = null; int bestScore = 0; string bestWhy = "";
+        var scored = new List<(StockItem item, int score)>();
         foreach (var item in inventory)
         {
             if (item.IsEngine != wantEngine) continue;
             if (string.Equals(item.Folder, problem.Folder, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(item.Name, problem.Name, StringComparison.OrdinalIgnoreCase)) continue;
-
-            int score = ScoreMatch(problem.Folder + " " + problem.Name, item.Folder + " " + item.Name, targetStandard, StandardOf(item.Folder + " " + item.Name));
+            int score = ScoreMatch(missingText, item.Folder + " " + item.Name, missingStd, StandardOf(item.Folder + " " + item.Name), missingCat, CoachCategory(item.Folder, item.Name));
             if (score <= 0) continue;
-            if (score > bestScore) { bestScore = score; best = item; bestWhy = DescribeMatch(item, targetStandard); }
+            scored.Add((item, score));
         }
 
-        if (best == null) return null;
-        if (!ResolveStock(contentRoots, best.Folder, best.Name, best.IsEngine)) return null;
-        return new Fix(problem, best, bestScore, bestWhy);
+        var ok = new List<StockItem>();
+        foreach (var it in scored.OrderByDescending(x => x.score).Select(x => x.item))
+        {
+            if (ResolveStock(contentRoots, it.Folder, it.Name, it.IsEngine)) ok.Add(it);
+            if (ok.Count >= max) break;
+        }
+        return ok;
     }
 
-    private static int ScoreMatch(string missingText, string candidateText, string missingStd, string candStd)
+    private static int ScoreMatch(string missingText, string candidateText, string missingStd, string candStd, string missingCat, string candCat)
     {
         // Hard rule: never mix LHB with ICF (or any two different known standards).
         if (missingStd.Length > 0 && candStd.Length > 0 && !string.Equals(missingStd, candStd, StringComparison.OrdinalIgnoreCase))
             return -1;
 
         int score = 0;
-        var a = Tokens(missingText);
-        var b = Tokens(candidateText);
-        score += a.Intersect(b, StringComparer.OrdinalIgnoreCase).Count() * 10;
-
+        // IR coach category (3A/SLR/EOG/…): strong preference; mild penalty when both known but different.
+        if (missingCat.Length > 0 && candCat.Length > 0)
+            score += string.Equals(missingCat, candCat, StringComparison.OrdinalIgnoreCase) ? 30 : -10;
+        // Same coach standard (LHB/ICF/…).
+        if (missingStd.Length > 0 && string.Equals(missingStd, candStd, StringComparison.OrdinalIgnoreCase))
+            score += 15;
+        // Token overlap (model family words).
+        score += Tokens(missingText).Intersect(Tokens(candidateText), StringComparer.OrdinalIgnoreCase).Count() * 10;
+        // Compressed family match (WAP4 ~ WAP-4 ~ WAP4V1).
         string ca = Compress(missingText), cb = Compress(candidateText);
         if (ca.Length >= 3 && cb.Length >= 3 && (ca.Equals(cb, StringComparison.OrdinalIgnoreCase) || ca.Contains(cb) || cb.Contains(ca)))
-            score += 25; // strong family match (WAP4 ~ WAP-4 ~ WAP4V1)
-
-        if (missingStd.Length > 0 && string.Equals(missingStd, candStd, StringComparison.OrdinalIgnoreCase))
-            score += 15; // same coach standard (LHB/ICF/...)
+            score += 25;
 
         return score;
     }
 
-    private static string DescribeMatch(StockItem item, string std)
+    /// <summary>Public one-liner for the UI: why this replacement fits (category / standard / family).</summary>
+    public static string DescribeReplacement(Problem problem, StockItem item) => DescribeMatch(item, problem);
+
+    private static string DescribeMatch(StockItem item, Problem problem)
     {
-        if (std.Length > 0 && string.Equals(std, StandardOf(item.Folder + " " + item.Name), StringComparison.OrdinalIgnoreCase))
+        string cat = CoachCategory(item.Folder, item.Name);
+        string std = StandardOf(item.Folder + " " + item.Name);
+        string pcat = CoachCategory(problem.Folder, problem.Name);
+        if (cat.Length > 0 && string.Equals(cat, pcat, StringComparison.OrdinalIgnoreCase))
+            return (std.Length > 0 ? std + " · " : "") + cat + " coach — same class";
+        if (std.Length > 0 && string.Equals(std, StandardOf(problem.Folder + " " + problem.Name), StringComparison.OrdinalIgnoreCase))
             return $"same family + {std} standard";
         return "compatible " + (item.IsEngine ? "locomotive" : "coach");
     }
@@ -304,5 +408,94 @@ internal static class ConsistReplacer
         foreach (var ch in text)
             if (char.IsLetterOrDigit(ch)) sb.Append(char.ToUpperInvariant(ch));
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// Runs consist scan/repair on a background thread so the launcher UI can never ANR
+/// (inventorying a large trainset tree takes tens of seconds). Progress is surfaced through
+/// the same Dynamic-Island pill TS-01/TS-02 use, throttled to ~5 updates/second.
+/// StateChanged fires from the background thread; subscribers must marshal to the UI thread.
+/// </summary>
+internal static class ConsistRepairJob
+{
+    public static volatile bool IsRunning;
+    public static volatile int Percent;
+    public static volatile string StatusText = "Idle";
+    public static event Action? StateChanged;
+
+    static long _lastPushMs;
+
+    static void PushProgress(int pct, string status)
+    {
+        Percent = Math.Clamp(pct, 0, 100);
+        StatusText = status;
+        long now = Environment.TickCount64;
+        if (pct >= 100 || now - _lastPushMs >= 200)
+        {
+            _lastPushMs = now;
+            StateChanged?.Invoke();
+        }
+    }
+
+    public static void RunScan(IReadOnlyList<string> roots, IReadOnlyList<string> consists, Action<ConsistReplacer.Report?> onCompleted)
+    {
+        if (IsRunning) return;
+        IsRunning = true;
+        Percent = 0;
+        StatusText = "Starting scan…";
+        StateChanged?.Invoke();
+        Task.Run(() =>
+        {
+            ConsistReplacer.Report? report = null;
+            try
+            {
+                report = ConsistReplacer.Scan(roots, consists, PushProgress);
+            }
+            catch
+            {
+                report = null;
+            }
+            finally
+            {
+                IsRunning = false;
+                Percent = 100;
+                StatusText = report == null ? "Scan failed" : "Scan complete";
+                StateChanged?.Invoke();
+            }
+            onCompleted(report);
+        });
+    }
+
+    public static void RunApply(ConsistReplacer.Report report, Action<int> onCompleted)
+        => RunApply(report, null, onCompleted);
+
+    public static void RunApply(ConsistReplacer.Report report, Dictionary<int, ConsistReplacer.StockItem?>? manualChoices, Action<int> onCompleted)
+    {
+        if (IsRunning) return;
+        IsRunning = true;
+        Percent = 0;
+        StatusText = "Applying repairs…";
+        StateChanged?.Invoke();
+        Task.Run(() =>
+        {
+            int repaired = 0;
+            try
+            {
+                repaired = ConsistReplacer.ApplyRepairs(report, manualChoices, PushProgress);
+            }
+            catch
+            {
+                repaired = 0;
+            }
+            finally
+            {
+                IsRunning = false;
+                Percent = 100;
+                StatusText = "Repair complete";
+                StateChanged?.Invoke();
+            }
+            onCompleted(repaired);
+        });
     }
 }

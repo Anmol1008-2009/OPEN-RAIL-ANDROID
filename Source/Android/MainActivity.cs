@@ -40,7 +40,7 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.13-local (Consist Repair tab + F2 save fix + cab stall diagnostics) 2027-01-01");
+        Console.WriteLine("BuildStamp: v0.6.15-local (Consist Repair: Auto/Manual modes + IR coach-category matching + no-ANR background scan + island-pill %) 2027-01-01");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
         CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");

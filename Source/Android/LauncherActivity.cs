@@ -172,7 +172,20 @@ public class LauncherActivity : AndroidGameActivity
 
     // Consist Repair tab state
     private ConsistReplacer.Report? _repairReport;
-    private LinearLayout? _repairResults;
+    private Button? _repairScanBtn;
+    private Button? _repairApplyBtn;
+    private Button? _repairAutoChip;
+    private Button? _repairManualChip;
+    private LinearLayout? _repairSummaryCard;
+    private TextView? _repairSummaryText;
+    private LinearLayout? _repairResultsGroup;
+    private TextView? _repairInlineStatus;
+    private TextView? _repairModeHint;
+    private bool _repairManualMode;
+    // Manual mode: problem index -> chosen replacement (null = user skipped it). Defaults to the
+    // top-ranked candidate after each scan; the user can tap any other candidate or Skip.
+    private readonly Dictionary<int, ConsistReplacer.StockItem?> _manualSelections = new();
+    private Action? _repairStateListener;
     private readonly List<StockEntry> _allStock = new();
     private readonly List<StockEntry> _filteredStock = new();
     private readonly List<BuilderCarItem> _builderCars = new();
@@ -455,6 +468,8 @@ public class LauncherActivity : AndroidGameActivity
         _metricsCache.ClearAll();
         if (_optimizerStateListener != null)
             TrainsetOptimizerService.StateChanged -= _optimizerStateListener;
+        if (_repairStateListener != null)
+            ConsistRepairJob.StateChanged -= _repairStateListener;
         try { _storageDialog?.Dismiss(); } catch { }
         _storageDialog = null;
         base.OnDestroy();
@@ -1473,8 +1488,12 @@ public class LauncherActivity : AndroidGameActivity
 
         if (_optimizerStateListener != null)
             TrainsetOptimizerService.StateChanged -= _optimizerStateListener;
+        if (_repairStateListener != null)
+            ConsistRepairJob.StateChanged -= _repairStateListener;
         _optimizerStateListener = () => RunOnUiThread(UpdateOptimizerPill);
         TrainsetOptimizerService.StateChanged += _optimizerStateListener;
+        _repairStateListener = () => RunOnUiThread(UpdateOptimizerPill);
+        ConsistRepairJob.StateChanged += _repairStateListener;
 
         UpdateOptimizerPill();
     }
@@ -1491,6 +1510,16 @@ public class LauncherActivity : AndroidGameActivity
             _optimizerPillTitle.Text = $"{TrainsetOptimizerService.ActiveLabel} · {TrainsetOptimizerService.StatusText}";
             _optimizerPillPercent.Text = $"{pct}%";
             _optimizerPillBar.Progress = pct;
+        }
+        else if (ConsistRepairJob.IsRunning)
+        {
+            // Consist Repair scan/apply runs on a background thread; mirror its live %
+            // onto the same Dynamic-Island pill TS-01/TS-02 use.
+            _optimizerPill.Visibility = ViewStates.Visible;
+            int rpct = Math.Clamp(ConsistRepairJob.Percent, 0, 100);
+            _optimizerPillTitle.Text = $"Consist Repair · {ConsistRepairJob.StatusText}";
+            _optimizerPillPercent.Text = $"{rpct}%";
+            _optimizerPillBar.Progress = rpct;
         }
         else if (!string.IsNullOrEmpty(TrainsetOptimizerService.StatusText) &&
                  TrainsetOptimizerService.StatusText != "Idle" &&
@@ -2872,102 +2901,330 @@ public class LauncherActivity : AndroidGameActivity
     private View BuildConsistRepairTab()
     {
         var p = MpvThemeEngine.Current;
-        var scroll = new ScrollView(this) { FillViewport = true };
-        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        body.SetPadding(Dp(16), Dp(16), Dp(16), Dp(96));
+        var scroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        };
+        var panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        panel.SetPadding(0, 0, Dp(2), Dp(12));
 
-        var card = LauncherTheme.MakeCard(this, body, "CONSIST REPAIR", LauncherTheme.AccentCyan, 12);
-        card.AddView(MpvComponents.MakeText(this,
-            "Scan your consists (.con) for locomotives and coaches you don't own, then swap in compatible ones you do have. Never mixes LHB with ICF. Your original .con is backed up to .bak before any change.",
-            13f, p.OnSurfaceVariant));
+        // Hero card: title + description + Auto/Manual mode toggle + scan action.
+        var hero = LauncherTheme.MakeCard(this, panel, null, null, 12);
+        hero.AddView(RepairText("Consist Repair", 22f, p.OnSurface, bold: true));
+        var desc = RepairText("Downloaded an activity with addons you don't own? Scan your consists, then swap each missing locomotive or coach for a compatible one you do have. LHB never mixes with ICF; engines only replace engines. Every .con is backed up to .bak first.", 13f, p.OnSurfaceVariant);
+        desc.SetPadding(0, Dp(6), 0, Dp(14));
+        hero.AddView(desc);
 
-        var scanBtn = LauncherTheme.MakeChipButton(this, "Scan my consists", true, LauncherTheme.AccentCyan);
-        scanBtn.Click += (_, _) => RunConsistRepairScan();
-        card.AddView(scanBtn);
+        var modeLbl = RepairText("MODE", 11f, p.OnSurfaceVariant, bold: true);
+        modeLbl.SetPadding(0, 0, 0, Dp(6));
+        hero.AddView(modeLbl);
+        var (modeRow, _) = M3EComponents.MakeSegmentedRow(this, new[] { "Auto", "Manual" }, _repairManualMode ? 1 : 0,
+            i => SetRepairMode(i == 1), LauncherTheme.AccentCyan);
+        hero.AddView(modeRow);
+        var modeHint = RepairText(_repairManualMode
+            ? "Manual: tap a replacement for each missing item, or Skip it."
+            : "Auto: apply the single best compatible match for each missing item.", 12f, p.OnSurfaceVariant);
+        modeHint.SetPadding(0, Dp(6), 0, 0);
+        hero.AddView(modeHint);
+        _repairModeHint = modeHint;
 
-        _repairResults = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        card.AddView(_repairResults);
+        var scanWrap = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        scanWrap.SetPadding(0, Dp(12), 0, 0);
+        _repairScanBtn = LauncherTheme.MakeChipButton(this, "Scan my consists", true, LauncherTheme.AccentGreen);
+        MakeRepairButtonFullWidth(_repairScanBtn);
+        _repairScanBtn.Click += (_, _) => RunConsistRepairScan();
+        scanWrap.AddView(_repairScanBtn);
+        hero.AddView(scanWrap);
 
-        var repairBtn = LauncherTheme.MakeChipButton(this, "Repair — swap missing for compatible", false, LauncherTheme.AccentGreen);
-        repairBtn.Click += (_, _) => RunConsistRepairApply();
-        card.AddView(repairBtn);
+        // Scan summary (hidden until a scan finds problems).
+        _repairSummaryCard = LauncherTheme.MakeCard(this, panel, "SCAN SUMMARY", LauncherTheme.AccentAmber, 12);
+        _repairSummaryCard.Visibility = ViewStates.Gone;
+        _repairSummaryText = RepairText(string.Empty, 13f, p.OnSurface);
+        _repairSummaryCard.AddView(_repairSummaryText);
 
-        scroll.AddView(body);
+        // Results host (auto rows or manual cards), filled by RenderRepairResults().
+        _repairResultsGroup = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _repairResultsGroup.Visibility = ViewStates.Gone;
+        panel.AddView(_repairResultsGroup);
+
+        // Apply action card.
+        var actCard = LauncherTheme.MakeCard(this, panel, null, null, 12);
+        _repairApplyBtn = LauncherTheme.MakeChipButton(this, "Fix all automatically", false, LauncherTheme.AccentGreen);
+        MakeRepairButtonFullWidth(_repairApplyBtn);
+        _repairApplyBtn.Enabled = false;
+        _repairApplyBtn.Click += (_, _) => RunConsistRepairApply();
+        actCard.AddView(_repairApplyBtn);
+        _repairInlineStatus = RepairText(string.Empty, 12f, p.OnSurfaceVariant);
+        _repairInlineStatus.SetPadding(0, Dp(8), 0, 0);
+        actCard.AddView(_repairInlineStatus);
+
+        scroll.AddView(panel);
         _tabPanels.Add(scroll);
         return scroll;
     }
 
+    private TextView RepairText(string text, float size, Color color, bool bold = false)
+        => MpvComponents.MakeText(this, text, size, color, bold ? MpvThemeEngine.BodyBold : MpvThemeEngine.BodyRegular);
+
+    private void SetRepairMode(bool manual)
+    {
+        _repairManualMode = manual;
+        if (_repairModeHint != null)
+            _repairModeHint.Text = manual
+                ? "Manual: tap a replacement for each missing item, or Skip it."
+                : "Auto: apply the single best compatible match for each missing item.";
+        RenderRepairResults();
+        UpdateRepairApplyButton();
+    }
+
+    private void UpdateRepairApplyButton()
+    {
+        var report = _repairReport;
+        if (_repairApplyBtn == null) return;
+        if (report == null || ConsistRepairJob.IsRunning || report.Problems.Count == 0)
+        {
+            _repairApplyBtn.Enabled = false;
+            _repairApplyBtn.Text = _repairManualMode ? "Apply selected" : "Fix all automatically";
+            return;
+        }
+        if (_repairManualMode)
+        {
+            int n = _manualSelections.Values.Count(v => v != null);
+            _repairApplyBtn.Text = n > 0 ? $"Apply selected ({n})" : "Apply selected";
+            _repairApplyBtn.Enabled = n > 0;
+        }
+        else
+        {
+            _repairApplyBtn.Text = report.Fixes.Count > 0 ? $"Fix all automatically ({report.Fixes.Count})" : "Fix all automatically";
+            _repairApplyBtn.Enabled = report.Fixes.Count > 0;
+        }
+    }
+
+    private void SelectManualCandidate(int problemIndex, ConsistReplacer.StockItem? item)
+    {
+        _manualSelections[problemIndex] = item;
+        RenderRepairResults();
+        UpdateRepairApplyButton();
+    }
+
+    private static void MakeRepairButtonFullWidth(Button btn)
+    {
+        if (btn.LayoutParameters is LinearLayout.LayoutParams lp)
+        {
+            lp.Width = ViewGroup.LayoutParams.MatchParent;
+            lp.RightMargin = 0;
+        }
+    }
+
+    private void SetInlineRepairStatus(string text)
+    {
+        if (_repairInlineStatus != null) _repairInlineStatus.Text = text;
+    }
+
     private void RunConsistRepairScan()
     {
-        try
+        if (ConsistRepairJob.IsRunning) return;
+        var roots = AndroidStorageHelper.GetSavedContentFolders(this);
+        var cons = _consists.Select(c => c.FilePath).ToList();
+        if (roots.Count == 0)
         {
-            var roots = AndroidStorageHelper.GetSavedContentFolders(this);
-            var cons = _consists.Select(c => c.FilePath).ToList();
-            if (roots.Count == 0)
-            {
-                SetStatusBanner("Add a content folder in Storage & Tools first.", LauncherTheme.AccentAmber);
-                return;
-            }
-            if (cons.Count == 0)
-            {
-                SetStatusBanner("No consists found to scan.", LauncherTheme.AccentAmber);
-                return;
-            }
-            SetStatusBanner($"Scanning {cons.Count} consist(s)…", LauncherTheme.AccentCyan);
-            _repairReport = ConsistReplacer.Scan(roots, cons);
-            RenderRepairResults();
-            SetStatusBanner(_repairReport.Problems.Count == 0
-                ? "Scan complete — no missing addons."
-                : $"Scan complete — {_repairReport.Problems.Count} missing, {_repairReport.Fixes.Count} replaceable.",
-                _repairReport.Problems.Count == 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
+            SetStatusBanner("Add a content folder in Storage & Tools first.", LauncherTheme.AccentAmber);
+            return;
         }
-        catch (Exception ex)
+        if (cons.Count == 0)
         {
-            SetStatusBanner("Scan failed: " + ex.Message, LauncherTheme.AccentAmber);
+            SetStatusBanner("No consists found to scan.", LauncherTheme.AccentAmber);
+            return;
         }
+
+        _repairReport = null;
+        _manualSelections.Clear();
+        RenderRepairResults();
+        UpdateRepairApplyButton();
+        SetInlineRepairStatus("Scanning on a background thread — live % on the island pill up top.");
+        SetStatusBanner("Consist repair: scanning…", LauncherTheme.AccentCyan);
+        if (_repairScanBtn != null) _repairScanBtn.Enabled = false;
+
+        // The scan must NOT run on the UI thread: inventorying a large trainset tree
+        // (multi-GB folders, thousands of files) takes tens of seconds, which ANR'd the
+        // launcher ("app isn't responding" → crash) in v0.6.13.
+        ConsistRepairJob.RunScan(roots, cons, report =>
+        {
+            if (IsDestroyed || IsFinishing) return;
+            RunOnUiThread(() =>
+            {
+                _repairReport = report;
+                if (_repairScanBtn != null) _repairScanBtn.Enabled = true;
+                // Seed manual selections to each problem's top-ranked candidate.
+                _manualSelections.Clear();
+                if (report != null)
+                    for (int i = 0; i < report.Problems.Count; i++)
+                        _manualSelections[i] = i < report.Candidates.Count && report.Candidates[i].Count > 0 ? report.Candidates[i][0] : null;
+                RenderRepairResults();
+                UpdateRepairApplyButton();
+                if (report == null)
+                {
+                    SetInlineRepairStatus("Scan failed — try again.");
+                    SetStatusBanner("Consist scan failed.", LauncherTheme.AccentAmber);
+                }
+                else if (report.Problems.Count == 0)
+                {
+                    SetInlineRepairStatus("All good — every consist references stock you own.");
+                    SetStatusBanner("Scan complete — no missing addons.", LauncherTheme.AccentGreen);
+                }
+                else
+                {
+                    SetInlineRepairStatus($"{report.Problems.Count} missing · {report.Fixes.Count} replaceable — pick Auto or Manual below, then apply.");
+                    SetStatusBanner($"Scan complete — {report.Problems.Count} missing, {report.Fixes.Count} replaceable.", LauncherTheme.AccentAmber);
+                }
+            });
+        });
     }
 
     private void RenderRepairResults()
     {
-        if (_repairResults == null || _repairReport == null) return;
-        _repairResults.RemoveAllViews();
+        var host = _repairResultsGroup;
+        if (host == null) return;
+        host.RemoveAllViews();
+        var report = _repairReport;
         var p = MpvThemeEngine.Current;
-        if (_repairReport.Problems.Count == 0)
+        bool hasProblems = report != null && report.Problems.Count > 0;
+
+        if (_repairSummaryCard != null) _repairSummaryCard.Visibility = hasProblems ? ViewStates.Visible : ViewStates.Gone;
+        if (!hasProblems)
         {
-            _repairResults.AddView(MpvComponents.MakeText(this, "All good — every consist references stock you own.", 13f, p.Primary));
+            host.Visibility = ViewStates.Gone;
             return;
         }
-        foreach (var fix in _repairReport.Fixes)
-            _repairResults.AddView(MpvComponents.MakeText(this,
-                $"• {fix.Problem.Reason}  →  {fix.Replacement.Folder}/{fix.Replacement.Name}  ({fix.Why})", 12.5f, p.OnSurfaceVariant));
-        foreach (var prob in _repairReport.Problems)
-            if (!_repairReport.Fixes.Any(f => f.Problem.ConsistPath == prob.ConsistPath && f.Problem.WagonIndex == prob.WagonIndex))
-                _repairResults.AddView(MpvComponents.MakeText(this,
-                    $"• {prob.Reason}  →  no compatible replacement installed", 12.5f, p.Error));
+        host.Visibility = ViewStates.Visible;
+        if (_repairSummaryText != null)
+            _repairSummaryText.Text =
+                $"{report!.ScannedConsists} consist(s) scanned  ·  {report.InstalledStock:N0} stock items installed\n" +
+                $"{report.Problems.Count} missing  ·  {report.Fixes.Count} with a compatible replacement";
+
+        if (!_repairManualMode)
+        {
+            // AUTO: read-only connected rows (top candidate per problem).
+            var group = MpvComponents.MakeConnectedGroup(this);
+            for (int i = 0; i < report!.Problems.Count; i++)
+            {
+                var prob = report.Problems[i];
+                var cands = i < report.Candidates.Count ? report.Candidates[i] : new List<ConsistReplacer.StockItem>();
+                string kind = prob.Kind == "Engine" ? "locomotive" : "coach";
+                if (cands.Count > 0)
+                {
+                    var top = cands[0];
+                    group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_swap,
+                        $"Missing {kind}: {prob.Name}",
+                        $"→ {top.Folder}/{top.Name} · {ConsistReplacer.DescribeReplacement(prob, top)}",
+                        out _));
+                }
+                else
+                {
+                    group.AddView(MpvComponents.MakeListRow(this, Resource.Drawable.ic_mpvrx_close,
+                        $"Missing {kind}: {prob.Name}",
+                        $"{prob.Folder} — no compatible replacement installed",
+                        out _));
+                }
+            }
+            MpvComponents.ApplyConnectedCorners(this, group);
+            host.AddView(group);
+        }
+        else
+        {
+            // MANUAL: one card per problem with selectable candidate chips + Skip.
+            for (int i = 0; i < report!.Problems.Count; i++)
+            {
+                var prob = report.Problems[i];
+                var cands = i < report.Candidates.Count ? report.Candidates[i] : new List<ConsistReplacer.StockItem>();
+                _manualSelections.TryGetValue(i, out var sel);
+                string kind = prob.Kind == "Engine" ? "locomotive" : "coach";
+                var card = LauncherTheme.MakeCard(this, host, null, null, 12);
+                card.AddView(RepairText($"Missing {kind}: {prob.Name}", 14f, p.OnSurface, bold: true));
+                var sub = RepairText(prob.Folder, 12f, p.OnSurfaceVariant);
+                sub.SetPadding(0, Dp(2), 0, Dp(8));
+                card.AddView(sub);
+
+                if (cands.Count > 0)
+                {
+                    var hscroll = new HorizontalScrollView(this);
+                    var chipRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                    for (int j = 0; j < cands.Count; j++)
+                    {
+                        var c = cands[j];
+                        var chip = LauncherTheme.MakeChipButton(this, c.Name, sel != null && c == sel, LauncherTheme.AccentCyan);
+                        int idx = i; var cc = c;
+                        chip.Click += (_, _) => SelectManualCandidate(idx, cc);
+                        chipRow.AddView(chip);
+                    }
+                    var skip = LauncherTheme.MakeChipButton(this, "Skip", sel == null, LauncherTheme.AccentAmber);
+                    int pidx = i;
+                    skip.Click += (_, _) => SelectManualCandidate(pidx, null);
+                    chipRow.AddView(skip);
+                    hscroll.AddView(chipRow);
+                    card.AddView(hscroll);
+
+                    var detail = sel != null
+                        ? RepairText($"→ {sel.Folder}/{sel.Name} · {ConsistReplacer.DescribeReplacement(prob, sel)}", 12f, p.Primary)
+                        : RepairText("→ skipped — this entry is left unchanged", 12f, p.OnSurfaceVariant);
+                    detail.SetPadding(0, Dp(8), 0, 0);
+                    card.AddView(detail);
+                }
+                else
+                {
+                    var none = RepairText("No compatible replacement installed — you own no matching stock.", 12f, p.Error);
+                    none.SetPadding(0, Dp(4), 0, 0);
+                    card.AddView(none);
+                }
+            }
+        }
     }
 
     private void RunConsistRepairApply()
     {
-        try
+        var report = _repairReport;
+        if (report == null || report.Problems.Count == 0)
         {
-            if (_repairReport == null || _repairReport.Fixes.Count == 0)
+            SetStatusBanner("Scan first — nothing to repair yet.", LauncherTheme.AccentAmber);
+            return;
+        }
+        if (ConsistRepairJob.IsRunning) return;
+
+        Dictionary<int, ConsistReplacer.StockItem?>? choices = null;
+        if (_repairManualMode)
+        {
+            choices = new Dictionary<int, ConsistReplacer.StockItem?>(_manualSelections);
+            if (choices.Values.All(v => v == null))
             {
-                SetStatusBanner("Scan first — nothing to repair yet.", LauncherTheme.AccentAmber);
+                SetStatusBanner("Manual mode: pick at least one replacement, or switch to Auto.", LauncherTheme.AccentAmber);
                 return;
             }
-            int repaired = ConsistReplacer.ApplyRepairs(_repairReport);
-            _repairReport = null;
-            _repairResults?.RemoveAllViews();
-            SetStatusBanner(repaired > 0
-                ? $"Repaired {repaired} consist file(s). Originals saved as .bak."
-                : "No files needed changing.",
-                repaired > 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
-            ShowToast(repaired > 0 ? "Consist repair applied." : "Nothing to repair.");
         }
-        catch (Exception ex)
+
+        if (_repairApplyBtn != null) _repairApplyBtn.Enabled = false;
+        SetStatusBanner("Consist repair: applying…", LauncherTheme.AccentCyan);
+        SetInlineRepairStatus("Patching .con files on a background thread — originals are backed up to .bak.");
+
+        ConsistRepairJob.RunApply(report, choices, repaired =>
         {
-            SetStatusBanner("Repair failed: " + ex.Message, LauncherTheme.AccentAmber);
-        }
+            if (IsDestroyed || IsFinishing) return;
+            RunOnUiThread(() =>
+            {
+                _repairReport = null;
+                _manualSelections.Clear();
+                RenderRepairResults();
+                UpdateRepairApplyButton();
+                SetInlineRepairStatus(repaired > 0
+                    ? $"Repaired {repaired} consist file(s). Restore anytime from the .bak copies."
+                    : "No files needed changing.");
+                SetStatusBanner(repaired > 0
+                    ? $"Repaired {repaired} consist file(s). Originals saved as .bak."
+                    : "No files needed changing.",
+                    repaired > 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
+                ShowToast(repaired > 0 ? "Consist repair applied." : "Nothing to repair.");
+            });
+        });
     }
 
     private void SelectTab(int index)
