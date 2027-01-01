@@ -85,7 +85,6 @@ public sealed class MpvFloatingNavBar : FrameLayout
             var tv = MpvComponents.MakeText(ctx, item.Label, 10.5f, idx == _selectedIndex ? p.Primary : p.OnSurfaceVariant,
                 idx == _selectedIndex ? MpvThemeEngine.BodyBold : MpvThemeEngine.BodyMedium);
             tv.SetSingleLine(true);
-            tv.SetGravity(GravityFlags.CenterHorizontal);
             tab.AddView(tv);
 
             MpvMotion.AttachPressFeedback(tab, 0.94f, haptics: true);
