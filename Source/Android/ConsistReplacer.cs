@@ -221,8 +221,18 @@ internal static class ConsistReplacer
     }
 
     private static string Unquote(string tok) => tok.StartsWith("\"") ? tok.Trim('"') : tok;
+    // Always quote when the value contains whitespace or parens — regardless of how the ORIGINAL
+    // token was written. Writing a multi-word folder ("BGPro - BCNHL Wagons") into a bare-token
+    // slot produces "KindData ( name BGPro - BCNHL Wagons )", and the game's STF parser dies on
+    // the '-' (")" not found - instead found "-"), killing activity loads. This bit us in
+    // v0.6.17 when replacements with spaced folder names landed in bare-token blocks.
     private static string QuoteLike(string originalTok, string bareValue)
-        => originalTok.StartsWith("\"") ? "\"" + bareValue + "\"" : bareValue;
+    {
+        foreach (var ch in bareValue)
+            if (char.IsWhiteSpace(ch) || ch == '(' || ch == ')')
+                return "\"" + bareValue + "\"";
+        return originalTok.StartsWith("\"") ? "\"" + bareValue + "\"" : bareValue;
+    }
 
     private static List<(string Kind, string Name, string Folder)> ParseConsist(string conPath)
     {
