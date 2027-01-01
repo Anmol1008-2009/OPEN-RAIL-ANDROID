@@ -181,6 +181,7 @@ public class LauncherActivity : AndroidGameActivity
     private LinearLayout? _repairResultsGroup;
     private TextView? _repairInlineStatus;
     private TextView? _repairModeHint;
+    private Action<int>? _repairModeRefresh;
     private bool _repairManualMode;
     // Manual mode: problem index -> chosen replacement (null = user skipped it). Defaults to the
     // top-ranked candidate after each scan; the user can tap any other candidate or Skip.
@@ -2919,8 +2920,9 @@ public class LauncherActivity : AndroidGameActivity
         var modeLbl = RepairText("MODE", 11f, p.OnSurfaceVariant, bold: true);
         modeLbl.SetPadding(0, 0, 0, Dp(6));
         hero.AddView(modeLbl);
-        var (modeRow, _) = M3EComponents.MakeSegmentedRow(this, new[] { "Auto", "Manual" }, _repairManualMode ? 1 : 0,
+        var (modeRow, modeRefresh) = M3EComponents.MakeSegmentedRow(this, new[] { "Auto", "Manual" }, _repairManualMode ? 1 : 0,
             i => SetRepairMode(i == 1), LauncherTheme.AccentCyan);
+        _repairModeRefresh = modeRefresh;
         hero.AddView(modeRow);
         var modeHint = RepairText(_repairManualMode
             ? "Manual: tap a replacement for each missing item, or Skip it."
@@ -3211,20 +3213,93 @@ public class LauncherActivity : AndroidGameActivity
             if (IsDestroyed || IsFinishing) return;
             RunOnUiThread(() =>
             {
-                _repairReport = null;
-                _manualSelections.Clear();
-                RenderRepairResults();
-                UpdateRepairApplyButton();
-                SetInlineRepairStatus(repaired > 0
-                    ? $"Repaired {repaired} consist file(s). Restore anytime from the .bak copies."
-                    : "No files needed changing.");
-                SetStatusBanner(repaired > 0
-                    ? $"Repaired {repaired} consist file(s). Originals saved as .bak."
-                    : "No files needed changing.",
-                    repaired > 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
-                ShowToast(repaired > 0 ? "Consist repair applied." : "Nothing to repair.");
+                // Work out what could NOT be replaced BEFORE clearing state.
+                var unreplaced = new List<string>();
+                var keptIndices = new List<int>();
+                bool manual = _repairManualMode;
+                for (int i = 0; i < report.Problems.Count; i++)
+                {
+                    var prob = report.Problems[i];
+                    bool hadCand = i < report.Candidates.Count && report.Candidates[i].Count > 0;
+                    bool applied = manual ? (hadCand && _manualSelections.TryGetValue(i, out var s) && s != null) : hadCand;
+                    if (!applied)
+                    {
+                        unreplaced.Add($"{(prob.Kind == "Engine" ? "Loco" : "Coach")} '{prob.Name}' ({prob.Folder}) — {IOPath.GetFileName(prob.ConsistPath)}");
+                        keptIndices.Add(i);
+                    }
+                }
+
+                if (unreplaced.Count > 0)
+                {
+                    // Keep ONLY the unreplaced problems so Manual shows exactly what's left (no stale rows).
+                    var filtered = new ConsistReplacer.Report { ScannedConsists = report.ScannedConsists, InstalledStock = report.InstalledStock };
+                    foreach (int i in keptIndices)
+                    {
+                        var prob = report.Problems[i];
+                        var cands = i < report.Candidates.Count ? report.Candidates[i] : new List<ConsistReplacer.StockItem>();
+                        filtered.Problems.Add(prob);
+                        filtered.Candidates.Add(cands);
+                        if (cands.Count > 0)
+                            filtered.Fixes.Add(new ConsistReplacer.Fix(prob, cands[0], 0, ConsistReplacer.DescribeReplacement(prob, cands[0])));
+                    }
+                    _repairReport = filtered;
+                    _manualSelections.Clear();
+                    for (int i = 0; i < filtered.Problems.Count; i++)
+                        _manualSelections[i] = i < filtered.Candidates.Count && filtered.Candidates[i].Count > 0 ? filtered.Candidates[i][0] : null;
+
+                    // Boldly jump the user to Manual mode so they can fix the leftovers.
+                    _repairManualMode = true;
+                    _repairModeRefresh?.Invoke(1);
+                    RenderRepairResults();
+                    UpdateRepairApplyButton();
+                    SetInlineRepairStatus("Leftovers are shown in Manual mode — pick a replacement or Skip each, then Apply.");
+                    SetStatusBanner($"{repaired} file(s) repaired — {unreplaced.Count} item(s) could NOT be replaced.", LauncherTheme.AccentAmber);
+                    ShowUnreplacedDialog(unreplaced, repaired);
+                }
+                else
+                {
+                    _repairReport = null;
+                    _manualSelections.Clear();
+                    RenderRepairResults();
+                    UpdateRepairApplyButton();
+                    SetInlineRepairStatus(repaired > 0
+                        ? $"Repaired {repaired} consist file(s). Restore anytime from the .bak copies."
+                        : "No files needed changing.");
+                    SetStatusBanner(repaired > 0
+                        ? $"Repaired {repaired} consist file(s). Originals saved as .bak."
+                        : "No files needed changing.",
+                        repaired > 0 ? LauncherTheme.AccentGreen : LauncherTheme.AccentAmber);
+                    ShowToast(repaired > 0 ? "Consist repair applied." : "Nothing to repair.");
+                }
             });
         });
+    }
+
+    private void ShowUnreplacedDialog(List<string> unreplaced, int repaired)
+    {
+        var p = MpvThemeEngine.Current;
+        var scroll = new ScrollView(this);
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding(Dp(4), Dp(4), Dp(4), Dp(8));
+        body.AddView(MpvComponents.MakeText(this, $"{unreplaced.Count} consist item(s) could NOT be replaced", 16f, p.Error, MpvThemeEngine.BodyBold));
+        var why = MpvComponents.MakeText(this,
+            "You don't own compatible stock for these (and LHB is never mixed with ICF). They still reference missing addons — install the missing stock, or edit the consist by hand.",
+            12.5f, p.OnSurfaceVariant);
+        why.SetPadding(0, Dp(4), 0, Dp(10));
+        body.AddView(why);
+        foreach (var u in unreplaced)
+        {
+            var row = MpvComponents.MakeText(this, "•  " + u, 12.5f, p.OnSurface);
+            row.SetPadding(0, Dp(2), 0, Dp(2));
+            body.AddView(row);
+        }
+        var note = MpvComponents.MakeText(this,
+            repaired > 0 ? $"Repaired {repaired} file(s) so far — originals are backed up as .bak." : "No files were changed.",
+            12f, p.OnSurfaceVariant);
+        note.SetPadding(0, Dp(10), 0, 0);
+        body.AddView(note);
+        scroll.AddView(body);
+        MpvComponents.ShowExpressiveSheet(this, "Consist Repair — leftovers", scroll, "Fix these manually", maxHeightPercent: 80);
     }
 
     private void SelectTab(int index)

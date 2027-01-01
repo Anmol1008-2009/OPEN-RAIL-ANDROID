@@ -270,6 +270,7 @@ public sealed class TouchControlsOverlay : FrameLayout
             var dynCol = CreateCol(context);
             dynCol.SetGravity(GravityFlags.CenterHorizontal);
             dynCol.SetPadding(0, 0, Dp(5), 0);
+            AddColLabel(context, dynCol, "DYN BRAKE");
             var dynUp = AddHoldIconButton(context, dynCol, Resource.Drawable.ic_mpvrx_arrow_up, "Dynamic brake increase", UserCommand.ControlDynamicBrakeIncrease, _pal.Info, 50, 56, 20, isTinted: true);
             AddGapBottom(dynUp, 4);
             AddHoldIconButton(context, dynCol, Resource.Drawable.ic_mpvrx_arrow_down, "Dynamic brake decrease", UserCommand.ControlDynamicBrakeDecrease, _pal.Info, 50, 56, 20, isTinted: false);
@@ -278,6 +279,7 @@ public sealed class TouchControlsOverlay : FrameLayout
 
         var mainPowerCol = CreateCol(context);
         mainPowerCol.SetGravity(GravityFlags.CenterHorizontal);
+        AddColLabel(context, mainPowerCol, "THROTTLE");
 
         // Segmented Reverser F / N / R Pill
         var revPill = new LinearLayout(context) { Orientation = Orientation.Horizontal };
@@ -339,6 +341,14 @@ public sealed class TouchControlsOverlay : FrameLayout
             AddGapRight(_lightBtn, 4);
             auxBar.AddView(_lightBtn);
 
+            // Headlight OFF — the light button only increases (off→dim→bright, clamped), so there was
+            // no way back down. This paired button holds ControlHeadlightDecrease (bright→dim→off).
+            var lightOffBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_light, 38, 19, MpvThemeEngine.Darken(_pal.OnSurface, 0.5f));
+            lightOffBtn.ContentDescription = "Headlight off / dim";
+            AttachHoldCommand(lightOffBtn, UserCommand.ControlHeadlightDecrease);
+            AddGapRight(lightOffBtn, 4);
+            auxBar.AddView(lightOffBtn);
+
             _sandBtn = CreateGlassCircleIcon(context, Resource.Drawable.ic_mpvrx_sand, 38, 19, _pal.OnSurface);
             AttachHoldCommand(_sandBtn, UserCommand.ControlSanderToggle);
             AddGapRight(_sandBtn, 4);
@@ -379,6 +389,7 @@ public sealed class TouchControlsOverlay : FrameLayout
             var engCol = CreateCol(context);
             engCol.SetGravity(GravityFlags.CenterHorizontal);
             engCol.SetPadding(0, 0, Dp(5), 0);
+            AddColLabel(context, engCol, "ENG BRAKE");
             var engUp = AddHoldIconButton(context, engCol, Resource.Drawable.ic_mpvrx_arrow_up, "Engine brake increase", UserCommand.ControlEngineBrakeIncrease, _pal.Danger, 52, 42, 20, isTinted: true);
             AddGapBottom(engUp, 4);
             var bail = AddHoldPill(context, engCol, "BAIL", UserCommand.ControlBailOff, _pal.SurfaceContainerHighest, 52, 28, 9.5f);
@@ -390,6 +401,7 @@ public sealed class TouchControlsOverlay : FrameLayout
         // Primary Train Brake column (mirrors Throttle on left)
         var trnCol = CreateCol(context);
         trnCol.SetGravity(GravityFlags.CenterHorizontal);
+        AddColLabel(context, trnCol, "TRAIN BRAKE");
         var trnUp = AddHoldIconButton(context, trnCol, Resource.Drawable.ic_mpvrx_arrow_up, "Train brake increase", UserCommand.ControlTrainBrakeIncrease, _pal.Danger, 84, 52, 26, isTinted: true);
         AddGapBottom(trnUp, 4);
         var trnRel = AddHoldPill(context, trnCol, "REL", UserCommand.ControlTrainBrakeZero, _pal.SurfaceContainerHighest, 84, 28, 10.5f);
@@ -1166,6 +1178,17 @@ public sealed class TouchControlsOverlay : FrameLayout
 
     private static LinearLayout CreateRow(Context ctx) => new(ctx) { Orientation = Orientation.Horizontal };
     private static LinearLayout CreateCol(Context ctx) => new(ctx) { Orientation = Orientation.Vertical };
+
+    // Compact section label above a control column so players can tell the arrow stacks apart
+    // (THROTTLE vs TRAIN BRAKE vs ENGINE BRAKE vs DYNAMIC BRAKE). Added as the column's first child.
+    private void AddColLabel(Context ctx, LinearLayout col, string text)
+    {
+        var lbl = MpvComponents.MakeText(ctx, text, 9f * _uiScale, _pal.OnSurfaceVariant, MpvThemeEngine.BodyBold);
+        lbl.Gravity = GravityFlags.CenterHorizontal;
+        lbl.SetSingleLine(true);
+        lbl.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(2) };
+        col.AddView(lbl);
+    }
 
     private void AddGapRight(View v, int dp)
     {

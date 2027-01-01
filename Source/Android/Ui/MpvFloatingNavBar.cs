@@ -64,24 +64,28 @@ public sealed class MpvFloatingNavBar : FrameLayout
         {
             int idx = i;
             var item = items[i];
+            // Vertical tab (icon above label) — the standard mobile bottom-nav layout. With 5 tabs
+            // a horizontal icon+label row clips the words ("Settings" → "Settin…"); stacking puts the
+            // label at the full slot width so every word fits on any screen.
             var tab = new LinearLayout(ctx)
             {
-                Orientation = Orientation.Horizontal,
+                Orientation = Orientation.Vertical,
                 Clickable = true,
                 Focusable = true
             };
             tab.SetGravity(GravityFlags.Center);
-            tab.SetPadding(MpvThemeEngine.Dp(ctx, 16), MpvThemeEngine.Dp(ctx, 8), MpvThemeEngine.Dp(ctx, 16), MpvThemeEngine.Dp(ctx, 8));
+            tab.SetPadding(MpvThemeEngine.Dp(ctx, 3), MpvThemeEngine.Dp(ctx, 5), MpvThemeEngine.Dp(ctx, 3), MpvThemeEngine.Dp(ctx, 5));
             tab.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
 
-            var icon = MpvComponents.MakeIcon(ctx, item.IconResId, 20, idx == _selectedIndex ? p.Primary : p.OnSurfaceVariant);
+            var icon = MpvComponents.MakeIcon(ctx, item.IconResId, 19, idx == _selectedIndex ? p.Primary : p.OnSurfaceVariant);
             if (icon.LayoutParameters is LinearLayout.LayoutParams ilp)
-                ilp.RightMargin = MpvThemeEngine.Dp(ctx, 7);
+                ilp.BottomMargin = MpvThemeEngine.Dp(ctx, 2);
             tab.AddView(icon);
 
-            var tv = MpvComponents.MakeText(ctx, item.Label, 13f, idx == _selectedIndex ? p.Primary : p.OnSurfaceVariant,
+            var tv = MpvComponents.MakeText(ctx, item.Label, 10.5f, idx == _selectedIndex ? p.Primary : p.OnSurfaceVariant,
                 idx == _selectedIndex ? MpvThemeEngine.BodyBold : MpvThemeEngine.BodyMedium);
             tv.SetSingleLine(true);
+            tv.SetGravity(GravityFlags.CenterHorizontal);
             tab.AddView(tv);
 
             MpvMotion.AttachPressFeedback(tab, 0.94f, haptics: true);
