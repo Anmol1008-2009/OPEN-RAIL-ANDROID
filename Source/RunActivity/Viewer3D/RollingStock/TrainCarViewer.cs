@@ -61,6 +61,16 @@ namespace Orts.Viewer3D.RollingStock
         public float[] Velocity = new float[] { 0, 0, 0 };
         WorldLocation SoundLocation;
 
+#if ANDROID
+        // Phase B (#3 GC churn): reuse the position scratch buffer in UpdateSoundPosition
+        // instead of allocating a fresh float[3] for every car every frame. The array is
+        // consumed synchronously by the OpenAL call within the same method on the Updater
+        // thread, so reuse is behaviour-identical. The Velocity field is NOT reused: it is
+        // read cross-thread by Cameras.cs on the render thread, so it must keep getting a
+        // fresh snapshot array each frame to avoid a data race.
+        float[] androidPositionScratch = new float[3];
+#endif
+
         public void UpdateSoundPosition()
         {
             if (Car.SoundSourceIDs.Count == 0 || Viewer.Camera == null)
@@ -85,10 +95,17 @@ namespace Orts.Viewer3D.RollingStock
             // TODO This entire block of code (down to TODO END) should be inside the SoundProcess, not here.
             SoundLocation = new WorldLocation(Car.WorldPosition.WorldLocation);
             SoundLocation.NormalizeTo(Camera.SoundBaseTile.X, Camera.SoundBaseTile.Y);
+#if ANDROID
+            float[] position = androidPositionScratch;
+            position[0] = SoundLocation.Location.X;
+            position[1] = SoundLocation.Location.Y;
+            position[2] = SoundLocation.Location.Z;
+#else
             float[] position = new float[] {
                 SoundLocation.Location.X,
                 SoundLocation.Location.Y,
                 SoundLocation.Location.Z};
+#endif
 
             // make a copy of SoundSourceIDs, but check that it didn't change during the copy; if it changed, try again up to 5 times.
             var sSIDsFinalCount = -1;

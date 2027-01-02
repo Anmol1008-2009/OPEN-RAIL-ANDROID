@@ -166,7 +166,27 @@ public class MainActivity : AndroidGameActivity
                 TrainDrawer.AndroidCullDistantBogieDetails = cullBogieDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
                 ParticleEmitterViewer.AndroidParticlesEnabled = particles;
-                SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;
+                long effectiveBudgetMb = Math.Clamp(texBudgetMb, 128, 2048);
+                try
+                {
+                    if (GetSystemService(ActivityService) is global::Android.App.ActivityManager am)
+                    {
+                        var mi = new global::Android.App.ActivityManager.MemoryInfo();
+                        am.GetMemoryInfo(mi);
+                        long totalMb = mi.TotalMem / (1024L * 1024L);
+                        long availMb = mi.AvailMem / (1024L * 1024L);
+                        // Scale soft budget up to ~18% of device RAM (capped at 1536 MB) while preserving safe OS headroom.
+                        long autoBudgetMb = Math.Clamp((long)(totalMb * 0.18), 512L, 1536L);
+                        if (availMb > 1800 && autoBudgetMb > effectiveBudgetMb)
+                            effectiveBudgetMb = autoBudgetMb;
+                        Console.WriteLine($"MemoryBudget: total={totalMb}MB avail={availMb}MB user={texBudgetMb}MB effective={effectiveBudgetMb}MB lowMem={mi.LowMemory}");
+                    }
+                }
+                catch (Exception mbEx)
+                {
+                    Console.WriteLine($"MemoryBudget probe failed: {mbEx.Message}");
+                }
+                SharedTextureManager.AndroidTextureBudgetBytes = effectiveBudgetMb * 1024L * 1024L;
 
                 MobileTextureCache.TextureMode = Enum.IsDefined(typeof(MobileTextureMode), texMode)
                     ? (MobileTextureMode)texMode
@@ -305,6 +325,16 @@ public class MainActivity : AndroidGameActivity
     public override void OnTrimMemory(global::Android.Content.TrimMemory level)
     {
         base.OnTrimMemory(level);
+        if (level >= global::Android.Content.TrimMemory.RunningModerate)
+        {
+            long currentBytes = Orts.Viewer3D.SharedTextureManager.CurrentAndroidTextureBytes;
+            long targetBytes = Math.Max(384L * 1024 * 1024, (long)(currentBytes * 0.75));
+            if (targetBytes < Orts.Viewer3D.SharedTextureManager.AndroidTextureBudgetBytes)
+            {
+                Orts.Viewer3D.SharedTextureManager.AndroidTextureBudgetBytes = targetBytes;
+                Console.WriteLine($"MemoryTrim: level={level} — soft texture budget tightened to {targetBytes / (1024 * 1024)}MB.");
+            }
+        }
         if (level >= global::Android.Content.TrimMemory.RunningLow)
         {
             Console.WriteLine($"MemoryTrim: level={level} — running optimized GC to avoid LMK kill.");
@@ -315,7 +345,8 @@ public class MainActivity : AndroidGameActivity
     public override void OnLowMemory()
     {
         base.OnLowMemory();
-        Console.WriteLine("MemoryTrim: OnLowMemory — compacting managed heap.");
+        Orts.Viewer3D.SharedTextureManager.AndroidTextureBudgetBytes = 384L * 1024 * 1024;
+        Console.WriteLine("MemoryTrim: OnLowMemory — tightened texture budget to 384MB and compacting managed heap.");
         GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
     }
 

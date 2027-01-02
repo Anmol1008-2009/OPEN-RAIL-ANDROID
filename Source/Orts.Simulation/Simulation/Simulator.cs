@@ -829,6 +829,13 @@ namespace Orts.Simulation
         [CallOnThread("Updater")]
         public void Update(float elapsedClockSeconds)
         {
+#if ANDROID
+            // Phase A (#1 spike hunt): sub-timers splitting Simulator.Update into its
+            // real cost centres so the 5s UpdDiag line can attribute the 230-307 ms
+            // spikes. Stopwatch.GetTimestamp() is allocation-free; the values are read
+            // by Viewer.AndroidUpdDiagSimSubMs* on the same (Updater) thread.
+            long _simT = Stopwatch.GetTimestamp();
+#endif
             // Advance the times.
             GameTime += elapsedClockSeconds;
             ClockTime += elapsedClockSeconds;
@@ -849,7 +856,17 @@ namespace Orts.Simulation
             if (ActiveMovingTable != null) ActiveMovingTable.Update();
 
             // Represent conditions at the specified clock time.
+#if ANDROID
+            // Phase B (#3 GC churn): reuse a scratch list across frames instead of
+            // allocating a new List<Train> every Simulator.Update. The list is only
+            // read within this method (never retained), and Update runs on the single
+            // Updater thread, so Clear()+reuse is behaviour-identical.
+            if (androidMovingTrains == null) androidMovingTrains = new List<Train>(16);
+            androidMovingTrains.Clear();
+            List<Train> movingTrains = androidMovingTrains;
+#else
             List<Train> movingTrains = new List<Train>();
+#endif
 
             if (PlayerLocomotive != null && !PlayerLocomotive.Train.Autopilot)
             {
@@ -903,6 +920,10 @@ namespace Orts.Simulation
                 }
             }
 
+#if ANDROID
+            AndroidUpdDiagSimTrainMs = (Stopwatch.GetTimestamp() - _simT) * 1000.0 / Stopwatch.Frequency;
+#endif
+
             if (!TimetableMode)
             {
                 if (!MPManager.IsMultiPlayer() || !MPManager.IsClient())
@@ -920,11 +941,23 @@ namespace Orts.Simulation
 
             if (Signals != null)
             {
-                if (!MPManager.IsMultiPlayer() || MPManager.IsServer()) Signals.Update(false);
+                if (!MPManager.IsMultiPlayer() || MPManager.IsServer())
+                {
+#if ANDROID
+                    long _simSigT = Stopwatch.GetTimestamp();
+                    Signals.Update(false);
+                    AndroidUpdDiagSimSigMs = (Stopwatch.GetTimestamp() - _simSigT) * 1000.0 / Stopwatch.Frequency;
+#else
+                    Signals.Update(false);
+#endif
+                }
             }
 
             if (AI != null)
             {
+#if ANDROID
+                long _simAiT = Stopwatch.GetTimestamp();
+#endif
                 if (TimetableMode)
                 {
                     AI.TimetableUpdate(elapsedClockSeconds);
@@ -933,6 +966,9 @@ namespace Orts.Simulation
                 {
                     AI.ActivityUpdate(elapsedClockSeconds);
                 }
+#if ANDROID
+                AndroidUpdDiagSimAiMs = (Stopwatch.GetTimestamp() - _simAiT) * 1000.0 / Stopwatch.Frequency;
+#endif
             }
 
             if (LevelCrossings != null)
@@ -948,7 +984,29 @@ namespace Orts.Simulation
             if (HazzardManager != null) HazzardManager.Update(elapsedClockSeconds);
 
             if (ContainerManager != null) ContainerManager.Update();
+
+#if ANDROID
+            // Remainder of Update after the timed train/signal/AI sections (level crossings,
+            // hazards, containers, coupling checks etc.) — keeps sim = trains + sig + ai + rest.
+            double totalSimMs = (Stopwatch.GetTimestamp() - _simT) * 1000.0 / Stopwatch.Frequency;
+            AndroidUpdDiagSimRestMs = totalSimMs - AndroidUpdDiagSimTrainMs - AndroidUpdDiagSimSigMs - AndroidUpdDiagSimAiMs;
+            if (AndroidUpdDiagSimRestMs < 0) AndroidUpdDiagSimRestMs = 0;
+#endif
         }
+
+#if ANDROID
+        // Phase A (#1 spike hunt) sub-timers for Simulator.Update, written on the Updater
+        // thread and read by Viewer.AndroidUpdDiagSimSubMs*. Milliseconds, zero allocation.
+        public static double AndroidUpdDiagSimTrainMs;
+        public static double AndroidUpdDiagSimSigMs;
+        public static double AndroidUpdDiagSimAiMs;
+        public static double AndroidUpdDiagSimRestMs;
+
+        // Phase B (#3 GC churn): scratch list reused by Update() instead of allocating
+        // a new List<Train> every frame. Only touched on the Updater thread and only
+        // read inside Update(), so Clear()+reuse is behaviour-identical.
+        static List<Train> androidMovingTrains;
+#endif
 
         internal void SetWeather(WeatherType weather, SeasonType season)
         {

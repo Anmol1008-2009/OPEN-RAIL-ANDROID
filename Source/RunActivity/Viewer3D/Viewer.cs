@@ -806,6 +806,12 @@ namespace Orts.Viewer3D
         static double AndroidUpdDiagMaxTrains;
         static double AndroidUpdDiagMaxTerrain;
         static long _lastUpdDiagTicks;
+        // Phase A (#1 spike hunt) sub-timer maxes: split of Simulator.Update into
+        // trains / signals / AI / rest, written by Simulator on the Updater thread.
+        static double AndroidUpdDiagMaxSimTrain;
+        static double AndroidUpdDiagMaxSimSig;
+        static double AndroidUpdDiagMaxSimAi;
+        static double AndroidUpdDiagMaxSimRest;
 
         static void AndroidUpdDiagTick(double totalMs)
         {
@@ -815,6 +821,10 @@ namespace Orts.Viewer3D
             if (World.AndroidUpdDiagSceneryMs > AndroidUpdDiagMaxScenery) AndroidUpdDiagMaxScenery = World.AndroidUpdDiagSceneryMs;
             if (World.AndroidUpdDiagTrainsMs > AndroidUpdDiagMaxTrains) AndroidUpdDiagMaxTrains = World.AndroidUpdDiagTrainsMs;
             if (World.AndroidUpdDiagTerrainMs > AndroidUpdDiagMaxTerrain) AndroidUpdDiagMaxTerrain = World.AndroidUpdDiagTerrainMs;
+            if (Simulator.AndroidUpdDiagSimTrainMs > AndroidUpdDiagMaxSimTrain) AndroidUpdDiagMaxSimTrain = Simulator.AndroidUpdDiagSimTrainMs;
+            if (Simulator.AndroidUpdDiagSimSigMs > AndroidUpdDiagMaxSimSig) AndroidUpdDiagMaxSimSig = Simulator.AndroidUpdDiagSimSigMs;
+            if (Simulator.AndroidUpdDiagSimAiMs > AndroidUpdDiagMaxSimAi) AndroidUpdDiagMaxSimAi = Simulator.AndroidUpdDiagSimAiMs;
+            if (Simulator.AndroidUpdDiagSimRestMs > AndroidUpdDiagMaxSimRest) AndroidUpdDiagMaxSimRest = Simulator.AndroidUpdDiagSimRestMs;
             if (nowTicks - _lastUpdDiagTicks >= 5000)
             {
                 _lastUpdDiagTicks = nowTicks;
@@ -823,12 +833,16 @@ namespace Orts.Viewer3D
                     double other = totalMs - AndroidUpdDiagSimMs - AndroidUpdDiagWorldPrepMs;
                     if (other < 0) other = 0;
                     Console.WriteLine($"UpdDiag: total={totalMs:F1}ms(max={AndroidUpdDiagMaxTotal:F1}) sim={AndroidUpdDiagSimMs:F1}(max={AndroidUpdDiagMaxSim:F1}) scenery={World.AndroidUpdDiagSceneryMs:F1}(max={AndroidUpdDiagMaxScenery:F1}) trains={World.AndroidUpdDiagTrainsMs:F1}(max={AndroidUpdDiagMaxTrains:F1}) terrain={World.AndroidUpdDiagTerrainMs:F1}(max={AndroidUpdDiagMaxTerrain:F1}) worldPrep={AndroidUpdDiagWorldPrepMs:F1} other={other:F1}");
+                    // Phase A: sim sub-split so 230-307 ms spikes can be attributed to
+                    // train physics vs signals vs AI vs the remainder. Maxes since last print.
+                    Console.WriteLine($"UpdDiagSim: train(max={AndroidUpdDiagMaxSimTrain:F1}) sig(max={AndroidUpdDiagMaxSimSig:F1}) ai(max={AndroidUpdDiagMaxSimAi:F1}) rest(max={AndroidUpdDiagMaxSimRest:F1})");
                 }
                 catch (Exception diagError)
                 {
                     Console.WriteLine($"UpdDiag error: {diagError.Message}");
                 }
                 AndroidUpdDiagMaxTotal = AndroidUpdDiagMaxSim = AndroidUpdDiagMaxScenery = AndroidUpdDiagMaxTrains = AndroidUpdDiagMaxTerrain = 0;
+                AndroidUpdDiagMaxSimTrain = AndroidUpdDiagMaxSimSig = AndroidUpdDiagMaxSimAi = AndroidUpdDiagMaxSimRest = 0;
             }
         }
 #endif

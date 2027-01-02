@@ -140,7 +140,7 @@ namespace Orts.Viewer3D
                     Viewer.SignalTypeDataManager.Sweep();
 #if ANDROID
                     if (SharedTextureManager.CurrentAndroidTextureBytes > (long)(SharedTextureManager.AndroidTextureBudgetBytes * 0.85))
-                        GC.Collect(1, GCCollectionMode.Optimized);
+                        GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
 #endif
                 }
                 catch (Exception error)

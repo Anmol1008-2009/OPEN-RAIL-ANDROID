@@ -2709,8 +2709,14 @@ namespace Orts.Viewer3D
                     ? lodControl.DistanceLevels[lodControl.DistanceLevels.Length - 1]
                     : displayDetail;
 
-                // If set, extend the lowest LOD to the maximum viewing distance.
-                if (Viewer.Settings.LODViewingExtension && displayDetailLevel == lodControl.DistanceLevels.Length - 1)
+                // If set (or for rolling stock on Android so trains never pop in late),
+                // extend the lowest LOD to the maximum viewing distance.
+#if ANDROID
+                bool extendLowestLod = (Viewer.Settings.LODViewingExtension || isRollingStock) && displayDetailLevel == lodControl.DistanceLevels.Length - 1;
+#else
+                bool extendLowestLod = Viewer.Settings.LODViewingExtension && displayDetailLevel == lodControl.DistanceLevels.Length - 1;
+#endif
+                if (extendLowestLod)
                     // Set to MaxValue so that an object never disappears.
                     // Many MSTS objects had a LOD of 2km which is the maximum distance that MSTS can handle.
                     // Open Rails can handle greater distances, so we override the lowest-detail LOD to make sure OR shows shapes further away than 2km.
@@ -2757,8 +2763,7 @@ namespace Orts.Viewer3D
 #endif
                         // Keep the extended lowest-LOD viewing distance intact: multiplying float.MaxValue by the
                         // LODBias scale (which reaches 0 at LODBias = -100) would turn it into 0 and hide the shape.
-                        var effectiveViewingDistance = Viewer.Settings.LODViewingExtension
-                            && displayDetailLevel == lodControl.DistanceLevels.Length - 1
+                        var effectiveViewingDistance = extendLowestLod
                             && distanceDetail.ViewingDistance == float.MaxValue
                             ? distanceDetail.ViewingDistance
                             : distanceDetail.ViewingDistance * lodBias;
