@@ -71,7 +71,7 @@ namespace Orts.Viewer3D
             if (_trainDiagSamples.Count < 5)
             {
                 var name = shapeFilePath;
-                var slash = name?.LastIndexOfAny(new[] { '/', '\\' });
+                var slash = name?.LastIndexOfAny(new[] { '/', '\\' }) ?? -1;
                 if (slash >= 0 && slash + 1 < name.Length) name = name.Substring(slash + 1);
                 _trainDiagSamples.Add(name + ":" + (culledFov ? "InFov" : "ZeroPrim") + ",lodExt=" + (lodViewingExtension ? 1 : 0));
             }
