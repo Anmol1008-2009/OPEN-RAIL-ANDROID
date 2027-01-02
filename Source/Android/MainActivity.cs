@@ -40,11 +40,21 @@ public class MainActivity : AndroidGameActivity
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         RedirectConsoleToLogcat();
-        Console.WriteLine("BuildStamp: v0.6.9-local (structured ACE 0x05 skipMips + ASTC + fix F2 Save NRE) 2026-12-31");
+        Console.WriteLine("BuildStamp: v0.6.19-local (OPTIMIZE_SHAPES_ON_LOAD + DynTrack batching + 40fps helper + telemetry consent) 2027-01-02");
         Console.WriteLine($"FastHash: Crc32.Arm64 hardware={ORTS.Common.FastHash.IsHardwareAccelerated}");
         ORTS.Common.CrashLogger.Install();
-        CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
+        CrashlyticsHelper.Initialize(this, "v0.6.19-local");
         CrashlyticsHelper.Log($"MainActivity mode={Intent?.GetStringExtra("mode") ?? "phase1"}");
+        try
+        {
+            string rName = Path.GetFileName(Intent?.GetStringExtra("routeDir") ?? "") ?? "";
+            string cName = Path.GetFileName(Intent?.GetStringExtra("consistFile") ?? "") ?? "";
+            int tMode = Intent?.GetIntExtra("textureMode", 2) ?? 2;
+            int mTex = Intent?.GetIntExtra("maxTextureSize", 2048) ?? 2048;
+            int uMode = Intent?.GetIntExtra("upscaleMode", 0) ?? 0;
+            CrashlyticsHelper.SetGameTelemetry(rName, cName, tMode, mTex, uMode);
+        }
+        catch { }
         UserInput.ClearTouchCommands();
         AndroidContentExtractor.EnsureContentExtracted(this);
 

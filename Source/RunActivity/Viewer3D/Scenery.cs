@@ -43,6 +43,7 @@
  */
 
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Orts.Formats.Msts;
 using Orts.Formats.OR;
 using ORTS.Common;
@@ -605,8 +606,154 @@ namespace Orts.Viewer3D
             // Generate graphics for dynamic track objects after processing entire tile
             foreach (var dView in dTrackList)
                 dView.Primitive.PreparePrimitives(viewer);
+#if ANDROID
+            BatchStaticDynTrackPrimitives(viewer);
+#endif
             Viewer.World.Sounds?.AddByTile(TileX, TileZ);
         }
+
+#if ANDROID
+        // Maximum vertices per merged DynTrack batch; keeps ushort indices safe
+        // (hard limit is 65535, leave a small margin).
+        const int DynTrackBatchMaxVertices = 65000;
+
+        /// <summary>
+        /// Batches same-material ShapePrimitives within each static DynTrack section,
+        /// per LOD range, into single merged primitives to cut per-tile draw calls.
+        /// Wire primitives are excluded (catenary geometry has its own pipeline), as are
+        /// blended materials and empty primitives. Vertex data stays section-local:
+        /// arrays are concatenated and indices offset by the running vertex count, and a
+        /// batch is flushed before it could exceed the ushort index limit. Each section
+        /// keeps its own world transform and LOD culling, so rendering is unchanged.
+        /// </summary>
+        void BatchStaticDynTrackPrimitives(Viewer viewer)
+        {
+            foreach (var dView in dTrackList)
+            {
+                var prim = dView?.Primitive;
+                // Exclude wire primitives and anything not fully prepared.
+                if (prim == null || prim is WirePrimitive) continue;
+                if (prim.ShapePrimitives == null || prim.TrProfile == null) continue;
+
+                foreach (LOD lod in prim.TrProfile.LODs)
+                {
+                    // Group this LOD's primitives by their exact material reference.
+                    var groups = new Dictionary<Material, List<int>>();
+                    for (int i = lod.PrimIndexStart; i < lod.PrimIndexStop; i++)
+                    {
+                        var sp = prim.ShapePrimitives[i];
+                        if (sp?.Material == null || sp.Material.GetBlending() || sp.PrimitiveCount <= 0) continue;
+                        List<int> slots;
+                        if (!groups.TryGetValue(sp.Material, out slots))
+                        {
+                            slots = new List<int>();
+                            groups.Add(sp.Material, slots);
+                        }
+                        slots.Add(i);
+                    }
+
+                    foreach (var group in groups)
+                    {
+                        if (group.Value.Count < 2) continue;
+                        BatchDynTrackMaterialGroup(viewer, prim, group.Key, group.Value);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Merges the given slots of one DynTrack primitive into as few batches as the
+        /// ushort index limit allows, installs the merged primitives into the first of
+        /// the group's slots and blanks (PrimitiveCount = 0) any leftover slots.
+        /// GPU buffers replaced by the merge are disposed on the render thread.
+        /// </summary>
+        static void BatchDynTrackMaterialGroup(Viewer viewer, DynamicTrackPrimitive prim,
+            Material material, List<int> slots)
+        {
+            // Read back section-local vertex and index data for every usable slot.
+            var hostSlots = new List<int>();
+            var slotVerts = new List<VertexPositionNormalTexture[]>();
+            var slotIdx = new List<short[]>();
+            foreach (int slot in slots)
+            {
+                var sp = prim.ShapePrimitives[slot];
+                if (sp.VertexBuffer == null || sp.IndexBuffer == null) continue;
+                if (sp.VertexBuffer.VertexCount > DynTrackBatchMaxVertices) continue; // unmergeable on its own
+                var verts = new VertexPositionNormalTexture[sp.VertexBuffer.VertexCount];
+                sp.VertexBuffer.GetData(verts);
+                var idx = new short[sp.IndexBuffer.IndexCount];
+                sp.IndexBuffer.GetData(idx);
+                hostSlots.Add(slot);
+                slotVerts.Add(verts);
+                slotIdx.Add(idx);
+            }
+            if (hostSlots.Count < 2) return;
+
+            // Concatenate into batches, flushing before a ushort index overflow.
+            var batchVerts = new List<VertexPositionNormalTexture>();
+            var batchIdx = new List<short>();
+            var mergedVerts = new List<VertexPositionNormalTexture[]>();
+            var mergedIdx = new List<short[]>();
+            for (int s = 0; s < hostSlots.Count; s++)
+            {
+                var verts = slotVerts[s];
+                var idx = slotIdx[s];
+                if (batchVerts.Count > 0 && batchVerts.Count + verts.Length > DynTrackBatchMaxVertices)
+                {
+                    mergedVerts.Add(batchVerts.ToArray());
+                    mergedIdx.Add(batchIdx.ToArray());
+                    batchVerts.Clear();
+                    batchIdx.Clear();
+                }
+                for (int i = 0; i < idx.Length; i++)
+                    batchIdx.Add((short)(idx[i] + batchVerts.Count));
+                batchVerts.AddRange(verts);
+            }
+            if (batchIdx.Count > 0)
+            {
+                mergedVerts.Add(batchVerts.ToArray());
+                mergedIdx.Add(batchIdx.ToArray());
+            }
+            if (mergedVerts.Count == 0) return;
+
+            // Install the merged primitives into the first slots of the group.
+            var replaced = new List<ShapePrimitive>();
+            for (int b = 0; b < mergedVerts.Count; b++)
+            {
+                int slot = hostSlots[b];
+                var vertexData = mergedVerts[b];
+                var indexData = mergedIdx[b];
+                SharedShape.VertexBufferSet vbs = null;
+                IndexBuffer indexBuffer = null;
+                GraphicsMarshal.Run(() =>
+                {
+                    indexBuffer = new IndexBuffer(viewer.GraphicsDevice, typeof(short), indexData.Length, BufferUsage.WriteOnly);
+                    indexBuffer.SetData(indexData);
+                    vbs = new SharedShape.VertexBufferSet(vertexData, viewer.GraphicsDevice);
+                });
+                replaced.Add(prim.ShapePrimitives[slot]);
+                prim.ShapePrimitives[slot] = new ShapePrimitive(material, vbs, indexBuffer, indexData.Length / 3, new[] { -1 }, 0);
+            }
+
+            // Blank any leftover slots so their geometry is not drawn twice.
+            for (int s = mergedVerts.Count; s < hostSlots.Count; s++)
+            {
+                var sp = prim.ShapePrimitives[hostSlots[s]];
+                replaced.Add(sp);
+                sp.PrimitiveCount = 0;
+            }
+
+            // Free the GPU buffers whose geometry the merged batches replaced.
+            GraphicsMarshal.Run(() =>
+            {
+                foreach (var sp in replaced)
+                {
+                    sp.VertexBuffer?.Dispose();
+                    sp.IndexBuffer?.Dispose();
+                }
+            });
+        }
+#endif
 
         /// <summary>
         /// Returns type of clock (e.g. "analog") or "not a clock" by checking that the shape filename is in the ClockShapeList

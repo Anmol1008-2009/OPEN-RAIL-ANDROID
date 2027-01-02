@@ -52,7 +52,13 @@ namespace ORTS.Common
 #if WINDOWS
             return path;
 #else
-            return path.Replace('\\', '/');
+            string normalized = path.Replace('\\', '/');
+            if (normalized.Contains("//", StringComparison.Ordinal))
+            {
+                while (normalized.Contains("//", StringComparison.Ordinal))
+                    normalized = normalized.Replace("//", "/", StringComparison.Ordinal);
+            }
+            return normalized;
 #endif
         }
 

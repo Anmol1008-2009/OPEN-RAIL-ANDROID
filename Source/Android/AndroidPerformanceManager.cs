@@ -181,6 +181,25 @@ public sealed class AndroidPerformanceManager : IDisposable
         }
     }
 
+    /// <summary>
+    /// On 120 Hz Android 11+ displays, sets a frame-rate pacing hint (e.g. 40 FPS = 120/3)
+    /// so borderline 17-24 ms routes hold steady 40 FPS instead of dropping to the 30 FPS VSync cliff.
+    /// </summary>
+    public static void TrySetSurfaceFrameRate(global::Android.Views.Surface? surface, float targetFps)
+    {
+        try
+        {
+            if (surface == null || !surface.IsValid || !OperatingSystem.IsAndroidVersionAtLeast(30) || targetFps <= 0f)
+                return;
+            surface.SetFrameRate(targetFps, (int)global::Android.Views.FrameRateCompatibility.Default);
+            Log.Info(LogTag, $"Set surface frame-rate hint to {targetFps:F0} FPS");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(LogTag, $"Could not set surface frame-rate hint: {ex.Message}");
+        }
+    }
+
     /// <param name="renderCadenceNs">EndDraw-to-EndDraw interval; 0 on the first rendered frame or after a sampling reset.</param>
     /// <param name="drawWorkDurationNs">BeginDraw-to-EndDraw CPU work; the only value ADPF should see.</param>
     public void OnRenderFrame(long renderCadenceNs, long drawWorkDurationNs, float smoothedFps, float smoothedFrameMs)

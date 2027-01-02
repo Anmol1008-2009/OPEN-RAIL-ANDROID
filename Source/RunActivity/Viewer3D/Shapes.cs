@@ -19,7 +19,7 @@
 
 // Experimental code which collapses unnecessarily duplicated primitives when loading shapes.
 // WANRING: Slower and not guaranteed to work!
-//#define OPTIMIZE_SHAPES_ON_LOAD
+#define OPTIMIZE_SHAPES_ON_LOAD
 
 // Prints out lots of diagnostic information about the construction of shapes, with regards their sub-objects and hierarchies.
 //#define DEBUG_SHAPE_HIERARCHY

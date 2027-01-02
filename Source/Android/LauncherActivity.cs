@@ -755,7 +755,24 @@ public class LauncherActivity : AndroidGameActivity
         Window?.SetNavigationBarColor(p.Background);
 
         _rootHost = new FrameLayout(this);
-        CrashlyticsHelper.Initialize(this, "feat/firebase-crashlytics");
+        CrashlyticsHelper.Initialize(this, "v0.6.19-local");
+        if (!CrashlyticsHelper.HasConsentDecision(this))
+        {
+            _rootHost.Post(() =>
+            {
+                try
+                {
+                    new AlertDialog.Builder(this)
+                        .SetTitle("Diagnostics & Terms")
+                        .SetMessage("Help improve Open Rails Android?\n\nWith your permission, the app sends tiny, anonymous game-only diagnostics over HTTPS (encrypted in transit) to Firebase Crashlytics:\n• Crash reports & errors\n• FPS, frame time, RAM/VRAM usage\n• Route name, consist/loco/coach info\n• Texture & upscaler settings\n\nWe NEVER collect personal files, photos, contacts, location, or private data. Collection is small (~1 KB per report) and you can decline at no cost to gameplay.")
+                        .SetCancelable(false)
+                        .SetPositiveButton("Accept", (_, _) => CrashlyticsHelper.SetConsent(this, true))
+                        .SetNegativeButton("Decline", (_, _) => CrashlyticsHelper.SetConsent(this, false))
+                        .Show();
+                }
+                catch { }
+            });
+        }
         _rootHost.Background = LauncherTheme.CreateRootCanvasDrawable();
 
         var stage = new LinearLayout(this)
