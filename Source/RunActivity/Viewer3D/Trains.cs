@@ -33,6 +33,50 @@ namespace Orts.Viewer3D
     public class TrainDrawer
     {
         public static bool AndroidCullDistantTrainDetails { get; set; } = true;
+        // P3 (opt-in, default false = zero visual loss): when true, hide bogie-internal
+        // detail matrices (springs, brake rigging under BOGIE* hierarchy) beyond ~80 m.
+        // Bogie frames, wheels and car bodies always stay visible. Wired from the Android
+        // launcher switch via MainActivity intent extra 'cullBogieDetails'.
+        public static bool AndroidCullDistantBogieDetails { get; set; } = false;
+
+#if ANDROID
+        // P1 disappearing-train diagnostic (zero visual/behavior change):
+        // TrainDrawer.PrepareFrame flips AndroidTrainDiagActive on for one frame every ~5s;
+        // SharedShape.PrepareFrame (Shapes.cs) reports per rolling-stock shape outcomes,
+        // and we print one compact TrainDiag line. All counters/samples reset per tick.
+        public static bool AndroidTrainDiagActive;
+        static long _lastTrainDiagTicks;
+        static int _trainDiagSubmitted;
+        static int _trainDiagEmitted;
+        static int _trainDiagCulledFov;
+        static int _trainDiagCulledZero;
+        static readonly List<string> _trainDiagSamples = new List<string>(5);
+
+        /// <summary>
+        /// Called by SharedShape.PrepareFrame for each rolling-stock shape once per frame,
+        /// but only while AndroidTrainDiagActive. Tallies emission vs culling outcomes.
+        /// </summary>
+        internal static void AndroidRecordShapeResult(bool culledFov, int emittedPrims, bool lodViewingExtension, string shapeFilePath)
+        {
+            _trainDiagSubmitted++;
+            if (emittedPrims > 0)
+            {
+                _trainDiagEmitted++;
+                return;
+            }
+            if (culledFov)
+                _trainDiagCulledFov++;
+            else
+                _trainDiagCulledZero++;
+            if (_trainDiagSamples.Count < 5)
+            {
+                var name = shapeFilePath;
+                var slash = name?.LastIndexOfAny(new[] { '/', '\\' });
+                if (slash >= 0 && slash + 1 < name.Length) name = name.Substring(slash + 1);
+                _trainDiagSamples.Add(name + ":" + (culledFov ? "InFov" : "ZeroPrim") + ",lodExt=" + (lodViewingExtension ? 1 : 0));
+            }
+        }
+#endif
         public static bool AndroidAggressiveTrainCulling { get; set; } = false;
         public static int AndroidTrainCullDistance { get; set; } = 75;
 
@@ -159,6 +203,20 @@ namespace Orts.Viewer3D
         [CallOnThread("Updater")]
         public void PrepareFrame(RenderFrame frame, ElapsedTime elapsedTime)
         {
+#if ANDROID
+            // P1: one diagnostic frame every ~5 seconds. On all other frames this is a
+            // single TickCount64 subtraction and compare (zero allocation).
+            long trainDiagNowTicks = Environment.TickCount64;
+            bool trainDiagTick = trainDiagNowTicks - _lastTrainDiagTicks >= 5000;
+            if (trainDiagTick)
+            {
+                _lastTrainDiagTicks = trainDiagNowTicks;
+                _trainDiagSubmitted = _trainDiagEmitted = _trainDiagCulledFov = _trainDiagCulledZero = 0;
+                _trainDiagSamples.Clear();
+            }
+            AndroidTrainDiagActive = trainDiagTick;
+            try
+            {
             var cars = Cars;
             // Body primitives perform their own bounds, distance and FOV checks.
             // Keep submitting distant cars so short-distance detail optimizations
@@ -181,6 +239,39 @@ namespace Orts.Viewer3D
                 }
                 car.lightDrawer?.PrepareFrame(frame, elapsedTime);
             }
+            }
+            finally
+            {
+                AndroidTrainDiagActive = false;
+                if (trainDiagTick)
+                {
+                    try
+                    {
+                        Console.WriteLine($"TrainDiag: submitted={_trainDiagSubmitted} emitted={_trainDiagEmitted} culledFov={_trainDiagCulledFov} culledZero={_trainDiagCulledZero} samples=[{string.Join("; ", _trainDiagSamples)}]");
+                    }
+                    catch (Exception diagError)
+                    {
+                        Console.WriteLine($"TrainDiag error: {diagError.Message}");
+                    }
+                }
+            }
+#else
+            var cars = Cars;
+            foreach (var car in cars.Values)
+                car.PrepareFrame(frame, elapsedTime);
+            foreach (var car in cars.Values)
+            {
+                if (car.Car != PlayerCar)
+                {
+                    var dTileX = car.Car.WorldPosition.TileX - Viewer.Camera.TileX;
+                    var dTileZ = car.Car.WorldPosition.TileZ - Viewer.Camera.TileZ;
+                    var mstsLoc = car.Car.WorldPosition.Location + new Vector3(dTileX * 2048, 0, dTileZ * 2048);
+                    if (!Viewer.Camera.InFov(mstsLoc, Math.Max(car.Car.CarLengthM, 40f)))
+                        continue;
+                }
+                car.lightDrawer?.PrepareFrame(frame, elapsedTime);
+            }
+#endif
         }
 
         TrainCarViewer LoadCar(TrainCar car)

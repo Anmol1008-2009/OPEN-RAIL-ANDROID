@@ -2642,6 +2642,14 @@ namespace Orts.Viewer3D
 
         public void PrepareFrame(RenderFrame frame, WorldPosition location, Matrix[] animatedXNAMatrices, bool[] subObjVisible, ShapeFlags flags, bool[] matrixVisible = null)
         {
+#if ANDROID
+            // P1 disappearing-train diagnostic: when TrainDrawer's 5-second tick is active
+            // and this is a rolling-stock shape, tally why it submitted (or failed to submit)
+            // primitives. Zero allocation and a single static-bool check on normal frames.
+            var trainDiag = (flags & ShapeFlags.RollingStock) != 0 && TrainDrawer.AndroidTrainDiagActive;
+            int diagEmitted = 0;
+            bool diagCulledFov = false;
+#endif
             var isRollingStock = (flags & ShapeFlags.RollingStock) != 0;
             var effectiveLodBiasSetting = isRollingStock ? Math.Max(0, Viewer.Settings.LODBias) : Viewer.Settings.LODBias;
             var lodBias = ((float)effectiveLodBiasSetting / 100 + 1);
@@ -2668,8 +2676,12 @@ namespace Orts.Viewer3D
                     ? Viewer.Camera.InFovTight(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius)
                     : Viewer.Camera.InFov(mstsLocation, lodControl.DistanceLevels[displayDetailLevel].ViewSphereRadius);
                 if (!inFov)
+                {
+#if ANDROID
+                    if (trainDiag) diagCulledFov = true;
+#endif
                     continue;
-
+                }
                 // We choose the distance level (LOD) to display first:
                 //   - LODBias = 100 means we always use the highest detail.
                 //   - LODBias < 100 means we operate as normal (using the highest detail in-range of the camera) but
@@ -2750,10 +2762,19 @@ namespace Orts.Viewer3D
                             && distanceDetail.ViewingDistance == float.MaxValue
                             ? distanceDetail.ViewingDistance
                             : distanceDetail.ViewingDistance * lodBias;
+#if ANDROID
+                        if (trainDiag)
+                            diagEmitted++;
+#endif
                         frame.AddAutoPrimitive(mstsLocation, distanceDetail.ViewSphereRadius, effectiveViewingDistance, shapePrimitive.Material, shapePrimitive, interior ? RenderPrimitiveGroup.Interior : RenderPrimitiveGroup.World, ref xnaMatrix, flags);
                     }
                 }
             }
+#if ANDROID
+            // One report per rolling-stock shape per frame (after all LOD groups processed).
+            if (trainDiag)
+                TrainDrawer.AndroidRecordShapeResult(diagCulledFov, diagEmitted, Viewer.Settings.LODViewingExtension, FilePath);
+#endif
         }
 
         public Matrix GetMatrixProduct(int iNode)

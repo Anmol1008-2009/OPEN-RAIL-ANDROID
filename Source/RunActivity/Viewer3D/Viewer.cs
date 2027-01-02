@@ -795,8 +795,50 @@ namespace Orts.Viewer3D
         }
 
         [CallOnThread("Updater")]
+#if ANDROID
+        // P5 updater-thread diagnostics: per-frame millisecond samples written during
+        // Update (Simulator.Update, World.PrepareFrame sections via World.AndroidUpdDiag*),
+        // aggregated with max + 5s print. Zero allocation on normal frames.
+        static double AndroidUpdDiagSimMs;
+        static double AndroidUpdDiagWorldPrepMs;
+        static double AndroidUpdDiagMaxTotal;
+        static double AndroidUpdDiagMaxSim;
+        static double AndroidUpdDiagMaxScenery;
+        static double AndroidUpdDiagMaxTrains;
+        static double AndroidUpdDiagMaxTerrain;
+        static long _lastUpdDiagTicks;
+
+        static void AndroidUpdDiagTick(double totalMs)
+        {
+            long nowTicks = Environment.TickCount64;
+            if (totalMs > AndroidUpdDiagMaxTotal) AndroidUpdDiagMaxTotal = totalMs;
+            if (AndroidUpdDiagSimMs > AndroidUpdDiagMaxSim) AndroidUpdDiagMaxSim = AndroidUpdDiagSimMs;
+            if (World.AndroidUpdDiagSceneryMs > AndroidUpdDiagMaxScenery) AndroidUpdDiagMaxScenery = World.AndroidUpdDiagSceneryMs;
+            if (World.AndroidUpdDiagTrainsMs > AndroidUpdDiagMaxTrains) AndroidUpdDiagMaxTrains = World.AndroidUpdDiagTrainsMs;
+            if (World.AndroidUpdDiagTerrainMs > AndroidUpdDiagMaxTerrain) AndroidUpdDiagMaxTerrain = World.AndroidUpdDiagTerrainMs;
+            if (nowTicks - _lastUpdDiagTicks >= 5000)
+            {
+                _lastUpdDiagTicks = nowTicks;
+                try
+                {
+                    double other = totalMs - AndroidUpdDiagSimMs - AndroidUpdDiagWorldPrepMs;
+                    if (other < 0) other = 0;
+                    Console.WriteLine($"UpdDiag: total={totalMs:F1}ms(max={AndroidUpdDiagMaxTotal:F1}) sim={AndroidUpdDiagSimMs:F1}(max={AndroidUpdDiagMaxSim:F1}) scenery={World.AndroidUpdDiagSceneryMs:F1}(max={AndroidUpdDiagMaxScenery:F1}) trains={World.AndroidUpdDiagTrainsMs:F1}(max={AndroidUpdDiagMaxTrains:F1}) terrain={World.AndroidUpdDiagTerrainMs:F1}(max={AndroidUpdDiagMaxTerrain:F1}) worldPrep={AndroidUpdDiagWorldPrepMs:F1} other={other:F1}");
+                }
+                catch (Exception diagError)
+                {
+                    Console.WriteLine($"UpdDiag error: {diagError.Message}");
+                }
+                AndroidUpdDiagMaxTotal = AndroidUpdDiagMaxSim = AndroidUpdDiagMaxScenery = AndroidUpdDiagMaxTrains = AndroidUpdDiagMaxTerrain = 0;
+            }
+        }
+#endif
+
         public void Update(RenderFrame frame, float elapsedRealTime)
         {
+#if ANDROID
+            long _updFrameStartTicks = Stopwatch.GetTimestamp();
+#endif
             RealTime += elapsedRealTime;
             var elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
@@ -823,7 +865,13 @@ namespace Orts.Viewer3D
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
+#if ANDROID
+            long _updT = Stopwatch.GetTimestamp();
             Simulator.Update(elapsedTime.ClockSeconds);
+            AndroidUpdDiagSimMs = (Stopwatch.GetTimestamp() - _updT) * 1000.0 / Stopwatch.Frequency;
+#else
+            Simulator.Update(elapsedTime.ClockSeconds);
+#endif
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -925,7 +973,13 @@ namespace Orts.Viewer3D
             frame.PrepareFrame(this);
             Camera.PrepareFrame(frame, elapsedTime);
             frame.PrepareFrame(elapsedTime);
+#if ANDROID
+            long _updWorldT = Stopwatch.GetTimestamp();
             World.PrepareFrame(frame, elapsedTime);
+            AndroidUpdDiagWorldPrepMs = (Stopwatch.GetTimestamp() - _updWorldT) * 1000.0 / Stopwatch.Frequency;
+#else
+            World.PrepareFrame(frame, elapsedTime);
+#endif
             InfoDisplay.PrepareFrame(frame, elapsedTime);
             // TODO: This is not correct. The ActivityWindow's PrepareFrame is already called by the WindowManager!
             if (Simulator.ActivityRun != null) ActivityWindow.PrepareFrame(elapsedTime, true);
@@ -943,6 +997,10 @@ namespace Orts.Viewer3D
             {
                 TrainCarOperationsWebpage.handleReceiveAndSend();
             }
+#if ANDROID
+            // P5: total Update time for this frame (Sim + World.PrepareFrame + rest).
+            AndroidUpdDiagTick((Stopwatch.GetTimestamp() - _updFrameStartTicks) * 1000.0 / Stopwatch.Frequency);
+#endif
         }
 
         private void LoadDefectCarSound(TrainCar car, string filename)

@@ -29,6 +29,13 @@ namespace Orts.Viewer3D
 {
     public class World
     {
+#if ANDROID
+        // P5 updater-thread timing (written by PrepareFrame on the Updater thread,
+        // read + aggregated + printed by Viewer.Update every ~5s). Milliseconds.
+        public static double AndroidUpdDiagTerrainMs;
+        public static double AndroidUpdDiagSceneryMs;
+        public static double AndroidUpdDiagTrainsMs;
+#endif
         readonly Viewer Viewer;
         public WeatherControl WeatherControl;
         public readonly SkyViewer Sky;
@@ -254,11 +261,27 @@ namespace Orts.Viewer3D
             else
                 Sky.PrepareFrame(frame, elapsedTime);
             Precipitation.PrepareFrame(frame, elapsedTime);
+#if ANDROID
+            // P5 updater-thread timing (zero allocation on normal frames): measure each
+            // section; the max/EMA aggregation and 5s print live in Viewer.UpdDiag.
+            long _wdT = Stopwatch.GetTimestamp();
+            Terrain.PrepareFrame(frame, elapsedTime);
+            World.AndroidUpdDiagTerrainMs = (Stopwatch.GetTimestamp() - _wdT) * 1000.0 / Stopwatch.Frequency;
+            _wdT = Stopwatch.GetTimestamp();
+            Scenery.PrepareFrame(frame, elapsedTime);
+            World.AndroidUpdDiagSceneryMs = (Stopwatch.GetTimestamp() - _wdT) * 1000.0 / Stopwatch.Frequency;
+            _wdT = Stopwatch.GetTimestamp();
+            Trains.PrepareFrame(frame, elapsedTime);
+            World.AndroidUpdDiagTrainsMs = (Stopwatch.GetTimestamp() - _wdT) * 1000.0 / Stopwatch.Frequency;
+            Containers.PrepareFrame(frame, elapsedTime);
+            RoadCars.PrepareFrame(frame, elapsedTime);
+#else
             Terrain.PrepareFrame(frame, elapsedTime);
             Scenery.PrepareFrame(frame, elapsedTime);
             Trains.PrepareFrame(frame, elapsedTime);
             Containers.PrepareFrame(frame, elapsedTime);
             RoadCars.PrepareFrame(frame, elapsedTime);
+#endif
         }
     }
 }

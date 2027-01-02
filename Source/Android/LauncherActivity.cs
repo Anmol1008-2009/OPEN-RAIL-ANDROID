@@ -254,6 +254,7 @@ public class LauncherActivity : AndroidGameActivity
     private bool _showTelemetry = true;
     private int _lodBias = -35;
     private bool _cullTrainDetails = true;
+    private bool _cullBogieDetails = false;
     private int _textureMode = 2;
     private int _maxTextureSize = 2048;
     private int _textureBudgetMb = 500;
@@ -567,6 +568,7 @@ public class LauncherActivity : AndroidGameActivity
         _experimentalGlOpts = p.GetBoolean("experimentalGlOptimizations", false);
         _lodBias = p.GetInt("lodBias", -35);
         _cullTrainDetails = p.GetBoolean("cullTrainDetails", true);
+        _cullBogieDetails = p.GetBoolean("cullBogieDetails", false);
         _textureMode = Math.Clamp(p.GetInt("textureMode", 2), 0, 4);
         _maxTextureSize = p.GetInt("maxTextureSize", 2048);
         _textureBudgetMb = p.GetInt("textureBudgetMb", 500);
@@ -663,6 +665,7 @@ public class LauncherActivity : AndroidGameActivity
         e.PutBoolean("experimentalGlOptimizations", _experimentalGlOpts);
         e.PutInt("lodBias", _lodBias);
         e.PutBoolean("cullTrainDetails", _cullTrainDetails);
+        e.PutBoolean("cullBogieDetails", _cullBogieDetails);
         e.PutInt("textureMode", _textureMode);
         e.PutInt("maxTextureSize", _maxTextureSize);
         e.PutInt("textureBudgetMb", _textureBudgetMb);
@@ -2450,6 +2453,7 @@ public class LauncherActivity : AndroidGameActivity
         var swLock60 = M3EComponents.MakeSwitchRow(this, aidsCard, "Lock Display to 60 Hz (battery & thermals)", _lock60Hz, v => _lock60Hz = v);
         var swInstancing = M3EComponents.MakeSwitchRow(this, aidsCard, "GPU Instancing (batch identical scenery)", _modelInstancing, v => { _modelInstancing = v; MarkCustomIfUser(); });
         var swCullTrain = M3EComponents.MakeSwitchRow(this, aidsCard, "Cull Distant Train Details (couplers & animations only)", _cullTrainDetails, v => { _cullTrainDetails = v; MarkCustomIfUser(); });
+        var swCullBogie = M3EComponents.MakeSwitchRow(this, aidsCard, "Cull Distant Bogie Details (opt-in; frames+wheels stay)", _cullBogieDetails, v => { _cullBogieDetails = v; MarkCustomIfUser(); });
         M3EComponents.MakeSwitchRow(this, aidsCard, "Show Live Telemetry Pill (FPS • ms • RAM • Temp)", _showTelemetry, v => _showTelemetry = v);
         M3EComponents.MakeSwitchRow(this, aidsCard, "Experimental GL Buffer Orphaning (A/B test)", _experimentalGlOpts, v => { _experimentalGlOpts = v; });
 
@@ -2743,6 +2747,7 @@ public class LauncherActivity : AndroidGameActivity
             swInstancing.Checked = _modelInstancing;
             swPerfTuner.Checked = _performanceTuner;
             swCullTrain.Checked = _cullTrainDetails;
+            swCullBogie.Checked = _cullBogieDetails;
             swLock60.Checked = _lock60Hz;
             _applyingProfile = false;
         }
@@ -4855,6 +4860,7 @@ public class LauncherActivity : AndroidGameActivity
         intent.PutExtra("performanceTarget", _performanceTarget);
         intent.PutExtra("lodBias", _lodBias);
         intent.PutExtra("cullTrainDetails", _cullTrainDetails);
+        intent.PutExtra("cullBogieDetails", _cullBogieDetails);
         intent.PutExtra("textureMode", _textureMode);
         intent.PutExtra("maxTextureSize", _maxTextureSize);
         intent.PutExtra("textureBudgetMb", _textureBudgetMb);

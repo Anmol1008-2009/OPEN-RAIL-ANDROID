@@ -138,6 +138,7 @@ public class MainActivity : AndroidGameActivity
                 int perfTarget = Intent?.GetIntExtra("performanceTarget", 30) ?? 30;
                 int lodBias = Intent?.GetIntExtra("lodBias", -35) ?? -35;
                 bool cullTrainDetails = Intent?.GetBooleanExtra("cullTrainDetails", true) ?? true;
+                bool cullBogieDetails = Intent?.GetBooleanExtra("cullBogieDetails", false) ?? false;
                 int texMode = Intent?.GetIntExtra("textureMode", (int)MobileTextureMode.Etc2Hardware) ?? (int)MobileTextureMode.Etc2Hardware;
                 int maxTexSize = Intent?.GetIntExtra("maxTextureSize", 2048) ?? 2048;
                 int texBudgetMb = Intent?.GetIntExtra("textureBudgetMb", 500) ?? 500;
@@ -162,6 +163,7 @@ public class MainActivity : AndroidGameActivity
                 SceneryMaterial.AndroidMaxAnisotropy = Math.Clamp(maxAniso, 1, 16);
                 SceneryMaterial.AndroidMipBias = Math.Clamp(mipBias, -1.0f, 2.0f);
                 TrainDrawer.AndroidCullDistantTrainDetails = cullTrainDetails;
+                TrainDrawer.AndroidCullDistantBogieDetails = cullBogieDetails;
                 ForestPrimitive.AndroidForestDensity = Math.Clamp(forestDensity, 0.25f, 1.0f);
                 ParticleEmitterViewer.AndroidParticlesEnabled = particles;
                 SharedTextureManager.AndroidTextureBudgetBytes = Math.Clamp(texBudgetMb, 128, 2048) * 1024L * 1024L;

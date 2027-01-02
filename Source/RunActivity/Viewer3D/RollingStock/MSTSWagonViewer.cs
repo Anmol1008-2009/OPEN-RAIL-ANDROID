@@ -114,6 +114,11 @@ namespace Orts.Viewer3D.RollingStock
         // Android: matrix visibility mask used to hide only small distant details (mirrors, wipers, brake parts)
         // while the main car body, doors, windows, bogies, wheels and pantographs always stay rendered.
         private readonly bool[] _distantDetailMatrixVisible;
+#if ANDROID
+        // P3 (opt-in via AndroidCullDistantBogieDetails, default off): matrices hidden at distance
+        // when bogie-internal detail culling is enabled. Bogie frames, wheels and bodies never hidden.
+        private readonly bool[] _distantBogieDetailMatrixVisible;
+#endif
 
         public MSTSWagonViewer(Viewer viewer, MSTSWagon car)
             : base(viewer, car)
@@ -486,21 +491,55 @@ namespace Orts.Viewer3D.RollingStock
                 }
                 _distantDetailMatrixVisible = visible;
             }
+#if ANDROID
+            // P3 (opt-in): precompute bogie-internal detail matrices for distance culling.
+            // Start from the full-detail mask, then hide everything parented under the BOGIE* pivot
+            // matrices EXCEPT the wheel matrices (RunningGears) and the bogie pivots themselves,
+            // so bogie frames, wheels and car bodies always render. Null when the toggle is off.
+            if (TrainDrawer.AndroidCullDistantBogieDetails && TrainCarShape.SharedShape != null && TrainCarShape.SharedShape.Matrices.Length > 0)
+            {
+                var bogieVisible = new bool[TrainCarShape.SharedShape.Matrices.Length];
+                for (var i = 0; i < bogieVisible.Length; i++)
+                    bogieVisible[i] = true;
+                var hierarchy = TrainCarShape.Hierarchy ?? new int[0];
+                var wheelMatrices = new HashSet<int>();
+                foreach (var gear in RunningGears.Values)
+                    foreach (var wheelMatrix in gear.MatrixIndexes)
+                        wheelMatrices.Add(wheelMatrix);
+                for (var i = 0; i < TrainCarShape.SharedShape.MatrixNames.Count; i++)
+                {
+                    var matrixName = TrainCarShape.SharedShape.MatrixNames[i].ToUpper();
+                    if (matrixName.StartsWith("BOGIE") && matrixName.Length <= 6)
+                    {
+                        // Keep the BOGIE* pivot itself visible (bogie frame); only hide its non-wheel children.
+                        for (var child = 0; child < hierarchy.Length; child++)
+                        {
+                            if (hierarchy[child] == i && !wheelMatrices.Contains(child))
+                                HideMatrixHierarchy(bogieVisible, hierarchy, child, wheelMatrices);
+                        }
+                    }
+                }
+                _distantBogieDetailMatrixVisible = bogieVisible;
+            }
+#endif
 
             InitializeUserInputCommands();
         }
 
         // Android: hide a detail matrix and, recursively, any matrices parented under it so no orphaned
         // detail sub-parts are left floating when the parent detail part is hidden.
-        static void HideMatrixHierarchy(bool[] visible, int[] hierarchy, int matrix)
+        static void HideMatrixHierarchy(bool[] visible, int[] hierarchy, int matrix, HashSet<int> protectedMatrices = null)
         {
             if (matrix < 0 || matrix >= visible.Length || !visible[matrix])
+                return;
+            // P3: never hide protected matrices (wheels) or their descendants.
+            if (protectedMatrices != null && protectedMatrices.Contains(matrix))
                 return;
             visible[matrix] = false;
             for (var i = 0; i < hierarchy.Length; i++)
             {
                 if (hierarchy[i] == matrix)
-                    HideMatrixHierarchy(visible, hierarchy, i);
+                    HideMatrixHierarchy(visible, hierarchy, i, protectedMatrices);
             }
         }
 
@@ -1126,6 +1165,14 @@ namespace Orts.Viewer3D.RollingStock
                 // (mirrors, wipers, brake details) are skipped; the coach body itself always renders.
                 if (cullDetails && _distantDetailMatrixVisible != null)
                     TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, _distantDetailMatrixVisible);
+#if ANDROID
+                else if (TrainDrawer.AndroidCullDistantBogieDetails && _distantBogieDetailMatrixVisible != null && WorldLocation.ApproximateDistance(Viewer.Camera.CameraWorldLocation, Car.WorldPosition.WorldLocation) > 80f)
+                {
+                    // P3 (opt-in): far cars also skip bogie-internal details; frames, wheels,
+                    // and bodies still render (mask was built to protect them).
+                    TrainCarShape.ConditionallyPrepareFrame(frame, elapsedTime, _distantBogieDetailMatrixVisible);
+                }
+#endif
                 else
                     TrainCarShape.PrepareFrame(frame, elapsedTime);
             }
