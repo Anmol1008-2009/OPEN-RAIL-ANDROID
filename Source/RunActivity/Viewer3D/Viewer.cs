@@ -794,7 +794,6 @@ namespace Orts.Viewer3D
             WindowManager.Load();
         }
 
-        [CallOnThread("Updater")]
 #if ANDROID
         // P5 updater-thread diagnostics: per-frame millisecond samples written during
         // Update (Simulator.Update, World.PrepareFrame sections via World.AndroidUpdDiag*),
@@ -834,6 +833,7 @@ namespace Orts.Viewer3D
         }
 #endif
 
+        [CallOnThread("Updater")]
         public void Update(RenderFrame frame, float elapsedRealTime)
         {
 #if ANDROID
