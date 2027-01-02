@@ -2484,7 +2484,7 @@ namespace Orts.Viewer3D
                         var indexBuffer = new IndexBuffer(sharedShape.Viewer.GraphicsDevice, typeof(short), arr.Length, BufferUsage.WriteOnly);
                         indexBuffer.SetData(arr);
                         var primitiveMaterial = primitiveMaterials.First(d => d.Key == index.Key);
-                        ShapePrimitives[primitiveIndex] = new ShapePrimitive(primitiveMaterial.Material, vertexBufferSet, indexBuffer, index.Value.Min(), index.Value.Max() - index.Value.Min() + 1, arr.Length / 3, hierarchy, primitiveMaterial.HierachyIndex);
+                        ShapePrimitives[primitiveIndex] = new ShapePrimitive(primitiveMaterial.Material, vertexBufferSet, indexBuffer, arr.Length / 3, hierarchy, primitiveMaterial.HierachyIndex);
                         ++primitiveIndex;
                     }
                 });
