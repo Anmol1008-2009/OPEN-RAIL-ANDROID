@@ -191,7 +191,7 @@ public sealed class AndroidPerformanceManager : IDisposable
         {
             if (surface == null || !surface.IsValid || !OperatingSystem.IsAndroidVersionAtLeast(30) || targetFps <= 0f)
                 return;
-            surface.SetFrameRate(targetFps, (int)global::Android.Views.FrameRateCompatibility.Default);
+            surface.SetFrameRate(targetFps, 0); // Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
             Log.Info(LogTag, $"Set surface frame-rate hint to {targetFps:F0} FPS");
         }
         catch (Exception ex)
