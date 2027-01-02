@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
+  "versionCode": 8,
   "versionName": "0.6.18",
   "mode": "browser",
-  "changelog": "v0.6.18: Consist Repair \u2014 fixed bottom REPLACE bar, WAP4_AI\u2261WAP4 variant matching, leftovers 'replace with ANY loco/coach' popup with disclaimer, and fixed the .con quoting bug (Repair tab is safe to use again). NARMADA V4 route activities fully repaired.",
+  "changelog": "v0.6.18: Consist Repair — fixed bottom REPLACE bar, WAP4_AI≡WAP4 variant matching, leftovers 'replace with ANY loco/coach' popup with disclaimer, and fixed the .con quoting bug (Repair tab is safe to use again). NARMADA V4 route activities fully repaired.",
   "downloadUrl": "https://shrinkme.click/ujOtcuxe"
 }
