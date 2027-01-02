@@ -963,6 +963,25 @@ namespace Orts.Viewer3D
         void DrawSimple(GraphicsDevice graphicsDevice, bool logging)
         {
 #if ANDROID
+            // Phase 0 draw-call audit: throttled (every ~5s) diagnostic covering the
+            // runtime capability values and the WorldOpaque/WorldBlended composition.
+            // Compute + allocations happen only when the throttle fires, so normal
+            // gameplay pays a single DateTime comparison per frame. Pressing
+            // DebugLogRenderFrame triggers the line immediately as well.
+            if (logging || (DateTime.Now - _lastWorldDiagTime).TotalSeconds >= 5.0)
+            {
+                _lastWorldDiagTime = DateTime.Now;
+                try
+                {
+                    Console.WriteLine(DescribeWorldComposition());
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"WorldDiag error: {ex.Message}");
+                }
+            }
+#endif
+#if ANDROID
             if (!_cab3dDiagLogged && Camera != null && Camera.Style == Camera.Styles.ThreeDimCab)
             {
                 if (++_cab3dDiagFrames >= 5)
@@ -1167,6 +1186,73 @@ namespace Orts.Viewer3D
             gd.SamplerStates[0] = SamplerState.LinearClamp;
             gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, FsrQuadVertices, 0, 2);
         }
+
+#if ANDROID
+        // Phase 0 draw-call audit: throttled WorldOpaque/WorldBlended composition logger.
+        // All compute and allocation happen only when DescribeWorldComposition() is called
+        // (once per ~5s from DrawSimple, or on demand when DebugLogRenderFrame is pressed).
+        static DateTime _lastWorldDiagTime = DateTime.MinValue;
+
+        /// <summary>
+        /// Builds the Phase 0 diagnostic line: runtime capability values (GraphicsProfile,
+        /// DirectXFeatureLevel, ModelInstancing, MinimumInstanceCount) plus the composition
+        /// of the WorldOpaque and WorldBlended sequences: total render items, unique
+        /// material count, per-material-class breakdown, and the top primitive classes by
+        /// item count. Allocates; call only from throttled diagnostic paths.
+        /// </summary>
+        string DescribeWorldComposition()
+        {
+            var profile = Game.RenderProcess.GraphicsDeviceManager?.GraphicsDevice?.GraphicsProfile.ToString() ?? "?";
+            var featureLevel = Game.Settings.DirectXFeatureLevel;
+            var modelInstancing = Game.Settings.ModelInstancing;
+            var minInstance = WorldFile.MinimumInstanceCount;
+
+            var sb = new System.Text.StringBuilder(512);
+            sb.Append("WorldDiag: profile=").Append(profile)
+              .Append(" featureLevel=").Append(featureLevel)
+              .Append(" modelInstancing=").Append(modelInstancing)
+              .Append(" minInstanceCount=").Append(minInstance);
+
+            AppendSequenceComposition(sb, RenderPrimitiveSequence.WorldOpaque, "WorldOpaque");
+            AppendSequenceComposition(sb, RenderPrimitiveSequence.WorldBlended, "WorldBlended");
+            return sb.ToString();
+        }
+
+        void AppendSequenceComposition(System.Text.StringBuilder sb, RenderPrimitiveSequence sequence, string label)
+        {
+            int total = 0;
+            var perMaterialClass = new Dictionary<string, int>(StringComparer.Ordinal);
+            var perPrimClass = new Dictionary<string, int>(StringComparer.Ordinal);
+            var perMaterial = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var collection in RenderItems[(int)sequence].Values)
+            {
+                foreach (var item in collection)
+                {
+                    total++;
+                    var matClass = item.Material?.GetType().Name ?? "null";
+                    var primClass = item.RenderPrimitive?.GetType().Name ?? "null";
+                    perMaterialClass[matClass] = perMaterialClass.TryGetValue(matClass, out int mc) ? mc + 1 : 1;
+                    perPrimClass[primClass] = perPrimClass.TryGetValue(primClass, out int pc) ? pc + 1 : 1;
+                    var matKey = matClass + ":" + item.Material;
+                    perMaterial[matKey] = perMaterial.TryGetValue(matKey, out int m) ? m + 1 : 1;
+                }
+            }
+
+            sb.Append(" | ").Append(label)
+              .Append(": items=").Append(total)
+              .Append(" materials=").Append(RenderItems[(int)sequence].Count)
+              .Append(" matClass[");
+            foreach (var kvp in perMaterialClass.OrderByDescending(k => k.Value))
+                sb.Append(kvp.Key).Append('=').Append(kvp.Value).Append(',');
+            sb.Append("] primClass[");
+            foreach (var kvp in perPrimClass.OrderByDescending(k => k.Value).Take(8))
+                sb.Append(kvp.Key).Append('=').Append(kvp.Value).Append(',');
+            sb.Append("] topMat[");
+            foreach (var kvp in perMaterial.OrderByDescending(k => k.Value).Take(8))
+                sb.Append(kvp.Key).Append('=').Append(kvp.Value).Append(',');
+            sb.Append("]");
+        }
+#endif
 
         void DrawSequences(GraphicsDevice graphicsDevice, bool logging)
         {

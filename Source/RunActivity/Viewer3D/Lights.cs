@@ -737,10 +737,29 @@ namespace Orts.Viewer3D
 
     public class LightGlowPrimitive : LightPrimitive
     {
-        static VertexDeclaration VertexDeclaration;
+        internal static VertexDeclaration VertexDeclaration;
         VertexBuffer VertexBuffer;
         static IndexBuffer IndexBuffer;
         public Material SpecificGlowMaterial;
+#if ANDROID
+        /// <summary>
+        /// Phase 1 draw-call batching: the per-state glow quad geometry (6 vertices,
+        /// 2 triangles) holding the light's local-space position/normal/color/radius,
+        /// so LightGlowMaterial can pre-transform and batch many lights into a single
+        /// DrawUserIndexedPrimitives call instead of one draw per light.
+        /// Populated once in the constructor; the active vertex range starts at
+        /// 6 * State, where State is the protected LightPrimitive field advanced by
+        /// LightPrimitive.PrepareFrame (same value LightGlowPrimitive.Draw uses).
+        /// </summary>
+        internal readonly LightGlowVertex[] QuadVertices;
+
+        /// <summary>
+        /// The active state index (protected LightPrimitive.State), exposed so
+        /// LightGlowMaterial can slice QuadVertices to the current state's 6 vertices
+        /// exactly like LightGlowPrimitive.Draw does (baseVertex: 6 * State).
+        /// </summary>
+        internal int CurrentState => State;
+#endif
 
         public LightGlowPrimitive(LightViewer lightViewer, RenderProcess renderProcess, Light light)
             : base(light)
@@ -749,8 +768,45 @@ namespace Orts.Viewer3D
 
             if (VertexDeclaration == null)
                 VertexDeclaration = new VertexDeclaration(LightGlowVertex.SizeInBytes, LightGlowVertex.VertexElements);
+#if ANDROID
+            // Phase 1: keep the local-space quad geometry for CPU-side batching in
+            // LightGlowMaterial.Render (see QuadVertices doc). This is the SAME array
+            // uploaded to VertexBuffer below, so SetUpTransitions runs only once.
+            var quadVertices = new LightGlowVertex[6 * StateCount];
+            SetUpTransitions((state, stateIndex1, stateIndex2) =>
+            {
+                var state1 = Light.States[stateIndex1];
+                var state2 = Light.States[stateIndex2];
+
+#if DEBUG_LIGHT_TRANSITIONS
+                Console.WriteLine("    Transition {0} is from state {1} to state {2} over {3:F1}s", state, stateIndex1, stateIndex2, state1.Duration);
+#endif
+
+                // FIXME: Is conversion of "azimuth" to a normal right?
+
+                var position1 = state1.Position; position1.Z *= -1;
+                var normal1 = Vector3.Transform(Vector3.Transform(-Vector3.UnitZ, Matrix.CreateRotationX(MathHelper.ToRadians(-state1.Elevation.Y))), Matrix.CreateRotationY(MathHelper.ToRadians(-state1.Azimuth.Y)));
+                var color1 = state1.Color.ToVector4();
+
+                var position2 = state2.Position; position2.Z *= -1;
+                var normal2 = Vector3.Transform(Vector3.Transform(-Vector3.UnitZ, Matrix.CreateRotationX(MathHelper.ToRadians(-state2.Elevation.Y))), Matrix.CreateRotationY(MathHelper.ToRadians(-state2.Azimuth.Y)));
+                var color2 = state2.Color.ToVector4();
+
+                quadVertices[6 * state + 0] = new LightGlowVertex(new Vector2(1, 1), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+                quadVertices[6 * state + 1] = new LightGlowVertex(new Vector2(0, 0), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+                quadVertices[6 * state + 2] = new LightGlowVertex(new Vector2(1, 0), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+                quadVertices[6 * state + 3] = new LightGlowVertex(new Vector2(1, 1), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+                quadVertices[6 * state + 4] = new LightGlowVertex(new Vector2(0, 1), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+                quadVertices[6 * state + 5] = new LightGlowVertex(new Vector2(0, 0), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
+            });
+            QuadVertices = quadVertices;
+#endif
             if (VertexBuffer == null)
             {
+#if ANDROID
+                // Reuse the quadVertices array built above; no second SetUpTransitions.
+                var vertexData = quadVertices;
+#else
                 var vertexData = new LightGlowVertex[6 * StateCount];
                 SetUpTransitions((state, stateIndex1, stateIndex2) =>
                 {
@@ -778,6 +834,7 @@ namespace Orts.Viewer3D
                     vertexData[6 * state + 4] = new LightGlowVertex(new Vector2(0, 1), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
                     vertexData[6 * state + 5] = new LightGlowVertex(new Vector2(0, 0), position1, position2, normal1, normal2, color1, color2, state1.Radius, state2.Radius);
                 });
+#endif
                 GraphicsMarshal.Run(() =>
                 {
                     VertexBuffer = new VertexBuffer(renderProcess.GraphicsDevice, VertexDeclaration, vertexData.Length, BufferUsage.WriteOnly);
@@ -1026,6 +1083,78 @@ namespace Orts.Viewer3D
         {
             var shader = Viewer.MaterialManager.LightGlowShader;
 
+#if ANDROID
+            // Phase 1: batch all glow lights of this material into as few draws as
+            // possible. Per light the CPU pre-lerps the state pair with the item's
+            // Fade (position, normal, color incl. Fade.x alpha, radius), transforms
+            // the result into world space with the item's affine XNAMatrix, and
+            // packs it into a reusable vertex buffer. The shader then runs with a
+            // single shared view*projection matrix and Fade=(1,0) (all lerping done
+            // on CPU), so the whole chunk is ONE pass.Apply() + ONE draw, even when
+            // fades differ. Billboard expansion still happens in world space in
+            // VSLightGlow, exactly like the legacy per-item path.
+            var batch = _glowBatch;
+            var fallback = _glowFallback;
+            batch.Clear();
+            fallback.Clear();
+            foreach (var item in renderItems)
+            {
+                if (item.RenderPrimitive is LightGlowPrimitive glow && glow.QuadVertices != null)
+                {
+                    var fade = glow.Fade;
+                    // Slice to the current state's 6 vertices, exactly like
+                    // LightGlowPrimitive.Draw (baseVertex: 6 * State).
+                    var stateBase = 6 * glow.CurrentState;
+                    for (var qv = 0; qv < 6; qv++)
+                    {
+                        var src = glow.QuadVertices[stateBase + qv];
+                        var worldPos = Vector3.Lerp(src.PositionO, src.PositionT, fade.Y);
+                        var worldNrm = Vector3.Lerp(src.NormalO, src.NormalT, fade.Y);
+                        var color = Vector4.Lerp(src.ColorO, src.ColorT, fade.Y);
+                        color.W *= fade.X;
+                        var radius = MathHelper.Lerp(src.RadiusO, src.RadiusT, fade.Y);
+                        worldPos = Vector3.Transform(worldPos, item.XNAMatrix);
+                        worldNrm = Vector3.TransformNormal(worldNrm, item.XNAMatrix);
+                        if (worldNrm.LengthSquared() < 1e-6f)
+                            worldNrm = Vector3.UnitZ;
+                        else
+                            worldNrm.Normalize();
+                        // Both position slots hold the same world position and both
+                        // color slots the same faded color, so any residual shader
+                        // lerp (Fade.y = 0) is a no-op.
+                        batch.Add(new LightGlowVertex(src.TexCoords, worldPos, worldPos, worldNrm, worldNrm, color, color, radius, radius));
+                    }
+                    // Flush before exceeding the short-index-safe vertex limit.
+                    if (batch.Count > 60000)
+                    {
+                        DrawGlowChunk(graphicsDevice, shader, batch, ref XNAViewMatrix);
+                        batch.Clear();
+                    }
+                }
+                else
+                {
+                    // Unexpected primitive type or missing quad data: keep the legacy path.
+                    fallback.Add(item);
+                }
+            }
+            if (batch.Count > 0)
+                DrawGlowChunk(graphicsDevice, shader, batch, ref XNAViewMatrix);
+
+            // Legacy per-item path for anything the batcher could not handle.
+            foreach (var pass in shader.CurrentTechnique.Passes)
+            {
+                foreach (var item in fallback)
+                {
+                    // Glow lights were not working properly because farPlaneDistance used by XNASkyProjection is hardcoded at 6100.  So when view distance was greater than 6100, the 
+                    // glow lights were unable to render properly.
+                    Matrix wvp = item.XNAMatrix * XNAViewMatrix * Viewer.Camera.XnaProjection;
+                    shader.SetMatrix(ref wvp);
+                    shader.SetFade(((LightPrimitive)item.RenderPrimitive).Fade);
+                    pass.Apply();
+                    item.RenderPrimitive.Draw(graphicsDevice);
+                }
+            }
+#else
             foreach (var pass in shader.CurrentTechnique.Passes)
             {
                 foreach (var item in renderItems)
@@ -1039,7 +1168,87 @@ namespace Orts.Viewer3D
                     item.RenderPrimitive.Draw(graphicsDevice);
                 }
             }
+#endif
         }
+
+#if ANDROID
+        // Reused across frames; grows on demand, never reallocated once warmed up.
+        static short[] _glowChunkIndices;
+        static List<LightGlowVertex> _glowBatch = new List<LightGlowVertex>(256);
+        static List<RenderItem> _glowFallback = new List<RenderItem>(8);
+        static LightGlowVertex[] _glowVertexScratch = new LightGlowVertex[256 * 6];
+        static VertexBuffer _glowBatchBuffer;
+        static IndexBuffer _glowBatchIndexBuffer;
+
+        /// <summary>
+        /// Draws one batched chunk of CPU-lerped, world-space glow quads. Each quad is
+        /// 6 unique vertices (2 triangles, matching LightGlowPrimitive's VB layout).
+        /// All per-light lerping (state transition, Fade.x alpha, radius) was already
+        /// done on the CPU, so the shader runs once with the shared view*projection
+        /// matrix and Fade=(1,0): ONE pass.Apply() + ONE DrawIndexedPrimitives per
+        /// chunk regardless of how many fades differ.
+        /// Uses an explicit dynamic VertexBuffer because LightGlowVertex carries its
+        /// VertexElements as a static array rather than IVertexType/field attributes,
+        /// which MonoGame's generic DrawUserIndexedPrimitives requires.
+        /// </summary>
+        void DrawGlowChunk(GraphicsDevice graphicsDevice, LightGlowShader shader, List<LightGlowVertex> batch, ref Matrix XNAViewMatrix)
+        {
+            // Grow the static index data AND the GPU index buffer together, only when
+            // the index data actually changes (not every frame).
+            if (_glowChunkIndices == null || _glowChunkIndices.Length < batch.Count)
+            {
+                var capacity = Math.Max(batch.Count, 256 * 6);
+                var indices = new short[capacity];
+                for (var i = 0; i < capacity; i += 6)
+                {
+                    indices[i + 0] = (short)(i + 0);
+                    indices[i + 1] = (short)(i + 1);
+                    indices[i + 2] = (short)(i + 2);
+                    indices[i + 3] = (short)(i + 3);
+                    indices[i + 4] = (short)(i + 4);
+                    indices[i + 5] = (short)(i + 5);
+                }
+                _glowChunkIndices = indices;
+                _glowBatchIndexBuffer?.Dispose();
+                _glowBatchIndexBuffer = new IndexBuffer(graphicsDevice, typeof(short), capacity, BufferUsage.WriteOnly);
+                _glowBatchIndexBuffer.SetData(indices);
+            }
+
+            // The batch list is reused across frames, so snapshot it into a reusable
+            // scratch array, then upload into the reusable dynamic vertex buffer.
+            if (_glowVertexScratch.Length < batch.Count)
+                _glowVertexScratch = new LightGlowVertex[Math.Max(batch.Count, 256 * 6)];
+            batch.CopyTo(0, _glowVertexScratch, 0, batch.Count);
+            // Material.Render runs on the Render thread, so no GraphicsMarshal hop needed.
+            if (_glowBatchBuffer == null || _glowBatchBuffer.VertexCount < batch.Count)
+            {
+                _glowBatchBuffer?.Dispose();
+                _glowBatchBuffer = new VertexBuffer(graphicsDevice, LightGlowPrimitive.VertexDeclaration, Math.Max(batch.Count, 256 * 6), BufferUsage.WriteOnly);
+            }
+            _glowBatchBuffer.SetData(_glowVertexScratch, 0, batch.Count);
+
+            // Shared uniforms: world-space positions + world-space normals, so the
+            // shader's billboard expansion runs in world space exactly like the legacy
+            // per-item path; all per-light lerping was baked on the CPU, so Fade is
+            // pinned to (1, 0) and the shared matrix is just view * projection.
+            var viewProjection = XNAViewMatrix * Viewer.Camera.XnaProjection;
+            shader.SetMatrix(ref viewProjection);
+            shader.SetFade(new Vector2(1f, 0f));
+
+            foreach (var pass in shader.CurrentTechnique.Passes)
+            {
+                pass.Apply();
+                graphicsDevice.SetVertexBuffer(_glowBatchBuffer);
+                graphicsDevice.Indices = _glowBatchIndexBuffer;
+                // batch.Count vertices = batch.Count / 6 quads; each quad is 2 triangles.
+                graphicsDevice.DrawIndexedPrimitives(
+                    PrimitiveType.TriangleList,
+                    baseVertex: 0,
+                    startIndex: 0,
+                    primitiveCount: batch.Count / 6 * 2);
+            }
+        }
+#endif
 
         public override void ResetState(GraphicsDevice graphicsDevice)
         {

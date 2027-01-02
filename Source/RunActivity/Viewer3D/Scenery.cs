@@ -229,7 +229,17 @@ namespace Orts.Viewer3D
     [CallOnThread("Loader")]
     public class WorldFile
     {
-        const int MinimumInstanceCount = 5;
+        // internal (was private const) so RenderFrame Phase 0 diagnostics can report it.
+#if ANDROID
+        // Phase 2: on Android, GPU instancing is already proven (ShapePrimitiveInstances
+        // via DrawInstancedPrimitives) and the Level9_3 gate below is bypassed, so a much
+        // lower collapse threshold is safe: any shape file appearing 2+ times in a tile
+        // becomes one instanced draw. Desktop keeps the established 5.
+        internal const int MinimumInstanceCount = 2;
+        static bool _androidInstancingDisabledLogged; // Phase 2: one-shot logcat warning when the user turns instancing off.
+#else
+        internal const int MinimumInstanceCount = 5;
+#endif
 
         // Dynamic track objects in the world file
         public struct DyntrackParams
@@ -563,8 +573,26 @@ namespace Orts.Viewer3D
             }
 
             // Model instancing requires feature level 9_3 or higher.
+#if ANDROID
+            // Phase 2: on Android the Level9_3 feature-level gate is bypassed. GLES 3.0
+            // (libGLESv3.so) supports DrawInstancedPrimitives through MonoGame, and the
+            // instanced draw path is already proven on this build (ShapePrimitiveInstances
+            // + SceneryShader ApplyInstance + ShadowMap.fx Instance attribute), even when
+            // DirectXFeatureLevel fell back to "9_1". Instancing runs whenever the user
+            // setting ModelInstancing is on (Android default: true, MainActivity.cs /
+            // LauncherActivity.cs); log once if it was turned off so the disabled state
+            // is visible in logcat.
+            if (!Viewer.Settings.ModelInstancing && !_androidInstancingDisabledLogged)
+            {
+                _androidInstancingDisabledLogged = true;
+                Trace.TraceWarning("Model instancing is DISABLED by user setting; scenery will draw per-shape (more draw calls).");
+            }
+            if (Viewer.Settings.ModelInstancing)
+            {
+#else
             if (Viewer.Settings.ModelInstancing && Viewer.Settings.IsDirectXFeatureLevelIncluded(ORTS.Settings.UserSettings.DirectXFeature.Level9_3))
             {
+#endif
                 // Instancing collapsed multiple copies of the same model in to a single set of data (the normal model
                 // data, plus a list of position information for each copy) and then draws them in a single batch.
                 var instances = new Dictionary<string, List<StaticShape>>();
